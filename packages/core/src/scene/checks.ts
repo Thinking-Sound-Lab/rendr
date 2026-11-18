@@ -1,5 +1,6 @@
 import type { RendrConfig } from "../config.ts";
 import { frameCount, outputSize, type SceneReport } from "./report.ts";
+import { uploadRoots } from "./uploads.ts";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -43,15 +44,23 @@ export function checkScene(report: SceneReport, config: Pick<RendrConfig, "cloud
   for (const file of report.externalFiles) {
     if (!file.packed && !file.exists) add("error", "missing-file", `Missing ${file.kind} "${file.name}": ${file.path}`);
   }
-  const toPack = report.externalFiles.filter((file) => !file.packed && file.exists).length;
+  const toPack = report.externalFiles.filter((file) => !file.packed && file.packable && file.exists).length;
   if (toPack > 0) add("info", "will-pack", `${toPack} external file${toPack === 1 ? "" : "s"} will be packed into the upload.`);
+  const uploads = uploadRoots(report);
+  for (const path of uploads.outside) {
+    add("error", "outside-folder", `Blender can't pack ${path}, and rendr only uploads such files from the scene's own folder. Move it into the folder the .blend is in.`);
+  }
+  const unpackable = report.externalFiles.filter((file) => !file.packed && !file.packable && file.exists).length;
+  if (unpackable > 0) {
+    add("info", "will-upload", `${unpackable} file${unpackable === 1 ? "" : "s"} Blender can't pack (image sequences, movie clips, caches) will be uploaded next to the scene.`);
+  }
 
   for (const sim of report.simulations) {
     if (sim.baked === false) {
       add("warning", "sim-not-baked", `Simulation "${sim.owner}" isn't baked. Split across machines, each chunk would simulate on its own and the motion wouldn't match. Bake it first.`);
     } else if (sim.onDisk && sim.exists === false) {
       add("error", "sim-cache-missing", `Simulation cache for "${sim.owner}" is missing: ${sim.path}`);
-    } else if (sim.onDisk) {
+    } else if (sim.onDisk && sim.path && !uploads.outside.includes(sim.path)) {
       add("info", "sim-cache-upload", `Simulation cache for "${sim.owner}" will be uploaded from ${sim.path}`);
     }
   }

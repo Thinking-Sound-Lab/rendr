@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { MACHINES, type MachineType } from "./cloud/catalog.ts";
+import { CLOUD_BLENDER, MACHINES, type MachineType } from "./cloud/catalog.ts";
 
 export interface RendrConfig {
-  /** Blender version installed on the cloud render machines. Must match what scenes are saved with. */
+  /** Blender version installed on the cloud render machines, one of CLOUD_BLENDER. Must match what scenes are saved with. */
   cloudBlenderVersion: string;
   region: string;
   /** AWS CLI profile to sign in with. Unset uses the AWS default chain (AWS_PROFILE, environment keys, …). */
@@ -40,7 +40,7 @@ const isText: Check = (value) => typeof value === "string" && value.length > 0;
 const isCount: Check = (value) => Number.isInteger(value) && (value as number) > 0;
 
 const SETTINGS: Record<keyof RendrConfig, Check> = {
-  cloudBlenderVersion: (value) => typeof value === "string" && /^\d+\.\d+\.\d+$/.test(value),
+  cloudBlenderVersion: (value) => typeof value === "string" && Object.hasOwn(CLOUD_BLENDER, value),
   region: isText,
   awsProfile: isText,
   vcpuQuota: isCount,

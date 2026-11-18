@@ -22,6 +22,8 @@ import { build } from "esbuild";
  */
 
 const TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
+/** Files in packages/core that the CLI reads at run time. */
+const RUNTIME_FILES = ["blender/inspect_scene.py", "blender/pack_scene.py", "cloud/bootstrap.sh", "cloud/render-job.sh"];
 
 const cli = join(import.meta.dirname, "..");
 const core = join(cli, "..", "core");
@@ -58,8 +60,7 @@ for (const target of targets) {
   for (const folder of ["bin", "runtime", "lib", "blender", "cloud", "skill"]) mkdirSync(join(root, folder), { recursive: true });
 
   copyFileSync(bundle, join(root, "lib", "rendr.mjs"));
-  copyFileSync(join(core, "blender", "inspect_scene.py"), join(root, "blender", "inspect_scene.py"));
-  copyFileSync(join(core, "cloud", "bootstrap.sh"), join(root, "cloud", "bootstrap.sh"));
+  for (const script of RUNTIME_FILES) copyFileSync(join(core, script), join(root, script));
   cpSync(join(cli, "skill"), join(root, "skill"), { recursive: true });
   copyFileSync(join(cli, "scripts", "install.sh"), join(root, "install"));
   writeFileSync(join(root, "VERSION"), `${version}\n`);

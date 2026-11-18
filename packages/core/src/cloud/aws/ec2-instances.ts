@@ -1,9 +1,17 @@
-import { DescribeInstancesCommand, TerminateInstancesCommand, type EC2Client, type Instance } from "@aws-sdk/client-ec2";
+import {
+  DescribeInstancesCommand,
+  RunInstancesCommand,
+  TerminateInstancesCommand,
+  type _InstanceType,
+  type EC2Client,
+  type Instance,
+  type Tag,
+} from "@aws-sdk/client-ec2";
 
-import type { MachineSnapshot, MachineState } from "../machine.ts";
+import type { MachineSnapshot, MachineState, RenderLaunch } from "../machine.ts";
 import { call, TAGS, type AwsSettings } from "./session.ts";
 
-/* EC2 requests shared by the GPU machines and the machine being set up, which differ only in their role tag. */
+/* EC2 requests shared by GPU machines, job machines and the machine being set up, which differ in their tags. */
 
 /** EC2 states that count as an existing machine. Terminated machines are gone. */
 const STATES: Record<string, MachineState> = {
@@ -14,13 +22,14 @@ const STATES: Record<string, MachineState> = {
   stopped: "stopped",
 };
 
-/** rendr's instances with this role that still exist, newest first. */
-export async function findInstances(ec2: EC2Client, settings: AwsSettings, role: string): Promise<Instance[]> {
+/** rendr's instances with this role that still exist, newest first. `tags` narrows them further. */
+export async function findInstances(ec2: EC2Client, settings: AwsSettings, role: string, tags: Record<string, string> = {}): Promise<Instance[]> {
   const result = await call(settings, "list EC2 machines", () =>
     ec2.send(
       new DescribeInstancesCommand({
         Filters: [
           { Name: `tag:${TAGS.role}`, Values: [role] },
+          ...Object.entries(tags).map(([key, value]) => ({ Name: `tag:${key}`, Values: [value] })),
           { Name: "instance-state-name", Values: Object.keys(STATES) },
         ],
       }),
@@ -42,6 +51,37 @@ export function toSnapshot(instance: Instance): MachineSnapshot | undefined {
     startedAt: state === "starting" || state === "running" ? instance.LaunchTime : undefined,
     zone: instance.Placement?.AvailabilityZone,
   };
+}
+
+/**
+ * Starts a GPU machine from rendr's image. When it switches itself off (idle timer, end of a job), it's
+ * deleted, and so is its system disk, a fresh copy of the image's (the image records that from the machine
+ * it was saved from).
+ */
+export async function launchFromImage(ec2: EC2Client, settings: AwsSettings, spec: RenderLaunch, tags: Tag[], startupScript?: string): Promise<string> {
+  const result = await call(settings, "create EC2 machines", () =>
+    ec2.send(
+      new RunInstancesCommand({
+        ImageId: spec.imageId,
+        InstanceType: spec.machineType as _InstanceType,
+        MinCount: 1,
+        MaxCount: 1,
+        // Default subnets give the machine a public address for outgoing traffic; the firewall blocks incoming.
+        SubnetId: spec.subnetId,
+        SecurityGroupIds: [spec.firewallId],
+        UserData: startupScript === undefined ? undefined : Buffer.from(startupScript).toString("base64"),
+        InstanceInitiatedShutdownBehavior: "terminate",
+        MetadataOptions: { HttpTokens: "required", HttpEndpoint: "enabled" },
+        TagSpecifications: [
+          { ResourceType: "instance", Tags: tags },
+          { ResourceType: "volume", Tags: tags },
+        ],
+      }),
+    ),
+  );
+  const id = result.Instances?.[0]?.InstanceId;
+  if (!id) throw new Error("AWS created the machine but returned no id");
+  return id;
 }
 
 /** Deletes the instance, and with it its system disk. */

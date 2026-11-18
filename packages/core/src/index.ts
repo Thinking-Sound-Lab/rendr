@@ -2,6 +2,7 @@
 export { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, type RendrConfig } from "./config.ts";
 
 // Blender on this computer
+export { LocalBlenderPacker, type ScenePacker } from "./blender/pack.ts";
 export { blenderScriptsDir, findBlender, runBlenderScript } from "./blender/runner.ts";
 
 // Scenes: inspection and pre-render checks
@@ -10,13 +11,29 @@ export { checkScene, compareVersions, type Issue, type Severity } from "./scene/
 export { formatCheck } from "./scene/format.ts";
 export { inspectScene } from "./scene/inspect.ts";
 export { frameCount, outputSize, type ExternalFile, type SceneReport, type Simulation } from "./scene/report.ts";
+export { listUploadFiles, uploadRoots, type UploadRoots } from "./scene/uploads.ts";
 
 // Render planning
 export { estimateRender, GUESSED_SECONDS_PER_FRAME, type Estimate } from "./render/estimate.ts";
+export { formatJobProgress, formatRenderPlan } from "./render/format.ts";
+export { jobScript, type JobScriptOptions } from "./render/job-script.ts";
+export {
+  RenderJobs,
+  splitFrames,
+  type Chunk,
+  type ChunkState,
+  type FrameRange,
+  type JobProgress,
+  type JobRecord,
+  type RenderJobsDeps,
+  type RenderJobsOptions,
+  type RenderPlan,
+  type RenderRequest,
+} from "./render/jobs.ts";
 
 // Cloud GPU machines
 export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
-export { MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
+export { CLOUD_BLENDER, MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
 export { createGpu, type Gpu } from "./cloud/factory.ts";
@@ -28,11 +45,16 @@ export {
   type GpuImage,
   type IdleAlarm,
   type ImageStore,
+  type JobLaunch,
+  type JobMachines,
+  type JobMachineSnapshot,
+  type JobStorage,
   type MachineSnapshot,
   type MachineState,
   type Placement,
   type RenderLaunch,
   type RenderMachines,
+  type StoredFile,
 } from "./cloud/machine.ts";
 export {
   GpuSetup,

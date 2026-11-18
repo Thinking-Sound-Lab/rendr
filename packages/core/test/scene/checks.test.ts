@@ -41,7 +41,7 @@ test("missing camera and missing files are errors", () => {
   const issues = checkScene(
     report({
       hasCamera: false,
-      externalFiles: [{ kind: "image", name: "rock", path: "/x/rock.png", exists: false, packed: false }],
+      externalFiles: [{ kind: "image", name: "rock", path: "/x/rock.png", exists: false, packed: false, packable: true }],
     }),
     config,
   );
@@ -52,7 +52,7 @@ test("missing camera and missing files are errors", () => {
 });
 
 test("packed files aren't reported missing", () => {
-  const packed = { kind: "image" as const, name: "rock", path: "/x/rock.png", exists: false, packed: true };
+  const packed = { kind: "image" as const, name: "rock", path: "/x/rock.png", exists: false, packed: true, packable: true };
   assert.deepEqual(codes(report({ externalFiles: [packed] })), []);
 });
 
@@ -74,4 +74,10 @@ test("unbaked simulations warn, missing disk caches error", () => {
 test("compareVersions compares numerically", () => {
   assert.ok(compareVersions("5.10.0", "5.2.2") > 0);
   assert.equal(compareVersions("5.2", "5.2.0"), 0);
+});
+
+test("files Blender can't pack must be inside the scene's folder", () => {
+  const clip = { kind: "movie" as const, name: "plate", exists: true, packed: false, packable: false };
+  assert.deepEqual(codes(report({ file: "/p/shot.blend", externalFiles: [{ ...clip, path: "/p/clips/plate.mp4" }] })), ["will-upload"]);
+  assert.deepEqual(codes(report({ file: "/p/shot.blend", externalFiles: [{ ...clip, path: "/elsewhere/plate.mp4" }] })), ["outside-folder", "will-upload"]);
 });

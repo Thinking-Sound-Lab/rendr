@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+
 import {
   CloudError,
   type BaseImage,
@@ -7,6 +9,10 @@ import {
   type IdleAlarm,
   type ImageCatalog,
   type ImageStore,
+  type JobLaunch,
+  type JobMachines,
+  type JobMachineSnapshot,
+  type JobStorage,
   type MachineSnapshot,
   type Placement,
   type RenderLaunch,
@@ -15,6 +21,8 @@ import {
   type SetupMachines,
   type SetupMachineSnapshot,
   type SetupState,
+  type ScenePacker,
+  type StoredFile,
 } from "@rendr/core";
 
 /** A clock whose sleeps return at once and move time forward. */
@@ -165,6 +173,74 @@ export class FakeNetwork implements DefaultNetwork {
     this.created.push(networkId);
     this.firewall = "sg-new";
     return this.firewall;
+  }
+
+  async storageRoute(): Promise<string> {
+    return "vpce-1";
+  }
+}
+
+/** Job machines that stay on until a test removes them or sets `machines` itself. */
+export class FakeJobMachines implements JobMachines {
+  machines: JobMachineSnapshot[] = [];
+  launched: JobLaunch[] = [];
+  removed: string[] = [];
+
+  async list(jobId?: string): Promise<JobMachineSnapshot[]> {
+    return this.machines.filter((machine) => !jobId || machine.jobId === jobId).map((machine) => ({ ...machine }));
+  }
+
+  async launch(spec: JobLaunch): Promise<string> {
+    const id = `i-job-${this.launched.push(spec)}`;
+    this.machines.push({ id, type: spec.machineType, state: "starting", jobId: spec.jobId });
+    return id;
+  }
+
+  async remove(id: string): Promise<void> {
+    this.removed.push(id);
+    this.machines = this.machines.filter((machine) => machine.id !== id);
+  }
+}
+
+/** Storage in memory. Uploads read the local file, downloads write one. */
+export class FakeStorage implements JobStorage {
+  files = new Map<string, Buffer>();
+  routes: string[] = [];
+
+  async prepare(routeId: string): Promise<string> {
+    this.routes.push(routeId);
+    return "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com";
+  }
+
+  async upload(key: string, file: string): Promise<void> {
+    this.files.set(key, readFileSync(file));
+  }
+
+  async write(key: string, text: string): Promise<void> {
+    this.files.set(key, Buffer.from(text));
+  }
+
+  async read(key: string): Promise<string | undefined> {
+    return this.files.get(key)?.toString("utf8");
+  }
+
+  async list(prefix: string): Promise<StoredFile[]> {
+    return [...this.files].filter(([key]) => key.startsWith(prefix)).map(([key, data]) => ({ key, size: data.length }));
+  }
+
+  async download(key: string, file: string): Promise<void> {
+    writeFileSync(file, this.files.get(key)!);
+  }
+}
+
+/** "Packs" by copying the scene. */
+export class FakePacker implements ScenePacker {
+  packed: string[] = [];
+
+  async pack(blendFile: string, outFile: string): Promise<string[]> {
+    this.packed.push(blendFile);
+    writeFileSync(outFile, readFileSync(blendFile));
+    return [];
   }
 }
 

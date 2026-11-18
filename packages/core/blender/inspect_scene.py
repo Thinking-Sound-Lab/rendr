@@ -34,6 +34,13 @@ def tile_paths(image, path):
     return [path.replace("<UDIM>", str(tile.number)) for tile in image.tiles]
 
 
+def packable(kind, datablock):
+    # What File > External Data > Pack Resources (and pack_libraries) can put inside the .blend.
+    if kind == "image":
+        return datablock.source in {"FILE", "TILED"}
+    return kind in {"font", "sound", "volume", "library"}
+
+
 def file_entry(kind, datablock, raw_path):
     path = abspath(raw_path)
     paths = tile_paths(datablock, path) if kind == "image" else [path]
@@ -43,6 +50,7 @@ def file_entry(kind, datablock, raw_path):
         "path": path,
         "exists": bool(path) and all(os.path.exists(p) for p in paths),
         "packed": getattr(datablock, "packed_file", None) is not None,
+        "packable": packable(kind, datablock),
     }
 
 

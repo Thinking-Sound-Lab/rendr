@@ -3,7 +3,8 @@
 Build Blender scenes with Claude Code or Codex, then render them on cloud GPUs so your computer
 stays free.
 
-**Status:** early. The desktop app, `rendr check` and the GPU machine controls work; cloud rendering is next.
+**Status:** early. The desktop app, `rendr check` and the GPU image and machines work. `rendr render` is new:
+it's tested locally but hasn't rendered on AWS yet.
 
 ## Desktop app
 
@@ -75,11 +76,29 @@ A machine costs about $3.36/hour while on, and switches itself off (which delete
 without a render. Keeping the image costs at most $3.75/month (AWS bills the space it actually uses).
 `rendr gpu remove` deletes the image.
 
+## Render on the cloud
+
+```bash
+rendr render ~/path/to/scene.blend          # checks the scene, shows the plan and a rough cost; starts nothing
+rendr render ~/path/to/scene.blend --yes    # renders, downloading frames to renders/<scene>/ beside the .blend
+rendr job <id>                              # progress of a job started with --no-wait; --wait follows it
+```
+
+rendr packs the scene (textures and other files go inside the .blend; caches, clips and image sequences
+Blender can't pack are uploaded beside it), uploads it to a private S3 bucket in your account, and starts
+GPU machines from the image, each rendering a run of frames. Frames download as they finish, and each
+machine deletes itself when its frames are done. `--frames 1-120` and `--machines 2` override the scene's
+range and rendr's choice. Job files are deleted from S3 after 7 days.
+
+The machines have no AWS credentials. The first render adds a free S3 gateway endpoint to your default VPC,
+and the bucket lets in requests through it, so machines can read the scene and write frames without
+signing in.
+
 ## Use it from Claude Code or Codex
 
 After `pnpm cli:link`, Claude Code and Codex have a `rendr` skill that teaches them the command, including
-its rules: ask you before `rendr gpu start` or `rendr gpu setup --yes` (they cost money), and stop the
-GPU when rendering is done.
+its rules: ask you before `rendr render --yes`, `rendr gpu start` or `rendr gpu setup --yes` (they cost
+money), and stop the GPU when rendering is done.
 
 The desktop app gives its chats rendr's MCP server instead, so starting the machine goes through the app's
 approval card. To use the MCP server in Claude Code or Codex directly, register it once, using the absolute

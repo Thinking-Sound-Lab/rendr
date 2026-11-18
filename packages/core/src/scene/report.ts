@@ -8,6 +8,11 @@ export interface ExternalFile {
   path: string;
   exists: boolean;
   packed: boolean;
+  /**
+   * Blender can pack it into the .blend. Image sequences, movies and caches it can't: rendr uploads those
+   * next to the scene instead (for an image sequence, its whole folder).
+   */
+  packable: boolean;
 }
 
 export interface Simulation {

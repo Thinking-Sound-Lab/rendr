@@ -9,7 +9,9 @@ export type CloudErrorCode =
   | "no-capacity"
   | "no-default-network"
   | "not-offered"
-  | "timeout";
+  | "timeout"
+  | "scene-not-ready"
+  | "no-such-job";
 
 /**
  * A cloud problem the user can act on. The message says what to do, and the CLI, the MCP tools and the

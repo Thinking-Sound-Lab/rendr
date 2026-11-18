@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { coreDir } from "../paths.ts";
+import { CLOUD_BLENDER } from "./catalog.ts";
+import { startupScript, wholeNumber } from "./startup-script.ts";
 
 /*
  * The contract between rendr and cloud/bootstrap.sh, the script a GPU machine runs on first boot: the
@@ -15,9 +13,6 @@ export interface BootstrapOptions {
   maxRunHours: number;
 }
 
-/** EC2 rejects user data over 16 KB. */
-const MAX_SCRIPT_BYTES = 16 * 1024;
-
 const PROGRESS = "rendr-setup: ";
 const CHECK = "RENDR_CHECK ";
 const OK = "RENDR_SETUP_OK";
@@ -25,26 +20,14 @@ const FAILED = "RENDR_SETUP_FAILED";
 
 /** cloud/bootstrap.sh with rendr's settings filled in. */
 export function bootstrapScript(options: BootstrapOptions): string {
-  if (!/^\d+\.\d+\.\d+$/.test(options.blenderVersion)) throw new Error(`Invalid Blender version "${options.blenderVersion}"`);
-  const values: Record<string, string> = {
+  const release = Object.hasOwn(CLOUD_BLENDER, options.blenderVersion) ? CLOUD_BLENDER[options.blenderVersion] : undefined;
+  if (!release) throw new Error(`rendr can't install Blender "${options.blenderVersion}" on GPU machines yet`);
+  return startupScript("bootstrap.sh", {
     BLENDER_VERSION: options.blenderVersion,
+    BLENDER_SHA256: release.linuxX64Sha256,
     IDLE_MINUTES: wholeNumber(options.idleStopMinutes, "idleStopMinutes"),
     MAX_HOURS: wholeNumber(options.maxRunHours, "maxRunHours"),
-  };
-
-  const template = readFileSync(join(coreDir(), "cloud", "bootstrap.sh"), "utf8");
-  const script = template.replace(/\{\{(\w+)\}\}/g, (_placeholder, key: string) => {
-    const value = values[key];
-    if (value === undefined) throw new Error(`bootstrap.sh uses an unknown value {{${key}}}`);
-    return value;
   });
-  if (Buffer.byteLength(script) > MAX_SCRIPT_BYTES) throw new Error("bootstrap.sh is over EC2's 16 KB limit for user data");
-  return script;
-}
-
-function wholeNumber(value: number, name: string): string {
-  if (!Number.isInteger(value) || value < 1) throw new Error(`${name} must be a whole number above 0, not ${value}`);
-  return String(value);
 }
 
 export interface BootReport {

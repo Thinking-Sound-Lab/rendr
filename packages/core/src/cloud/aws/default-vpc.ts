@@ -1,8 +1,11 @@
 import {
   CreateSecurityGroupCommand,
+  CreateVpcEndpointCommand,
   DescribeInstanceTypeOfferingsCommand,
+  DescribeRouteTablesCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
+  DescribeVpcEndpointsCommand,
   DescribeVpcsCommand,
   type EC2Client,
 } from "@aws-sdk/client-ec2";
@@ -11,7 +14,10 @@ import { CloudError } from "../errors.ts";
 import type { DefaultNetwork, Placement } from "../machine.ts";
 import { call, GPU_NAME, GPU_ROLE, TAGS, type AwsSettings } from "./session.ts";
 
-/** The region's default VPC, used as it is. rendr adds only a security group with no inbound rules. */
+/**
+ * The region's default VPC, used as it is. rendr adds only a security group with no inbound rules and, for
+ * render jobs, an S3 gateway endpoint (free) on the main route table.
+ */
 export class DefaultVpc implements DefaultNetwork {
   #ec2: EC2Client;
   #settings: AwsSettings;
@@ -101,6 +107,62 @@ export class DefaultVpc implements DefaultNetwork {
     );
     if (!result.GroupId) throw new Error("AWS created the security group but returned no id");
     return result.GroupId;
+  }
+
+  async storageRoute(networkId: string): Promise<string> {
+    const serviceName = `com.amazonaws.${this.#settings.region}.s3`;
+    const [tables, endpoints] = await Promise.all([
+      this.#read(() =>
+        this.#ec2.send(
+          new DescribeRouteTablesCommand({
+            Filters: [
+              { Name: "vpc-id", Values: [networkId] },
+              { Name: "association.main", Values: ["true"] },
+            ],
+          }),
+        ),
+      ),
+      this.#read(() =>
+        this.#ec2.send(
+          new DescribeVpcEndpointsCommand({
+            Filters: [
+              { Name: "vpc-id", Values: [networkId] },
+              { Name: "service-name", Values: [serviceName] },
+              { Name: "vpc-endpoint-type", Values: ["Gateway"] },
+              { Name: "vpc-endpoint-state", Values: ["pending", "available"] },
+            ],
+          }),
+        ),
+      ),
+    ]);
+    const mainTable = tables.RouteTables?.[0]?.RouteTableId;
+    if (!mainTable) throw new Error(`The default VPC ${networkId} has no main route table`);
+    // A route table takes one S3 endpoint. If one is already there, the machines' traffic goes through it.
+    const existing = endpoints.VpcEndpoints?.find((endpoint) => endpoint.RouteTableIds?.includes(mainTable))?.VpcEndpointId;
+    if (existing) return existing;
+
+    const created = await call(this.#settings, "create VPC endpoints", () =>
+      this.#ec2.send(
+        new CreateVpcEndpointCommand({
+          VpcEndpointType: "Gateway",
+          VpcId: networkId,
+          ServiceName: serviceName,
+          RouteTableIds: [mainTable],
+          TagSpecifications: [
+            {
+              ResourceType: "vpc-endpoint",
+              Tags: [
+                { Key: "Name", Value: GPU_NAME },
+                { Key: TAGS.role, Value: GPU_ROLE },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    const id = created.VpcEndpoint?.VpcEndpointId;
+    if (!id) throw new Error("AWS created the S3 endpoint but returned no id");
+    return id;
   }
 
   #read<T>(request: () => Promise<T>): Promise<T> {

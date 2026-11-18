@@ -32,6 +32,11 @@ export interface DefaultNetwork {
   findFirewall(networkId: string): Promise<string | undefined>;
   /** A firewall that lets nothing in. The machines only make outgoing connections. */
   createFirewall(networkId: string): Promise<string>;
+  /**
+   * A private route from the network to the cloud's file storage, created if needed. Storage can then let
+   * machines on this route in without credentials, which they don't have. Returns the route's id.
+   */
+  storageRoute(networkId: string): Promise<string>;
 }
 
 /** rendr's image: the saved system disk of a set-up machine, with Blender and the idle timer installed. */
@@ -70,6 +75,44 @@ export interface RenderMachines {
   launch(spec: RenderLaunch): Promise<string>;
   /** Deletes the machine and its disk. */
   remove(id: string): Promise<void>;
+}
+
+export interface JobLaunch extends RenderLaunch {
+  jobId: string;
+  /** Runs once, as root, when the machine boots. */
+  startupScript: string;
+}
+
+export interface JobMachineSnapshot extends MachineSnapshot {
+  jobId: string;
+}
+
+/** Machines started for one render job. Each renders its frames, uploads them and deletes itself. */
+export interface JobMachines {
+  /** Machines that still exist, for one job or all of them. */
+  list(jobId?: string): Promise<JobMachineSnapshot[]>;
+  launch(spec: JobLaunch): Promise<string>;
+  remove(id: string): Promise<void>;
+}
+
+export interface StoredFile {
+  key: string;
+  size: number;
+}
+
+/** Where render jobs keep their files: scenes going up, frames coming back. Keys are "/"-separated paths. */
+export interface JobStorage {
+  /**
+   * Create the storage if needed, and let machines on `routeId` (see DefaultNetwork.storageRoute) read and
+   * write job files without signing in. Returns the address machines use: `${address}/${key}`.
+   */
+  prepare(routeId: string): Promise<string>;
+  upload(key: string, file: string): Promise<void>;
+  write(key: string, text: string): Promise<void>;
+  /** Undefined when there's no such file. */
+  read(key: string): Promise<string | undefined>;
+  list(prefix: string): Promise<StoredFile[]>;
+  download(key: string, file: string): Promise<void>;
 }
 
 /** The backstop alarm acts this long after the machine's own idle timer should have. */

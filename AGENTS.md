@@ -6,10 +6,12 @@ local Mac.
 ## Layout
 
 - `packages/core`: shared logic used by every entry point. One folder per area under `src/`: `scene/`
-  (inspection, pre-render checks), `render/` (estimates), `blender/` (running local Blender), `cloud/`
-  (the GPU image and machines).
+  (inspection, pre-render checks, what to upload), `render/` (estimates and render jobs), `blender/`
+  (running local Blender, packing scenes), `cloud/` (the GPU image and machines).
   - `blender/*.py` runs inside Blender (`blender -b ... --python`). `inspect_scene.py` prints the
     JSON described by `SceneReport` in `src/scene/report.ts`; change both together.
+  - `cloud/render-job.sh` runs on each render job machine; the storage layout at its top is a contract
+    with `src/render/jobs.ts`. Test it locally against a stand-in HTTP store before spending on AWS.
   - `cloud/bootstrap.sh` runs once on the machine that becomes the GPU image. Its `{{VALUES}}` and console markers are a
     contract with `src/cloud/bootstrap.ts`; change both together. EC2 caps it at 16 KB.
   - `src/cloud` is cloud-neutral: services (`gpu-service.ts`, `setup.ts`) depend only on the interfaces
@@ -67,6 +69,7 @@ stay in step.
 
 ```bash
 pnpm rendr check <file.blend>   # inspect a scene (`rendr ...` once `pnpm cli:link` has run)
+pnpm rendr render <file.blend>  # plan a cloud render; --yes renders (costs money), `rendr job <id>` follows
 pnpm rendr gpu status           # also: start, stop, setup [--yes], remove [--yes]
 pnpm typecheck
 pnpm test                       # Blender integration tests skip if Blender isn't installed
@@ -97,6 +100,10 @@ account. Ask before running it, and make every machine shut itself down when its
   `status` and `stop` never create anything; `start` creates only a GPU machine and its alarm.
 - Every setup step is recorded in AWS (the machine's `rendr:setup` tag, the image's state), so
   `GpuSetup.follow` can stop and resume at any point (`rendr gpu setup` again, or `rendr gpu status`).
+- `rendr render --yes` creates, on first use, a private S3 bucket `rendr-<account>-<region>` (jobs/ expire
+  after 7 days) and an S3 gateway endpoint on the default VPC's main route table (free). The bucket
+  policy lets requests through that endpoint read and write `jobs/*` without credentials, which S3
+  counts as non-public, so Block Public Access stays on. Job machines carry no credentials.
 - Machines live in the region's default VPC with a security group that allows no inbound traffic. A GPU
   machine switches itself off, which deletes it, after `idleStopMinutes` without Blender running and
   after `maxRunHours` in total, and a CloudWatch alarm deletes it if that timer ever fails. The setup

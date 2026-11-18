@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 import { checkCommand } from "./commands/check.ts";
 import { gpuCommand } from "./commands/gpu.ts";
+import { jobCommand } from "./commands/job.ts";
+import { renderCommand } from "./commands/render.ts";
 
 const HELP = `rendr: render Blender scenes on cloud GPUs
 
 Usage
   rendr check <file.blend> [--json]   Inspect a scene and list what would break a cloud render
-  rendr gpu <command>                 Set up, start and stop the cloud GPU machine (rendr gpu --help)
-  rendr render <file.blend>           Render on cloud GPUs (not built yet)
+  rendr render <file.blend>           Render on cloud GPUs and download the frames (rendr render --help)
+  rendr job <id>                      Check on a render, download its frames, or cancel it
+  rendr gpu <command>                 Set up rendr's GPU image; start and stop a GPU machine (rendr gpu --help)
 
 Options
   -h, --help      Show this help
@@ -22,10 +25,8 @@ type Command = (argv: string[]) => Promise<number>;
 const COMMANDS: Record<string, Command> = {
   check: checkCommand,
   gpu: gpuCommand,
-  render: async () => {
-    process.stderr.write("Cloud rendering isn't built yet. Run `rendr check` to see if a scene is ready.\n");
-    return 1;
-  },
+  render: renderCommand,
+  job: jobCommand,
 };
 
 /** Set by the build (scripts/build.ts); "dev" when run from the repo. */

@@ -1,9 +1,9 @@
 ---
 name: rendr
 description: >-
-  Check Blender scenes before a cloud render and switch rendr's cloud GPU machine (AWS) on and off with the
-  `rendr` command. Use when a task involves rendering a .blend file on a cloud GPU, checking whether a scene
-  will render in the cloud, or starting, stopping or setting up the GPU machine.
+  Render Blender scenes on cloud GPUs (AWS) and check them first, with the `rendr` command. Use when a task
+  involves rendering a .blend file in the cloud, checking whether a scene will render there, following or
+  cancelling a render job, or starting, stopping or setting up rendr's GPU machine.
 ---
 
 # rendr
@@ -17,6 +17,18 @@ and exits 0 when done, 1 when something failed or isn't ready (the message says 
 rendr check path/to/scene.blend          # exit 1: something must be fixed before a cloud render
 rendr check path/to/scene.blend --json   # issues, scene facts, cost and time estimate
 ```
+
+## Render on cloud GPUs
+
+```bash
+rendr render scene.blend                     # check it, show the plan and a rough cost. Starts nothing. Free
+rendr render scene.blend --yes --no-wait     # start rendering; prints the job id
+rendr job <id>                               # download frames done so far, show each machine's progress
+rendr job <id> --cancel                      # delete the job's machines
+```
+
+Frames download to `renders/<scene name>/` beside the .blend (`--out` to change). Machines delete themselves
+when their frames are done. `--frames 1-120` and `--machines 2` override the defaults.
 
 ## The GPU machine
 
@@ -34,8 +46,11 @@ rendr gpu remove --yes      # delete the image and any machine
 
 ## Rules
 
-- `rendr gpu start` and `rendr gpu setup --yes` cost money. Ask the user before running either, and say the
-  price. `rendr gpu status`, `rendr gpu setup` (without --yes) and `rendr gpu stop` are free.
+- `rendr render --yes`, `rendr gpu start` and `rendr gpu setup --yes` cost money. Ask the user before running
+  any of them, and say the cost the plan shows. Without --yes, `rendr render` and `rendr gpu setup` are free,
+  and so are `rendr check`, `rendr job`, `rendr gpu status` and `rendr gpu stop`.
+- Run `rendr check` first and fix what it reports before rendering. A render takes longer than a shell
+  command may run: use `--no-wait`, then `rendr job <id>` every few minutes until it says done.
 - Run `rendr gpu stop` as soon as the rendering is done. The machine also switches itself off after 15 minutes
   without a render and after 6 hours in total.
 - Only run `rendr gpu remove --yes` when the user asked to delete the image.

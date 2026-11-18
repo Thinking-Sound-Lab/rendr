@@ -7,10 +7,10 @@ import {
   type IdleAlarm,
   type ImageStore,
   type MachineSnapshot,
-  type Placement,
   type RenderMachines,
 } from "./machine.ts";
 import type { SetupMachines } from "./setup.ts";
+import { launchInAnyZone } from "./zones.ts";
 
 /** "off" means the image is ready and no GPU machine exists, so nothing is billed by the hour. */
 export type GpuState = "not-set-up" | "setting-up" | "off" | "starting" | "running" | "stopping";
@@ -125,7 +125,9 @@ export class GpuService {
     if (!firewallId) {
       throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
     }
-    const id = await this.#launchInAnyZone(placements, image.id, firewallId);
+    const id = await launchInAnyZone(placements, machineType, (placement) =>
+      machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId }),
+    );
     try {
       await alarm.ensure(id, idleStopMinutes + ALARM_GRACE_MINUTES, "remove");
     } catch (error) {
@@ -136,19 +138,6 @@ export class GpuService {
     // Housekeeping for machines that have switched themselves off since; it doesn't matter if it fails.
     await alarm.prune().catch(() => {});
     return { id, type: machineType, state: "starting", startedAt: new Date(this.#clock.now()) };
-  }
-
-  /** Zones run out of GPU machines independently, so try each one. */
-  async #launchInAnyZone(placements: Placement[], imageId: string, firewallId: string): Promise<string> {
-    const { machineType } = this.#options;
-    for (const placement of placements) {
-      try {
-        return await this.#deps.machines.launch({ machineType, imageId, subnetId: placement.subnetId, firewallId });
-      } catch (error) {
-        if (!(error instanceof CloudError && error.code === "no-capacity")) throw error;
-      }
-    }
-    throw new CloudError("no-capacity", `AWS has no free ${machineType} machines in any zone of your default VPC right now. Try again in a few minutes.`);
   }
 
   async #remove(id: string): Promise<void> {

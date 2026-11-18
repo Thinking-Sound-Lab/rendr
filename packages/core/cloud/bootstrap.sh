@@ -8,6 +8,7 @@
 set -Eeuo pipefail
 
 BLENDER_VERSION="{{BLENDER_VERSION}}"
+BLENDER_SHA256="{{BLENDER_SHA256}}"
 IDLE_MINUTES="{{IDLE_MINUTES}}"
 MAX_HOURS="{{MAX_HOURS}}"
 
@@ -42,17 +43,32 @@ say "Installing Blender's system libraries"
 
 say "Downloading Blender $BLENDER_VERSION"
 series="${BLENDER_VERSION%.*}"
-base="https://download.blender.org/release/Blender${series}"
 archive="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+# download.blender.org refuses some cloud addresses (403), so Blender's official mirrors follow it. Every
+# copy is checked against the checksum rendr carries, so any of them is as good as the original.
+mirrors="https://download.blender.org/release
+https://mirrors.ocf.berkeley.edu/blender/release
+https://mirror.clarkson.edu/blender/release
+https://ftp.halifax.rwth-aachen.de/blender/release
+https://mirrors.dotsrc.org/blender/blender-release
+https://ftp.nluug.nl/pub/graphics/blender/release"
 cd /tmp
-curl -fsSL --retry 5 -o "$archive" "$base/$archive"
-curl -fsSL --retry 5 -o blender.sha256 "$base/blender-${BLENDER_VERSION}.sha256"
-grep " $archive\$" blender.sha256 | sha256sum -c - >/dev/null || fail "the Blender download didn't match its checksum"
+downloaded=""
+for base in $mirrors; do
+  if curl -fsSL --retry 3 -o "$archive" "$base/Blender${series}/$archive" &&
+    echo "$BLENDER_SHA256  $archive" | sha256sum -c - >/dev/null 2>&1; then
+    downloaded=$base
+    break
+  fi
+  say "No good copy from $base; trying the next mirror"
+done
+[ -n "$downloaded" ] || fail "couldn't download Blender $BLENDER_VERSION from blender.org or its mirrors"
+say "Downloaded Blender from $downloaded"
 mkdir -p "/opt/blender-$BLENDER_VERSION"
 tar -xJf "$archive" -C "/opt/blender-$BLENDER_VERSION" --strip-components=1
 ln -sfn "/opt/blender-$BLENDER_VERSION" /opt/blender
 ln -sf /opt/blender/blender /usr/local/bin/blender
-rm -f "$archive" blender.sha256
+rm -f "$archive"
 say "Installed $(blender --version 2>/dev/null | sed -n 1p)"
 
 say "Installing the scratch disk and the idle timer"

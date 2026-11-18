@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
-import { bootstrapScript, parseBootLog } from "@rendr/core";
+import { bootstrapScript, jobScript, parseBootLog } from "@rendr/core";
 
 const OPTIONS = { blenderVersion: "5.2.2", idleStopMinutes: 15, maxRunHours: 6 };
 
 test("the first-boot script gets rendr's values, fits in EC2 user data and parses as bash", () => {
   const script = bootstrapScript(OPTIONS);
   assert.match(script, /^BLENDER_VERSION="5\.2\.2"$/m);
+  assert.match(script, /^BLENDER_SHA256="84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168"$/m);
   assert.match(script, /^IDLE_MINUTES="15"$/m);
   assert.match(script, /^MAX_HOURS="6"$/m);
   assert.doesNotMatch(script, /\{\{\w+\}\}/);
@@ -18,6 +19,7 @@ test("the first-boot script gets rendr's values, fits in EC2 user data and parse
 
 test("the first-boot script rejects values that could break it", () => {
   assert.throws(() => bootstrapScript({ ...OPTIONS, blenderVersion: '5.2"; rm -rf /' }));
+  assert.throws(() => bootstrapScript({ ...OPTIONS, blenderVersion: "4.0.0" }), /can't install Blender/);
   assert.throws(() => bootstrapScript({ ...OPTIONS, idleStopMinutes: 0 }));
   assert.throws(() => bootstrapScript({ ...OPTIONS, maxRunHours: 1.5 }));
 });
@@ -44,4 +46,18 @@ test("the boot log parser reports failures and unfinished setups", () => {
     progress: ["Installing"],
   });
   assert.equal(parseBootLog("rendr-setup: Installing").done, false);
+});
+
+test("the render job script gets its chunk, fits in EC2 user data and parses as bash", () => {
+  const script = jobScript({ jobUrl: "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com/jobs/20261118-100000-a1b2", chunk: 1, start: 126, end: 250, step: 1 });
+  assert.match(script, /^CHUNK="1"$/m);
+  assert.match(script, /^FRAME_END="250"$/m);
+  assert.ok(Buffer.byteLength(script) <= 16 * 1024);
+  execFileSync("bash", ["-n"], { input: script });
+});
+
+test("the render job script refuses addresses that could break it", () => {
+  const options = { chunk: 0, start: 1, end: 2, step: 1 };
+  assert.throws(() => jobScript({ ...options, jobUrl: 'https://x.example/jobs/a"; reboot; "' }));
+  assert.throws(() => jobScript({ ...options, jobUrl: "http://x.example/jobs/a" }));
 });

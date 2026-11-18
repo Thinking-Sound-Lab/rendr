@@ -9,13 +9,16 @@ export interface AwsSettings {
 }
 
 /** Tags on everything rendr creates, so it only ever finds and changes its own resources. */
-export const TAGS = { role: "rendr:role", setup: "rendr:setup" } as const;
+export const TAGS = { role: "rendr:role", setup: "rendr:setup", job: "rendr:job" } as const;
 /** GPU machines, rendr's image and the security group. */
 export const GPU_ROLE = "gpu";
 export const GPU_NAME = "rendr-gpu";
 /** The temporary machine that's set up and saved as the image. */
 export const SETUP_ROLE = "gpu-setup";
 export const SETUP_NAME = "rendr-gpu-setup";
+/** Machines started for a render job, and the job's storage. */
+export const JOB_ROLE = "gpu-job";
+export const JOB_NAME = "rendr-job";
 
 /** Options shared by every AWS client: the region, and the user's own sign-in (SSO, keys, …). */
 export function clientOptions(settings: AwsSettings) {

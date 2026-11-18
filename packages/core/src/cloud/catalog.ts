@@ -33,3 +33,12 @@ export const SNAPSHOT_USD_PER_GB_MONTH = 0.05;
 export function machineSpec(type: string): Machine | undefined {
   return Object.hasOwn(MACHINES, type) ? MACHINES[type as MachineType] : undefined;
 }
+
+/**
+ * Blender versions the GPU machines can run, with the SHA-256 of the official Linux build from
+ * download.blender.org/release. GPU machines check the download against it, so a mirror's copy is as
+ * good as blender.org's. Add a version here to offer it.
+ */
+export const CLOUD_BLENDER: Record<string, { linuxX64Sha256: string }> = {
+  "5.2.2": { linuxX64Sha256: "84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168" },
+};

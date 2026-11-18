@@ -13,6 +13,8 @@ export interface EstimateInput {
   vcpuQuota: number;
   /** Minutes each machine spends booting and loading Blender before its first frame. */
   startupMinutes?: number;
+  /** Use this many machines instead of choosing. */
+  machines?: number;
 }
 
 export interface Estimate {
@@ -30,7 +32,7 @@ export function estimateRender(input: EstimateInput): Estimate {
     throw new Error(`A ${input.vcpuQuota}-vCPU quota can't run ${machine.instanceType}, which needs ${machine.vcpus} vCPUs.`);
   }
 
-  const machines = Math.max(1, Math.min(maxMachines, Math.ceil(input.frames / MIN_FRAMES_PER_MACHINE)));
+  const machines = input.machines ?? Math.max(1, Math.min(maxMachines, Math.ceil(input.frames / MIN_FRAMES_PER_MACHINE)));
   const renderHours = (input.frames * input.secondsPerFrame) / 3600;
   const gpuHours = renderHours + (machines * startupMinutes) / 60;
   return {

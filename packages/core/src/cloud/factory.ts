@@ -1,14 +1,20 @@
 import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { EC2Client } from "@aws-sdk/client-ec2";
+import { S3Client } from "@aws-sdk/client-s3";
 import { SSMClient } from "@aws-sdk/client-ssm";
+import { STSClient } from "@aws-sdk/client-sts";
 
+import { LocalBlenderPacker } from "../blender/pack.ts";
 import { loadConfig, type RendrConfig } from "../config.ts";
+import { RenderJobs } from "../render/jobs.ts";
 import { DeepLearningImage } from "./aws/deep-learning-image.ts";
 import { DefaultVpc } from "./aws/default-vpc.ts";
 import { Ec2Images } from "./aws/ec2-images.ts";
+import { Ec2JobMachines } from "./aws/ec2-job-machines.ts";
 import { Ec2RenderMachines } from "./aws/ec2-render-machines.ts";
 import { Ec2SetupMachines } from "./aws/ec2-setup-machines.ts";
 import { CloudWatchIdleAlarm } from "./aws/idle-alarm.ts";
+import { S3JobStorage } from "./aws/s3-job-storage.ts";
 import { clientOptions, type AwsSettings } from "./aws/session.ts";
 import { GpuService } from "./gpu-service.ts";
 import { GpuSetup } from "./setup.ts";
@@ -18,6 +24,8 @@ export interface Gpu {
   service: GpuService;
   /** Making and deleting rendr's GPU image. */
   setup: GpuSetup;
+  /** Rendering scenes on machines started for each job. */
+  jobs: RenderJobs;
 }
 
 /**
@@ -48,6 +56,17 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
         maxRunHours: config.maxRunHours,
         diskGb: config.diskGb,
       },
+    ),
+    jobs: new RenderJobs(
+      {
+        machines: new Ec2JobMachines(ec2, settings),
+        images,
+        network,
+        storage: new S3JobStorage(new S3Client(options), new STSClient(options), settings),
+        alarm,
+        packer: new LocalBlenderPacker(),
+      },
+      { machineType: config.machine, vcpuQuota: config.vcpuQuota, idleStopMinutes: config.idleStopMinutes },
     ),
   };
 }

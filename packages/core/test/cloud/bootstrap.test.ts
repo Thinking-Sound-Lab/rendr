@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+
+import { bootstrapScript, parseBootLog } from "@rendr/core";
+
+const OPTIONS = { blenderVersion: "5.2.2", idleStopMinutes: 15, maxRunHours: 6 };
+
+test("the first-boot script gets rendr's values, fits in EC2 user data and parses as bash", () => {
+  const script = bootstrapScript(OPTIONS);
+  assert.match(script, /^BLENDER_VERSION="5\.2\.2"$/m);
+  assert.match(script, /^IDLE_MINUTES="15"$/m);
+  assert.match(script, /^MAX_HOURS="6"$/m);
+  assert.doesNotMatch(script, /\{\{\w+\}\}/);
+  assert.ok(Buffer.byteLength(script) <= 16 * 1024);
+  execFileSync("bash", ["-n"], { input: script });
+});
+
+test("the first-boot script rejects values that could break it", () => {
+  assert.throws(() => bootstrapScript({ ...OPTIONS, blenderVersion: '5.2"; rm -rf /' }));
+  assert.throws(() => bootstrapScript({ ...OPTIONS, idleStopMinutes: 0 }));
+  assert.throws(() => bootstrapScript({ ...OPTIONS, maxRunHours: 1.5 }));
+});
+
+test("the boot log parser finds markers anywhere in a console line", () => {
+  const report = parseBootLog(
+    [
+      "[    5.1] cloud-init[700]: rendr-setup: GPU: NVIDIA L40S",
+      "rendr-setup: GPU: NVIDIA L40S",
+      "RENDR_CHECK cycles=ok",
+      "[   80.2] RENDR_CHECK eevee=failed",
+      "RENDR_SETUP_OK blender=5.2.2",
+    ].join("\r\n"),
+  );
+  assert.deepEqual(report, { done: true, ok: true, checks: { cycles: "ok", eevee: "failed" }, progress: ["GPU: NVIDIA L40S"] });
+});
+
+test("the boot log parser reports failures and unfinished setups", () => {
+  assert.deepEqual(parseBootLog("rendr-setup: Installing\nRENDR_SETUP_FAILED step failed at line 42"), {
+    done: true,
+    ok: false,
+    failure: "step failed at line 42",
+    checks: {},
+    progress: ["Installing"],
+  });
+  assert.equal(parseBootLog("rendr-setup: Installing").done, false);
+});

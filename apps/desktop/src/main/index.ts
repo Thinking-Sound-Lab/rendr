@@ -1,0 +1,73 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createGpu } from "@rendr/core";
+import { app, type BrowserWindow } from "electron";
+
+import { IPC } from "../shared/api.ts";
+import { ClaudeProvider } from "./chat/claude.ts";
+import { CodexProvider } from "./chat/codex.ts";
+import { ChatManager } from "./chat/manager.ts";
+import { rendrToolsAt } from "./chat/rendr-tools.ts";
+import { registerChatIpc } from "./ipc/chat.ts";
+import { registerGpuIpc } from "./ipc/gpu.ts";
+import { registerProjectIpc } from "./ipc/project.ts";
+import { registerSceneIpc } from "./ipc/scene.ts";
+import { loadLoginShellPath } from "./shell-path.ts";
+import { runSmokeTest } from "./smoke.ts";
+import { createWindow } from "./window.ts";
+
+// The self-test gets a throwaway profile so it never touches the user's saved settings.
+if (process.env.RENDR_SMOKE_TEST) app.setPath("userData", mkdtempSync(join(tmpdir(), "rendr-smoke-")));
+
+// @rendr/core is bundled into this file, so tell it where its Blender and cloud scripts live.
+const repoRoot = join(app.getAppPath(), "..", "..");
+process.env.RENDR_CORE_DIR ??= app.isPackaged ? join(process.resourcesPath, "core") : join(repoRoot, "packages", "core");
+
+let window: BrowserWindow | null = null;
+const pathReady = loadLoginShellPath();
+const tools = rendrToolsAt(join(repoRoot, "packages", "mcp", "src", "main.ts"));
+const chats = new ChatManager((event) => window?.webContents.send(IPC.chatEvent, event), [
+  new ClaudeProvider(tools),
+  new CodexProvider(tools),
+]);
+
+registerProjectIpc();
+registerSceneIpc();
+registerChatIpc(chats, pathReady);
+registerGpuIpc(() => createGpu().service);
+
+function openWindow({ show }: { show: boolean }): BrowserWindow {
+  const win = createWindow({ show });
+  win.on("closed", () => {
+    if (window === win) window = null;
+  });
+  window = win;
+  return win;
+}
+
+app.whenReady().then(async () => {
+  if (process.env.RENDR_SMOKE_TEST) {
+    setTimeout(() => {
+      console.error("FAIL  smoke test timed out");
+      app.exit(2);
+    }, 150_000).unref();
+    try {
+      app.exit(await runSmokeTest(openWindow({ show: false }), chats));
+    } catch (error) {
+      console.error(`FAIL  smoke test crashed: ${(error as Error).stack}`);
+      app.exit(1);
+    }
+    return;
+  }
+  openWindow({ show: true });
+  app.on("activate", () => {
+    if (!window) openWindow({ show: true });
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
+app.on("before-quit", () => chats.dispose());

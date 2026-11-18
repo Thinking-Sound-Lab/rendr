@@ -1,0 +1,7 @@
+node_modules/
+.rendr/
+*.blend1
+*.blend@
+out/
+.DS_Store
+dist/

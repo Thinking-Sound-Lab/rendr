@@ -1,0 +1,108 @@
+# rendr
+
+Build Blender scenes with Claude Code or Codex, then render them on cloud GPUs (AWS) instead of the
+local Mac.
+
+## Layout
+
+- `packages/core`: shared logic used by every entry point. One folder per area under `src/`: `scene/`
+  (inspection, pre-render checks), `render/` (estimates), `blender/` (running local Blender), `cloud/`
+  (the GPU image and machines).
+  - `blender/*.py` runs inside Blender (`blender -b ... --python`). `inspect_scene.py` prints the
+    JSON described by `SceneReport` in `src/scene/report.ts`; change both together.
+  - `cloud/bootstrap.sh` runs once on the machine that becomes the GPU image. Its `{{VALUES}}` and console markers are a
+    contract with `src/cloud/bootstrap.ts`; change both together. EC2 caps it at 16 KB.
+  - `src/cloud` is cloud-neutral: services (`gpu-service.ts`, `setup.ts`) depend only on the interfaces
+    in `machine.ts` and `setup.ts`. AWS implements them in `cloud/aws/`, and `factory.ts` is the only
+    file that wires AWS in. A new cloud is new adapters plus a change to the factory, nothing else.
+- `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
+  command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
+  (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
+  Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
+  2 wrong usage. Waits stop at 90 s, before agents' shell tools give up; longer work takes `--no-wait`.
+  `pnpm cli:build` (`scripts/build.ts`) bundles the CLI with esbuild into one archive per system with its
+  own Node, plus `scripts/install.sh` as its `install`. The bundle keeps core's layout (`lib/` beside
+  `blender/` and `cloud/`), so `coreDir()` works unchanged; ship any new runtime file the same way.
+- `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`.
+- `apps/desktop`: Electron app (electron-vite, React, react-markdown).
+  - `src/main/chat`: the chat backends. `claude.ts` drives Claude through the Claude Agent SDK,
+    `codex.ts` drives `codex app-server` (newline-delimited JSON-RPC over stdio), and `manager.ts`
+    routes each chat to one of them. Both convert their events into the `ChatItem`/`ChatEvent`
+    shapes in `src/shared/api.ts`, so the UI never sees provider-specific events.
+  - `src/main/index.ts` is the composition root: it builds the agents and registers the IPC handlers in
+    `src/main/ipc/` (one file per area).
+  - `src/preload`: the only bridge to the window, exposed as `window.rendr` (typed in `src/shared/api.ts`).
+  - `src/renderer/src`: the UI. `components/` by area, `hooks/` for data that refreshes itself,
+    `state/chat.ts` (a reducer over `ChatEvent`s).
+
+Put features in `core` and keep the CLI, MCP server and desktop app as thin wrappers over it, so they
+stay in step.
+
+## Product rules
+
+- rendr is a paid product for 3D YouTube creators. Customers bring their own Claude and Codex accounts;
+  rendr never stores their credentials.
+  - Claude runs through the Agent SDK on the user's existing Claude Code login and settings. This is a
+    deliberate product decision: Anthropic's docs say third-party products may not offer claude.ai login
+    "unless previously approved", so keep API-key auth working as a drop-in fallback.
+  - Codex runs through `codex app-server` on the user's `codex login`. Offer only models from `model/list`.
+- Anthropic's branding rules for Agent SDK products: call it "Claude" (never "Claude Code") and keep
+  rendr's own look rather than imitating an Anthropic app.
+- The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as
+  narrow, validated IPC calls in `shared/api.ts`, never by exposing Node to the window.
+
+## Conventions
+
+- Node 24 runs the TypeScript directly (type stripping). There's no build step, so use only erasable
+  syntax: no `enum`, `namespace`, or constructor parameter properties. `tsc` only type-checks.
+- Import local files with their `.ts` extension; import other packages by name (`@rendr/core`).
+- Inspect `.blend` files with `--factory-startup --disable-autoexec`, so add-ons and scripts saved in a
+  scene never run during a check.
+- Code that talks to a cloud gets its clients and clock through its constructor, so tests swap in the
+  fakes in `packages/core/test/cloud/fakes.ts` and never call AWS.
+- Errors the user can act on are `CloudError`s whose message says what to do. The CLI, MCP tools and app
+  show them as is.
+
+## Commands
+
+```bash
+pnpm rendr check <file.blend>   # inspect a scene (`rendr ...` once `pnpm cli:link` has run)
+pnpm rendr gpu status           # also: start, stop, setup [--yes], remove [--yes]
+pnpm typecheck
+pnpm test                       # Blender integration tests skip if Blender isn't installed
+pnpm mcp                        # run the MCP server on stdio
+pnpm desktop                    # run the desktop app with hot reload
+pnpm desktop:smoke              # build the app and run its headless self-test
+```
+
+The desktop self-test checks that the window loads, that the GPU status call answers (it reads AWS,
+changing nothing), and that Claude and Codex are signed in, without sending anything.
+`RENDR_SMOKE_CHAT=claude|codex` also types "Reply with just: OK" into the chat box (cheapest model) and
+waits for the reply, which uses a little of the user's quota. `RENDR_SMOKE_SCREENSHOTS=<dir>` saves
+screenshots.
+
+Per-user settings live in `~/.rendr/config.json` (see `RendrConfig` in `packages/core/src/config.ts`),
+e.g. `{"awsProfile": "my-sso-profile"}`. `RENDR_AWS_PROFILE` and `RENDR_AWS_REGION` override it. Set
+`RENDR_BLENDER` to use a Blender other than `/Applications/Blender.app`.
+
+## Cloud safety
+
+Anything that creates AWS resources (EC2 machines, security groups, alarms) costs money or changes the
+account. Ask before running it, and make every machine shut itself down when its work ends.
+
+- rendr keeps one thing between renders: its image (an AMI). `rendr gpu setup` makes it: a setup machine
+  runs `bootstrap.sh` and switches itself off, rendr saves its disk as the image, then deletes the
+  machine. `start` launches a fresh GPU machine from the image; `stop` deletes it.
+- `rendr gpu setup` without `--yes` only reads, plus an EC2 dry run, and prints what it would create.
+  `status` and `stop` never create anything; `start` creates only a GPU machine and its alarm.
+- Every setup step is recorded in AWS (the machine's `rendr:setup` tag, the image's state), so
+  `GpuSetup.follow` can stop and resume at any point (`rendr gpu setup` again, or `rendr gpu status`).
+- Machines live in the region's default VPC with a security group that allows no inbound traffic. A GPU
+  machine switches itself off, which deletes it, after `idleStopMinutes` without Blender running and
+  after `maxRunHours` in total, and a CloudWatch alarm deletes it if that timer ever fails. The setup
+  machine's alarm only stops it, so its disk can still be saved.
+- rendr only touches resources tagged `rendr:role`.
+- Agents may check and stop the machine freely, but starting it costs money, so they ask the user
+  first. Through the CLI, the skill tells them to; in the app, `gpu_start` goes through rendr's approval
+  card for Claude, and Codex gets no `gpu_start` (`--no-gpu-start`) until rendr can ask before Codex runs
+  an MCP tool.

@@ -1,0 +1,384 @@
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
+import { basename } from "node:path";
+
+import {
+  query,
+  type CanUseTool,
+  type PermissionResult,
+  type PermissionUpdate,
+  type Query,
+  type SDKAssistantMessage,
+  type SDKMessage,
+  type SDKPartialAssistantMessage,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+
+import type { ApprovalDecision, ChatItem, ProviderStatus, StartChatOptions } from "../../shared/api.ts";
+import { AsyncQueue, clip, errorMessage, firstLine, withTimeout, type ChatProvider, type ChatSession, type Emit } from "./provider.ts";
+import { TOOLS_WITHOUT_ASKING, type RendrTools } from "./rendr-tools.ts";
+
+type StreamEvent = SDKPartialAssistantMessage["event"];
+type ToolItem = Extract<ChatItem, { kind: "tool" }>;
+type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
+
+/**
+ * Variables that identify a parent Claude Code session. They're present when rendr itself is started
+ * from Claude Code, and the agent would wrongly think it runs inside that session.
+ * Configuration variables (such as CLAUDE_CODE_USE_BEDROCK) are kept.
+ */
+const PARENT_SESSION_VARS = [
+  "CLAUDECODE",
+  "CLAUDE_CODE_ENTRYPOINT",
+  "CLAUDE_CODE_SESSION_ID",
+  "CLAUDE_CODE_CHILD_SESSION",
+  "CLAUDE_CODE_SESSION_ATTENDED",
+  "CLAUDE_CODE_MESSAGING_SOCKET",
+  "CLAUDE_CODE_MESSAGING_TOKEN",
+  "CLAUDE_CODE_EXECPATH",
+  "CLAUDE_PID",
+  "CLAUDE_EFFORT",
+  "ELECTRON_RUN_AS_NODE",
+];
+
+function agentEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: "rendr/0.0.0" };
+  for (const name of PARENT_SESSION_VARS) delete env[name];
+  return env;
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  bedrock: "Amazon Bedrock",
+  vertex: "Google Vertex AI",
+  foundry: "Microsoft Foundry",
+  anthropicAws: "Claude Platform on AWS",
+  anthropicGoogleCloud: "Claude on Google Cloud",
+  mantle: "Amazon Bedrock",
+  gateway: "a gateway",
+};
+
+/** Long enough for gpu_start, which waits up to 90 s for the machine to boot. */
+const RENDR_TOOL_TIMEOUT_MS = 150_000;
+
+export class ClaudeProvider implements ChatProvider {
+  readonly id = "claude";
+  #tools: RendrTools;
+
+  constructor(tools: RendrTools) {
+    this.#tools = tools;
+  }
+
+  /** Starts Claude without sending anything, to read the account and model list. */
+  async status(): Promise<ProviderStatus> {
+    const base = { id: this.id, label: "Claude" } as const;
+    const prompt = new AsyncQueue<SDKUserMessage>();
+    const probe = query({ prompt, options: { cwd: homedir(), env: agentEnv() } });
+    try {
+      const [account, models] = await withTimeout(
+        Promise.all([probe.accountInfo(), probe.supportedModels()]),
+        30_000,
+        "Starting Claude",
+      );
+      const viaProvider = account.apiProvider && account.apiProvider !== "firstParty";
+      const signedIn =
+        viaProvider ||
+        Boolean(account.email) ||
+        (account.tokenSource ?? "none") !== "none" ||
+        (account.apiKeySource ?? "none") !== "none";
+      if (!signedIn) {
+        return { ...base, ready: false, models: [], problem: "Sign in to Claude: run `claude auth login` in Terminal, then restart rendr." };
+      }
+      const accountLabel = viaProvider
+        ? `via ${PROVIDER_NAMES[account.apiProvider!] ?? account.apiProvider}`
+        : [account.email, account.subscriptionType].filter(Boolean).join(" · ");
+      return {
+        ...base,
+        ready: true,
+        account: accountLabel,
+        models: models.map((model) => ({ id: model.value, label: model.displayName, isDefault: model.value === "default" })),
+      };
+    } catch (error) {
+      return { ...base, ready: false, models: [], problem: `Claude didn't start: ${errorMessage(error)}` };
+    } finally {
+      prompt.close();
+      probe.close();
+    }
+  }
+
+  async start(options: StartChatOptions, emit: Emit): Promise<ChatSession> {
+    return new ClaudeSession(options, emit, this.#tools);
+  }
+
+  dispose(): void {}
+}
+
+class ClaudeSession implements ChatSession {
+  #threadId: string;
+  #emit: Emit;
+  #input = new AsyncQueue<SDKUserMessage>();
+  #query: Query;
+  #approvals = new Map<string, { item: ApprovalItem; input: Record<string, unknown>; suggestions?: PermissionUpdate[]; resolve(result: PermissionResult): void }>();
+  #tools = new Map<string, ToolItem>();
+  /** Streamed text and thinking blocks that haven't finished yet, by item id. */
+  #open = new Map<string, { kind: "assistant" | "reasoning"; text: string }>();
+  /** Stream block index → item id, for the message being streamed. */
+  #blockItems = new Map<number, string>();
+  #messageId = "";
+  #streamedMessages = new Set<string>();
+
+  constructor({ threadId, model, cwd }: StartChatOptions, emit: Emit, tools: RendrTools) {
+    this.#threadId = threadId;
+    this.#emit = emit;
+    // Claude asks through rendr's approval cards, so it gets gpu_start too; that one always asks.
+    const rendr = tools({ allowGpuStart: true });
+    this.#query = query({
+      prompt: this.#input,
+      options: {
+        cwd,
+        model: model === "default" ? undefined : model,
+        includePartialMessages: true,
+        permissionMode: "default",
+        canUseTool: this.#canUseTool,
+        settingSources: ["user", "project", "local"],
+        systemPrompt: { type: "preset", preset: "claude_code" },
+        thinking: { type: "adaptive", display: "summarized" },
+        // Questions come back as plain chat replies until rendr has a question UI.
+        disallowedTools: ["AskUserQuestion"],
+        mcpServers: rendr && { rendr: { type: "stdio", ...rendr, timeout: RENDR_TOOL_TIMEOUT_MS } },
+        allowedTools: rendr && TOOLS_WITHOUT_ASKING.map((name) => `mcp__rendr__${name}`),
+        env: agentEnv(),
+      },
+    });
+    void this.#consume();
+  }
+
+  async send(text: string): Promise<void> {
+    this.#emit({ type: "turn-started", threadId: this.#threadId });
+    this.#input.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null });
+  }
+
+  async setModel(model: string): Promise<void> {
+    await this.#query.setModel(model === "default" ? undefined : model);
+  }
+
+  async interrupt(): Promise<void> {
+    await this.#query.interrupt();
+  }
+
+  respond(approvalId: string, decision: ApprovalDecision): void {
+    const pending = this.#approvals.get(approvalId);
+    if (!pending) return;
+    this.#approvals.delete(approvalId);
+    this.#item({ ...pending.item, status: decision === "deny" ? "denied" : "approved" });
+    if (decision === "deny") {
+      pending.resolve({ behavior: "deny", message: "The user declined this action." });
+      return;
+    }
+    pending.resolve({
+      behavior: "allow",
+      updatedInput: pending.input,
+      // "For this chat" applies Claude's suggested rules to this session only, never to settings files.
+      updatedPermissions:
+        decision === "allowForSession"
+          ? pending.suggestions?.map((update) => ({ ...update, destination: "session" as const }))
+          : undefined,
+    });
+  }
+
+  close(): void {
+    for (const id of [...this.#approvals.keys()]) this.respond(id, "deny");
+    this.#input.close();
+    this.#query.close();
+  }
+
+  #item(item: ChatItem): void {
+    this.#emit({ type: "item", threadId: this.#threadId, item });
+  }
+
+  #canUseTool: CanUseTool = (toolName, input, options) => {
+    const id = randomUUID();
+    const item: ApprovalItem = {
+      kind: "approval",
+      id,
+      title: options.title ?? `Allow ${options.displayName ?? toolTitle(toolName, input)}?`,
+      detail: [options.decisionReason, toolDetail(toolName, input)].filter(Boolean).join("\n\n"),
+      status: "pending",
+    };
+    this.#item(item);
+    return new Promise<PermissionResult>((resolve) => {
+      this.#approvals.set(id, { item, input, suggestions: options.suggestions, resolve });
+      options.signal.addEventListener("abort", () => this.respond(id, "deny"), { once: true });
+    });
+  };
+
+  async #consume(): Promise<void> {
+    try {
+      for await (const message of this.#query) this.#handle(message);
+    } catch (error) {
+      this.#item({ kind: "error", id: randomUUID(), message: `Claude stopped: ${errorMessage(error)}` });
+      this.#emit({ type: "turn-ended", threadId: this.#threadId, ok: false });
+    }
+  }
+
+  #handle(message: SDKMessage): void {
+    switch (message.type) {
+      case "system":
+        if (message.subtype === "init") this.#emit({ type: "session", threadId: this.#threadId, model: message.model });
+        return;
+      case "stream_event":
+        // Subagents stream too; rendr shows only the main conversation for now.
+        if (message.parent_tool_use_id === null) this.#handleStream(message.event);
+        return;
+      case "assistant":
+        if (message.parent_tool_use_id === null) this.#handleAssistant(message);
+        return;
+      case "user":
+        if (message.parent_tool_use_id === null) this.#handleToolResults(message.message.content);
+        return;
+      case "result": {
+        // An interrupted stream never sends its stop events.
+        for (const id of [...this.#open.keys()]) this.#finish(id);
+        if (message.subtype !== "success") {
+          this.#item({ kind: "error", id: randomUUID(), message: message.errors.join("\n") || `Claude stopped (${message.subtype}).` });
+        } else if (message.is_error) {
+          this.#item({ kind: "error", id: randomUUID(), message: message.result });
+        }
+        const usage = message.usage;
+        this.#emit({
+          type: "turn-ended",
+          threadId: this.#threadId,
+          ok: !message.is_error,
+          usage: {
+            inputTokens: usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens,
+            outputTokens: usage.output_tokens,
+            costUsd: message.total_cost_usd,
+          },
+        });
+        return;
+      }
+    }
+  }
+
+  /** Text and thinking stream from here; the complete assistant message only adds tool calls. */
+  #handleStream(event: StreamEvent): void {
+    switch (event.type) {
+      case "message_start":
+        this.#messageId = event.message.id;
+        this.#blockItems.clear();
+        return;
+      case "content_block_start": {
+        const block = event.content_block;
+        if (block.type !== "text" && block.type !== "thinking") return;
+        const id = `${this.#messageId}:${event.index}`;
+        const kind = block.type === "text" ? "assistant" : "reasoning";
+        const text = block.type === "text" ? block.text : block.thinking;
+        this.#blockItems.set(event.index, id);
+        this.#open.set(id, { kind, text });
+        this.#streamedMessages.add(this.#messageId);
+        this.#item({ kind, id, text, streaming: true });
+        return;
+      }
+      case "content_block_delta": {
+        const id = this.#blockItems.get(event.index);
+        const block = id ? this.#open.get(id) : undefined;
+        if (!id || !block) return;
+        const delta =
+          event.delta.type === "text_delta" ? event.delta.text : event.delta.type === "thinking_delta" ? event.delta.thinking : "";
+        if (!delta) return;
+        block.text += delta;
+        this.#emit({ type: "delta", threadId: this.#threadId, itemId: id, delta });
+        return;
+      }
+      case "content_block_stop": {
+        const id = this.#blockItems.get(event.index);
+        if (id) this.#finish(id);
+        return;
+      }
+    }
+  }
+
+  #finish(id: string): void {
+    const block = this.#open.get(id);
+    if (!block) return;
+    this.#open.delete(id);
+    this.#item({ kind: block.kind, id, text: block.text, streaming: false });
+  }
+
+  #handleAssistant(message: SDKAssistantMessage): void {
+    const messageId = message.message.id;
+    message.message.content.forEach((block, index) => {
+      if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "mcp_tool_use") {
+        const input = (block.input ?? {}) as Record<string, unknown>;
+        const name = block.type === "mcp_tool_use" ? `mcp__${block.server_name}__${block.name}` : block.name;
+        const item: ToolItem = { kind: "tool", id: block.id, title: toolTitle(name, input), detail: toolDetail(name, input), status: "running" };
+        this.#tools.set(block.id, item);
+        this.#item(item);
+      } else if ((block.type === "text" || block.type === "thinking") && !this.#streamedMessages.has(messageId)) {
+        // Only when this message never streamed (e.g. after a reconnect).
+        const text = block.type === "text" ? block.text : block.thinking;
+        this.#item({ kind: block.type === "text" ? "assistant" : "reasoning", id: `${messageId}:final:${index}`, text, streaming: false });
+      }
+    });
+  }
+
+  #handleToolResults(content: SDKUserMessage["message"]["content"]): void {
+    if (typeof content === "string") return;
+    for (const block of content) {
+      if (block.type !== "tool_result") continue;
+      const tool = this.#tools.get(block.tool_use_id);
+      if (!tool) continue;
+      const updated: ToolItem = { ...tool, output: clip(toolResultText(block.content)), status: block.is_error ? "failed" : "done" };
+      this.#tools.set(tool.id, updated);
+      this.#item(updated);
+    }
+  }
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** A short, readable line for a tool call, like the rows in the Claude apps. */
+export function toolTitle(name: string, input: Record<string, unknown>): string {
+  const file = text(input.file_path) || text(input.path) || text(input.notebook_path);
+  switch (name) {
+    case "Bash":
+      return text(input.description) || `Ran ${firstLine(text(input.command))}`;
+    case "Read":
+      return `Read ${basename(file)}`;
+    case "Write":
+      return `Wrote ${basename(file)}`;
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return `Edited ${basename(file)}`;
+    case "Glob":
+    case "Grep":
+      return `Searched for ${firstLine(text(input.pattern), 60)}`;
+    case "WebFetch":
+      return `Fetched ${text(input.url)}`;
+    case "WebSearch":
+      return `Searched the web for ${firstLine(text(input.query), 60)}`;
+    case "TodoWrite":
+      return "Updated the to-do list";
+    case "Task":
+    case "Agent":
+      return `Asked a helper agent: ${firstLine(text(input.description), 60)}`;
+  }
+  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
+  if (mcp) return `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`;
+  return name;
+}
+
+function toolDetail(name: string, input: Record<string, unknown>): string {
+  if (name === "Bash") return text(input.command);
+  return clip(JSON.stringify(input, null, 2), 3000);
+}
+
+function toolResultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part: { type?: string; text?: string }) => (part.type === "text" ? (part.text ?? "") : `[${part.type ?? "content"}]`))
+    .join("\n");
+}

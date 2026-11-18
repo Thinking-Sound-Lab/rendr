@@ -1,0 +1,195 @@
+import {
+  CloudError,
+  type BaseImage,
+  type Clock,
+  type DefaultNetwork,
+  type GpuImage,
+  type IdleAlarm,
+  type ImageCatalog,
+  type ImageStore,
+  type MachineSnapshot,
+  type Placement,
+  type RenderLaunch,
+  type RenderMachines,
+  type SetupLaunch,
+  type SetupMachines,
+  type SetupMachineSnapshot,
+  type SetupState,
+} from "@rendr/core";
+
+/** A clock whose sleeps return at once and move time forward. */
+export class FakeClock implements Clock {
+  time = Date.parse("2026-11-18T10:00:00Z");
+
+  now(): number {
+    return this.time;
+  }
+
+  async sleep(ms: number): Promise<void> {
+    this.time += ms;
+  }
+}
+
+/** GPU machines that finish starting, or disappear after being removed, after `settleAfter` lists. */
+export class FakeRenderMachines implements RenderMachines {
+  machines: MachineSnapshot[] = [];
+  launched: RenderLaunch[] = [];
+  calls: string[] = [];
+  settleAfter = 2;
+  /** Subnets that have no free machines. */
+  full = new Set<string>();
+  #lists = 0;
+  #clock: FakeClock;
+
+  constructor(clock: FakeClock) {
+    this.#clock = clock;
+  }
+
+  async list(): Promise<MachineSnapshot[]> {
+    if (++this.#lists > this.settleAfter) {
+      this.#lists = 0;
+      this.machines = this.machines
+        .filter((machine) => machine.state !== "stopping")
+        .map((machine) => (machine.state === "starting" ? { ...machine, state: "running" } : machine));
+    }
+    return this.machines.map((machine) => ({ ...machine }));
+  }
+
+  async launch(spec: RenderLaunch): Promise<string> {
+    if (this.full.has(spec.subnetId)) throw new CloudError("no-capacity", "No free machines in this zone.");
+    const id = `i-gpu-${this.launched.push(spec)}`;
+    this.machines.unshift({ id, type: spec.machineType, state: "starting", startedAt: new Date(this.#clock.now()) });
+    this.#lists = 0;
+    return id;
+  }
+
+  async remove(id: string): Promise<void> {
+    this.calls.push(`remove ${id}`);
+    this.machines = this.machines.map((machine) => (machine.id === id ? { ...machine, state: "stopping", startedAt: undefined } : machine));
+    this.#lists = 0;
+  }
+}
+
+/** The machine being set up. It switches itself off once `bootLogs` run out, unless `hang` is set. */
+export class FakeSetupMachines implements SetupMachines {
+  machine: SetupMachineSnapshot | undefined;
+  checked: SetupLaunch[] = [];
+  launched: SetupLaunch[] = [];
+  marks: SetupState[] = [];
+  removed: string[] = [];
+  /** Console output returned by successive bootLog calls; the last one repeats. */
+  bootLogs: string[] = [];
+  hang = false;
+
+  async find(): Promise<SetupMachineSnapshot | undefined> {
+    return this.machine && { ...this.machine };
+  }
+
+  async check(spec: SetupLaunch): Promise<void> {
+    this.checked.push(spec);
+  }
+
+  async launch(spec: SetupLaunch): Promise<string> {
+    this.launched.push(spec);
+    this.machine = { id: "i-setup", type: spec.machineType, state: "running", setup: "in-progress" };
+    return "i-setup";
+  }
+
+  async bootLog(): Promise<string> {
+    const log = this.bootLogs.length > 1 ? this.bootLogs.shift()! : (this.bootLogs[0] ?? "");
+    if (this.machine && !this.hang && this.bootLogs.length <= 1) this.machine = { ...this.machine, state: "stopped" };
+    return log;
+  }
+
+  async markSetup(_id: string, state: SetupState): Promise<void> {
+    this.marks.push(state);
+    if (this.machine) this.machine = { ...this.machine, setup: state };
+  }
+
+  async remove(id: string): Promise<void> {
+    this.removed.push(id);
+    this.machine = undefined;
+  }
+}
+
+/** Saved images. A new one is "pending" for `readyAfter` lists, then becomes `savesAs`. */
+export class FakeImages implements ImageStore {
+  images: GpuImage[] = [];
+  captured: Array<[machineId: string, name: string]> = [];
+  removed: string[] = [];
+  readyAfter = 2;
+  savesAs: GpuImage["state"] = "ready";
+  #lists = 0;
+
+  async list(): Promise<GpuImage[]> {
+    if (++this.#lists > this.readyAfter) {
+      this.images = this.images.map((image) => (image.state === "pending" ? { ...image, state: this.savesAs } : image));
+    }
+    return this.images.map((image) => ({ ...image }));
+  }
+
+  async capture(machineId: string, name: string): Promise<string> {
+    const existing = this.images.find((image) => image.name === name);
+    if (existing) return existing.id;
+    this.captured.push([machineId, name]);
+    this.images.unshift({ id: "ami-new", name, state: "pending" });
+    this.#lists = 0;
+    return "ami-new";
+  }
+
+  async remove(id: string): Promise<void> {
+    this.removed.push(id);
+    this.images = this.images.filter((image) => image.id !== id);
+  }
+}
+
+export const PLACEMENTS: Placement[] = [
+  { networkId: "vpc-1", subnetId: "subnet-a", zone: "us-east-1a" },
+  { networkId: "vpc-1", subnetId: "subnet-b", zone: "us-east-1b" },
+];
+export const BASE_IMAGE: BaseImage = { id: "ami-base", name: "Deep Learning Base", rootDevice: "/dev/sda1", rootDiskGb: 75 };
+
+export class FakeNetwork implements DefaultNetwork {
+  firewall: string | undefined;
+  created: string[] = [];
+
+  async placements(): Promise<Placement[]> {
+    return PLACEMENTS;
+  }
+
+  async findFirewall(): Promise<string | undefined> {
+    return this.firewall;
+  }
+
+  async createFirewall(networkId: string): Promise<string> {
+    this.created.push(networkId);
+    this.firewall = "sg-new";
+    return this.firewall;
+  }
+}
+
+export class FakeBaseImages implements ImageCatalog {
+  async baseImage(): Promise<BaseImage> {
+    return BASE_IMAGE;
+  }
+}
+
+export class FakeAlarm implements IdleAlarm {
+  ensured: Array<[string, number, string]> = [];
+  removed: string[] = [];
+  pruned = 0;
+  fail = false;
+
+  async ensure(machineId: string, idleMinutes: number, then: "stop" | "remove"): Promise<void> {
+    if (this.fail) throw new Error("not allowed to create alarms");
+    this.ensured.push([machineId, idleMinutes, then]);
+  }
+
+  async remove(machineId: string): Promise<void> {
+    this.removed.push(machineId);
+  }
+
+  async prune(): Promise<void> {
+    this.pruned++;
+  }
+}

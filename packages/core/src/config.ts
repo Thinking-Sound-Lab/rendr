@@ -1,0 +1,85 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+import { MACHINES, type MachineType } from "./cloud/catalog.ts";
+
+export interface RendrConfig {
+  /** Blender version installed on the cloud render machines. Must match what scenes are saved with. */
+  cloudBlenderVersion: string;
+  region: string;
+  /** AWS CLI profile to sign in with. Unset uses the AWS default chain (AWS_PROFILE, environment keys, …). */
+  awsProfile?: string;
+  /** "Running On-Demand G and VT instances" quota, in vCPUs. */
+  vcpuQuota: number;
+  machine: MachineType;
+  /** The GPU machine switches itself off after this many minutes without Blender running… */
+  idleStopMinutes: number;
+  /** …and after this many hours switched on, whatever it's doing. */
+  maxRunHours: number;
+  /** System disk of each GPU machine, and so the size of rendr's image. At least the base image's size. */
+  diskGb: number;
+}
+
+export const DEFAULT_CONFIG: RendrConfig = {
+  cloudBlenderVersion: "5.2.2",
+  region: "us-east-1",
+  vcpuQuota: 32,
+  machine: "g7e.2xlarge",
+  idleStopMinutes: 15,
+  maxRunHours: 6,
+  diskGb: 75,
+};
+
+/** Per-user settings, so the CLI, the MCP server and the app agree however they were started. */
+export const CONFIG_FILE = join(homedir(), ".rendr", "config.json");
+
+type Check = (value: unknown) => boolean;
+
+const isText: Check = (value) => typeof value === "string" && value.length > 0;
+const isCount: Check = (value) => Number.isInteger(value) && (value as number) > 0;
+
+const SETTINGS: Record<keyof RendrConfig, Check> = {
+  cloudBlenderVersion: (value) => typeof value === "string" && /^\d+\.\d+\.\d+$/.test(value),
+  region: isText,
+  awsProfile: isText,
+  vcpuQuota: isCount,
+  machine: (value) => typeof value === "string" && Object.hasOwn(MACHINES, value),
+  idleStopMinutes: isCount,
+  maxRunHours: isCount,
+  diskGb: isCount,
+};
+
+/** DEFAULT_CONFIG, then ~/.rendr/config.json, then the RENDR_AWS_PROFILE and RENDR_AWS_REGION variables. */
+export function loadConfig(file = CONFIG_FILE, env: NodeJS.ProcessEnv = process.env): RendrConfig {
+  const config: RendrConfig = { ...DEFAULT_CONFIG, ...readConfigFile(file) };
+  if (env.RENDR_AWS_PROFILE) config.awsProfile = env.RENDR_AWS_PROFILE;
+  if (env.RENDR_AWS_REGION) config.region = env.RENDR_AWS_REGION;
+  return config;
+}
+
+function readConfigFile(file: string): Partial<RendrConfig> {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+
+  let settings: unknown;
+  try {
+    settings = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${file} isn't valid JSON: ${(error as Error).message}`);
+  }
+  if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+    throw new Error(`${file} must hold a JSON object, like {"awsProfile": "my-profile"}`);
+  }
+  for (const [key, value] of Object.entries(settings)) {
+    const check = SETTINGS[key as keyof RendrConfig];
+    if (!check) throw new Error(`${file}: unknown setting "${key}". Known: ${Object.keys(SETTINGS).join(", ")}`);
+    if (!check(value)) throw new Error(`${file}: "${key}" has an invalid value: ${JSON.stringify(value)}`);
+  }
+  return settings as Partial<RendrConfig>;
+}

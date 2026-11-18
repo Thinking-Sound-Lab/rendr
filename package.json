@@ -1,0 +1,25 @@
+{
+  "name": "rendr",
+  "private": true,
+  "type": "module",
+  "description": "Build Blender scenes with Claude Code or Codex, render them on cloud GPUs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "rendr": "node packages/cli/src/main.ts",
+    "cli:link": "node packages/cli/scripts/link.ts",
+    "cli:build": "node packages/cli/scripts/build.ts",
+    "mcp": "node packages/mcp/src/main.ts",
+    "desktop": "pnpm --filter @rendr/desktop dev",
+    "desktop:build": "pnpm --filter @rendr/desktop build",
+    "typecheck": "tsc && pnpm --filter @rendr/desktop typecheck",
+    "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "desktop:smoke": "pnpm --filter @rendr/desktop smoke"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

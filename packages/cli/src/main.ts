@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+import { checkCommand } from "./commands/check.ts";
+import { gpuCommand } from "./commands/gpu.ts";
+
+const HELP = `rendr: render Blender scenes on cloud GPUs
+
+Usage
+  rendr check <file.blend> [--json]   Inspect a scene and list what would break a cloud render
+  rendr gpu <command>                 Set up, start and stop the cloud GPU machine (rendr gpu --help)
+  rendr render <file.blend>           Render on cloud GPUs (not built yet)
+
+Options
+  -h, --help      Show this help
+  -v, --version   Show rendr's version
+
+Commands never prompt. Anything that creates or deletes something in AWS needs --yes.
+Exit codes: 0 done, 1 failed or not ready (the message says what to do), 2 wrong usage
+`;
+
+type Command = (argv: string[]) => Promise<number>;
+
+const COMMANDS: Record<string, Command> = {
+  check: checkCommand,
+  gpu: gpuCommand,
+  render: async () => {
+    process.stderr.write("Cloud rendering isn't built yet. Run `rendr check` to see if a scene is ready.\n");
+    return 1;
+  },
+};
+
+/** Set by the build (scripts/build.ts); "dev" when run from the repo. */
+const VERSION = process.env.RENDR_VERSION ?? "dev";
+
+async function main([name, ...rest]: string[]): Promise<number> {
+  if (name === "-v" || name === "--version") {
+    process.stdout.write(`rendr ${VERSION}\n`);
+    return 0;
+  }
+  if (!name || name === "-h" || name === "--help") {
+    process.stdout.write(HELP);
+    return name ? 0 : 2;
+  }
+  const command = COMMANDS[name];
+  if (!command) {
+    process.stderr.write(`Unknown command "${name}".\n\n${HELP}`);
+    return 2;
+  }
+  return command(rest);
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (error: Error) => {
+    process.stderr.write(`rendr: ${error.message}\n`);
+    process.exit(1);
+  },
+);

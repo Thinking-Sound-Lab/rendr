@@ -1,0 +1,98 @@
+# rendr
+
+Build Blender scenes with Claude Code or Codex, then render them on cloud GPUs so your computer
+stays free.
+
+**Status:** early. The desktop app, `rendr check` and the GPU machine controls work; cloud rendering is next.
+
+## Desktop app
+
+```bash
+pnpm install
+pnpm desktop
+```
+
+Choose a project folder, then chat with Claude or Codex; pick the agent and model under the message
+box. rendr uses your existing logins, so sign in to them first (`claude auth login`, `codex login`).
+When an agent wants to run a command or change files, rendr asks you first. The Scene check panel
+opens a saved `.blend` and lists anything that would break a cloud render.
+
+## Requirements
+
+- Node 24+ and pnpm
+- Blender 5.2 (the cloud machines run 5.2.2)
+
+## Command line
+
+Install the `rendr` command once, so you and your agents can run it from any folder:
+
+```bash
+pnpm cli:link    # links ~/.local/bin/rendr, and the rendr skill for Claude Code and Codex
+rendr check ~/path/to/scene.blend
+```
+
+(`pnpm rendr ...` also works from inside this repo.)
+
+To package rendr for people without Node or this repo, run `pnpm cli:build` (this computer's system) or
+`pnpm cli:build --all` (macOS and Linux, Apple Silicon/ARM and Intel). Each
+`dist/rendr-<version>-<system>.tar.gz` holds the command, its own Node and an `install` script: unpack it
+and run `./install`, which puts `rendr` in `~/.local/bin` and the skill in Claude Code and Codex.
+
+Commands never prompt: anything that creates or deletes
+something in AWS needs `--yes`. Add `--json` for machine-readable output. Exit codes: 0 done, 1 failed or not
+ready, 2 wrong usage.
+
+`rendr check` opens the scene in background Blender and reports anything that would break a cloud
+render: missing textures or fonts, unbaked simulations, no camera, or a Blender version the cloud
+can't open. It also estimates the cost and time. It exits with code 1 when something must be fixed.
+
+## Cloud GPU
+
+rendr renders on g7e.2xlarge machines (RTX PRO 6000 Blackwell) in your AWS account's default VPC. It
+sets one machine up once and saves its disk as an **image**. Starting the GPU makes a fresh machine from
+that image; switching it off deletes the machine. Between renders only the image is kept, so the same
+image can later start several machines at once. Tell rendr which AWS profile to use, then make the image:
+
+```bash
+echo '{"awsProfile": "your-sso-profile"}' > ~/.rendr/config.json
+aws sso login --profile your-sso-profile
+rendr gpu setup          # shows what it creates and what it costs; nothing is created
+rendr gpu setup --yes    # ~25 min: installs Blender, checks the GPU, saves the image, deletes the machine
+```
+
+Setup carries on in AWS by itself. If you stop watching (Ctrl-C, or `--no-wait`), `rendr gpu status`
+shows how far it has got, and `rendr gpu setup` picks up following it.
+
+Then start and stop the GPU from the app's Cloud GPU panel, from the agents, or with:
+
+```bash
+rendr gpu start    # a fresh machine from the image, ready in a few minutes
+rendr gpu status   # whether it's on, and what this run has cost
+rendr gpu stop     # deletes the machine; the image stays
+```
+
+A machine costs about $3.36/hour while on, and switches itself off (which deletes it) after 15 minutes
+without a render. Keeping the image costs at most $3.75/month (AWS bills the space it actually uses).
+`rendr gpu remove` deletes the image.
+
+## Use it from Claude Code or Codex
+
+After `pnpm cli:link`, Claude Code and Codex have a `rendr` skill that teaches them the command, including
+its rules: ask you before `rendr gpu start` or `rendr gpu setup --yes` (they cost money), and stop the
+GPU when rendering is done.
+
+The desktop app gives its chats rendr's MCP server instead, so starting the machine goes through the app's
+approval card. To use the MCP server in Claude Code or Codex directly, register it once, using the absolute
+path to this repo:
+
+```bash
+claude mcp add rendr -- node /path/to/rendr/packages/mcp/src/main.ts
+codex mcp add rendr -- node /path/to/rendr/packages/mcp/src/main.ts
+```
+
+## Roadmap
+
+1. Cloud speed test: one RTX PRO 6000 machine renders sample frames in EEVEE and Cycles.
+2. `rendr render`: split frames across GPU machines on AWS, join them into an MP4, download it.
+3. MCP render tools, so agents can start and track renders.
+4. Desktop app: render queue, gallery, credits, and handing work between Claude Code and Codex.

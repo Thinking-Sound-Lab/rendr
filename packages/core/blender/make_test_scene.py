@@ -1,0 +1,59 @@
+"""Build a small test scene for rendr's tests and cloud speed checks.
+
+    blender -b --factory-startup --python make_test_scene.py -- OUT.blend [--engine CYCLES|BLENDER_EEVEE]
+        [--frames N] [--missing-texture] [--unbaked-cloth]
+"""
+
+import argparse
+import sys
+
+import bpy
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+parser = argparse.ArgumentParser()
+parser.add_argument("out")
+parser.add_argument("--engine", default="BLENDER_EEVEE")
+parser.add_argument("--frames", type=int, default=48)
+parser.add_argument("--missing-texture", action="store_true")
+parser.add_argument("--unbaked-cloth", action="store_true")
+args = parser.parse_args(argv)
+
+scene = bpy.context.scene
+scene.render.engine = args.engine
+scene.render.fps = 30
+scene.frame_start = 1
+scene.frame_end = args.frames
+if args.engine == "CYCLES":
+    scene.cycles.samples = 64
+else:
+    scene.eevee.taa_render_samples = 32
+
+# A planet that spins once over the animation.
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1.5)
+planet = bpy.context.active_object
+planet.name = "Planet"
+bpy.ops.object.shade_smooth()
+planet.rotation_euler = (0, 0, 0)
+planet.keyframe_insert("rotation_euler", frame=1)
+planet.rotation_euler = (0, 0, 6.2832)
+planet.keyframe_insert("rotation_euler", frame=args.frames)
+
+material = bpy.data.materials.new("PlanetSurface")
+if material.node_tree is None:  # Blender 5 gives new materials a node tree already.
+    material.use_nodes = True
+planet.data.materials.append(material)
+if args.missing_texture:
+    nodes = material.node_tree.nodes
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = bpy.data.images.new("rock", 8, 8)
+    texture.image.source = "FILE"
+    texture.image.filepath = "//textures/rock_missing.png"
+    material.node_tree.links.new(texture.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+
+if args.unbaked_cloth:
+    bpy.ops.mesh.primitive_plane_add(size=2, location=(0, 0, 2.5))
+    flag = bpy.context.active_object
+    flag.name = "Flag"
+    flag.modifiers.new("Cloth", "CLOTH")
+
+bpy.ops.wm.save_as_mainfile(filepath=args.out)

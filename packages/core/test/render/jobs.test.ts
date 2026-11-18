@@ -134,7 +134,7 @@ test("start refuses without a ready GPU image", async () => {
 
 test("follow downloads frames as they arrive and finishes when every machine reports", async () => {
   const folder = sceneFolder();
-  const { jobs, machines, storage } = world();
+  const { alarm, jobs, machines, storage } = world();
   const id = await jobs.start(jobs.plan({ check: check(folder), frames: { start: 1, end: 2 }, machines: 1 }));
 
   await storage.write(`jobs/${id}/chunks/0.status`, "rendering");
@@ -142,6 +142,7 @@ test("follow downloads frames as they arrive and finishes when every machine rep
   const early = await jobs.follow(id);
   assert.equal(early.done, false);
   assert.equal(early.chunks[0]?.state, "rendering");
+  assert.deepEqual(alarm.removed, []);
   assert.equal(readFileSync(join(folder, "renders", "shot", "0001.png"), "utf8"), "frame 1");
 
   await storage.write(`jobs/${id}/frames/0002.png`, "frame 2");
@@ -151,6 +152,7 @@ test("follow downloads frames as they arrive and finishes when every machine rep
   assert.equal(done.ok, true);
   assert.equal(done.framesDownloaded, 2);
   assert.ok(existsSync(join(folder, "renders", "shot", "0002.png")));
+  assert.deepEqual(alarm.removed, ["i-job-1"]);
 });
 
 test("follow reports a chunk whose machine vanished without finishing", async () => {

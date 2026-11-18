@@ -3,8 +3,8 @@
 Build Blender scenes with Claude Code or Codex, then render them on cloud GPUs so your computer
 stays free.
 
-**Status:** early. The desktop app, `rendr check` and the GPU image and machines work. `rendr render` is new:
-it's tested locally but hasn't rendered on AWS yet.
+**Status:** early. The desktop app, `rendr check`, the GPU image and `rendr render` work; so far `rendr render`
+has only rendered small test scenes on AWS.
 
 ## Desktop app
 

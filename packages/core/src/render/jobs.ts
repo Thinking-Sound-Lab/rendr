@@ -254,7 +254,12 @@ export class RenderJobs {
         onProgress(`${progress.framesDownloaded} of ${job.frameCount} frames in ${outDir}`);
         reported = progress.framesDownloaded;
       }
-      if (progress.done || this.#clock.now() >= deadline) return progress;
+      if (progress.done) {
+        // The machines delete themselves; their backstop alarms are rendr's to delete.
+        for (const chunk of job.chunks) if (chunk.machineId) await this.#deps.alarm.remove(chunk.machineId);
+        return progress;
+      }
+      if (this.#clock.now() >= deadline) return progress;
       await this.#clock.sleep(this.#pollMs);
     }
   }

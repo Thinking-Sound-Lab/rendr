@@ -17,7 +17,7 @@ import {
 import type { Toolbox } from "@rendr/core";
 
 import type { AgentAccount, ApprovalDecision, ApprovalMode, ChatItem, StartChatOptions, UsageLimits } from "../../shared/api.ts";
-import { signInCommand } from "./accounts.ts";
+import { prepareClaudeConfig, signInCommand } from "./accounts.ts";
 import {
   AsyncQueue,
   clip,
@@ -92,6 +92,14 @@ export class ClaudeProvider implements ChatProvider {
     this.#tools = tools;
     this.#toolbox = toolbox;
     this.#account = account;
+    // Accounts added before Claude accounts shared their conversations get the link now.
+    if (account.dir) {
+      try {
+        prepareClaudeConfig(account.dir);
+      } catch (error) {
+        console.warn(`Claude account ${account.name} doesn't share its conversations: ${errorMessage(error)}`);
+      }
+    }
   }
 
   /** Starts Claude without sending anything, to read the account and model list. */

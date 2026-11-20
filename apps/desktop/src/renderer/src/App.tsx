@@ -195,13 +195,13 @@ export function App() {
     // A chat that has talked to an agent, now or in an earlier launch, stays with that agent.
     const started = active.connected || active.agentSessionId !== undefined;
     const otherAccount = accountOf(active) !== accountOf(next);
-    if (started && (active.provider !== next.provider || (otherAccount && next.provider === "claude"))) {
-      // Another agent, or another Claude account (each keeps its own conversations), continues in a new chat.
-      createThread(next, active.projectDir);
+    if (started && active.provider !== next.provider) {
+      // The other agent can't continue this conversation, so the next message starts a new chat with it.
+      newChat(active.projectDir);
     } else if (!active.connected) {
       dispatch({ type: "update", id: active.id, patch: next });
     } else if (otherAccount) {
-      // Codex accounts share their conversations, so this chat moves: its next message continues it on the other account.
+      // An agent's accounts share their conversations, so this chat moves: its next message continues it on the other account.
       void window.rendr.chat.close(active.id);
       dispatch({
         type: "update",

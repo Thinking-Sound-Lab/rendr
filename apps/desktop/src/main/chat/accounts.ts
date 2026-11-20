@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -41,6 +41,40 @@ export function prepareCodexHome(dir: string): void {
     if (exists(link)) continue;
     symlinkSync(join(CODEX_HOME, name), link);
   }
+}
+
+/** Claude's usual config folder; its `projects` folder holds the conversations, which added Claude accounts share. */
+const CLAUDE_HOME = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+
+/**
+ * Makes `dir`'s `projects` folder, where Claude keeps an account's conversations, a link to the usual one, so a
+ * chat can move between Claude accounts. Conversations the account kept on its own move in first. Everything else
+ * stays the account's own: its sign-in and settings. Safe to run again.
+ */
+export function prepareClaudeConfig(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const shared = join(CLAUDE_HOME, "projects");
+  const own = join(dir, "projects");
+  mkdirSync(shared, { recursive: true });
+  if (exists(own) && !lstatSync(own).isSymbolicLink()) {
+    // Anything that couldn't move (the same file in both) stays where it was, under another name.
+    if (moveInto(own, shared)) rmSync(own, { recursive: true });
+    else renameSync(own, `${own}-not-shared`);
+  }
+  if (!exists(own)) symlinkSync(shared, own);
+}
+
+/** Moves what's in `from` into `to`, folder by folder, keeping what `to` already has. True if everything moved. */
+function moveInto(from: string, to: string): boolean {
+  let all = true;
+  for (const name of readdirSync(from)) {
+    const source = join(from, name);
+    const target = join(to, name);
+    if (!exists(target)) renameSync(source, target);
+    else if (lstatSync(source).isDirectory() && lstatSync(target).isDirectory()) all = moveInto(source, target) && all;
+    else all = false;
+  }
+  return all;
 }
 
 /** True for anything at `path`, including a link whose target is gone. */
@@ -95,7 +129,8 @@ export class AccountStore {
     for (let n = 2; this.get(id); n++) id = `${provider}-${slug}-${n}`;
     const dir = join(ACCOUNTS_DIR, id);
     // Only you can open it: the agent keeps this account's sign-in here.
-    if (provider === "codex" && existsSync(CODEX_HOME)) prepareCodexHome(dir);
+    if (provider === "claude") prepareClaudeConfig(dir);
+    else if (existsSync(CODEX_HOME)) prepareCodexHome(dir);
     else mkdirSync(dir, { recursive: true, mode: 0o700 });
     const account: AgentAccount = { id, provider, name: name.trim(), dir };
     this.#accounts.push(account);

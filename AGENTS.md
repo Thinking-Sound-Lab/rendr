@@ -39,7 +39,8 @@ local Mac.
     - `accounts.ts`: each agent's accounts, as T3 Code has them. Beyond the usual sign-in, an account keeps
       its sign-in in its own folder in `~/.rendr/accounts` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), and the
       manager runs one backend per account. A Codex account's folder links everything in `~/.codex` but
-      `auth.json`, so Codex chats can move between accounts. Codex signs in from the app (ChatGPT in the
+      `auth.json`, and a Claude account's `projects` folder (its conversations) links to `~/.claude`'s, so
+      a chat can move between an agent's accounts. Codex signs in from the app (ChatGPT in the
       browser, through app-server); Claude's login runs in Terminal, since rendr may not offer claude.ai login.
     - `history.ts`: chats saved between launches, one JSON file each in the app's data folder; a saved chat
       continues its agent's own conversation (Claude's `resume`, Codex's `thread/resume`).

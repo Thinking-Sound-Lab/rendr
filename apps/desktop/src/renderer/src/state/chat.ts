@@ -38,6 +38,7 @@ export type Action =
   /** null opens a new chat, which is created when its first message is sent. */
   | { type: "select"; id: string | null }
   | { type: "update"; id: string; patch: Partial<Thread> }
+  | { type: "delete"; id: string }
   /** Chats saved by an earlier launch, newest first. */
   | { type: "load"; chats: SavedChat[] }
   | { type: "event"; event: ChatEvent };
@@ -119,6 +120,14 @@ export function reducer(state: ChatState, action: Action): ChatState {
       const thread = state.threads[action.id];
       if (!thread) return state;
       return { ...state, threads: { ...state.threads, [action.id]: { ...thread, ...action.patch } } };
+    }
+    case "delete": {
+      const { [action.id]: _deleted, ...threads } = state.threads;
+      return {
+        threads,
+        order: state.order.filter((id) => id !== action.id),
+        activeId: state.activeId === action.id ? null : state.activeId,
+      };
     }
     case "event": {
       const thread = state.threads[action.event.threadId];

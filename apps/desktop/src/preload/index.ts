@@ -35,6 +35,7 @@ const api: RendrApi = {
   history: {
     list: () => ipcRenderer.invoke(IPC.historyList),
     save: (chat) => ipcRenderer.invoke(IPC.historySave, chat),
+    delete: (id) => ipcRenderer.invoke(IPC.historyDelete, id),
   },
   gpu: {
     status: () => ipcRenderer.invoke(IPC.gpuStatus),

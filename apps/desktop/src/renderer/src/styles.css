@@ -223,6 +223,28 @@ button.primary:hover:not(:disabled) {
   padding: 0;
 }
 
+/* Each chat's delete button shows when the row is pointed at or focused. */
+.chat-row {
+  position: relative;
+}
+
+.chat-delete {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  visibility: hidden;
+}
+
+.chat-row:hover .chat-delete,
+.chat-row:focus-within .chat-delete {
+  visibility: visible;
+}
+
+.chat-row:hover .chat-link,
+.chat-row:focus-within .chat-link {
+  padding-right: 32px;
+}
+
 .chat-title {
   flex: 1;
   min-width: 0;

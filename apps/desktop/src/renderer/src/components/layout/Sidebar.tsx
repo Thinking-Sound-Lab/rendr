@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { folderName, loadCollapsed, saveCollapsed } from "../../lib/projects.ts";
 import type { ChatState } from "../../state/chat.ts";
-import { ChevronIcon, FolderIcon, PlusIcon, SettingsIcon } from "../icons.tsx";
+import { ChevronIcon, CloseIcon, FolderIcon, PlusIcon, SettingsIcon } from "../icons.tsx";
 
 interface Props {
   state: ChatState;
@@ -10,6 +10,7 @@ interface Props {
   /** New chat in this project, or the current one. */
   onNewChat(projectDir?: string): void;
   onSelect(id: string): void;
+  onDelete(id: string): void;
   onAddProject(): void;
   settingsOpen: boolean;
   /** An agent isn't signed in, so Settings has something to fix. */
@@ -19,7 +20,7 @@ interface Props {
 
 const PROVIDER_LABELS = { claude: "Claude", codex: "Codex" } as const;
 
-export function Sidebar({ state, projects, onNewChat, onSelect, onAddProject, settingsOpen, settingsAlert, onOpenSettings }: Props) {
+export function Sidebar({ state, projects, onNewChat, onSelect, onDelete, onAddProject, settingsOpen, settingsAlert, onOpenSettings }: Props) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
 
   function toggle(dir: string) {
@@ -70,7 +71,7 @@ export function Sidebar({ state, projects, onNewChat, onSelect, onAddProject, se
               {open && (
                 <ul className="chat-list">
                   {threads.map((thread) => (
-                    <li key={thread.id}>
+                    <li key={thread.id} className="chat-row">
                       <button
                         type="button"
                         className={!settingsOpen && thread.id === state.activeId ? "chat-link sidebar-row-active" : "chat-link"}
@@ -79,6 +80,15 @@ export function Sidebar({ state, projects, onNewChat, onSelect, onAddProject, se
                       >
                         <span className="chat-title">{thread.title}</span>
                         {thread.running && <span className="chat-working" aria-label="Working" />}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button chat-delete"
+                        onClick={() => onDelete(thread.id)}
+                        title="Delete chat"
+                        aria-label={`Delete ${thread.title}`}
+                      >
+                        <CloseIcon size={14} />
                       </button>
                     </li>
                   ))}

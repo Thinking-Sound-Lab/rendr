@@ -254,6 +254,24 @@ export function App() {
     await window.rendr.chat.send(thread.id, text, attachments);
   }
 
+  /** Stops its agent and forgets the chat; the agent's own copy of the conversation stays. */
+  function deleteChat(id: string) {
+    const thread = state.threads[id];
+    if (!thread) return;
+    // A chat with nothing in it was never saved, and goes without asking.
+    if (thread.items.length === 0) return dispatch({ type: "delete", id });
+    if (!confirm(`Delete “${thread.title}”? This can't be undone.`)) return;
+    dispatch({ type: "delete", id });
+    void (async () => {
+      try {
+        await window.rendr.chat.close(id);
+        await window.rendr.history.delete(id);
+      } catch (error) {
+        alert(`Couldn't delete the saved copy of this chat, so it comes back next launch: ${readable(error)}`);
+      }
+    })();
+  }
+
   function respond(approvalId: string, decision: ApprovalDecision) {
     if (active) void window.rendr.chat.respond(active.id, approvalId, decision);
   }
@@ -290,6 +308,7 @@ export function App() {
         projects={projects}
         onNewChat={newChat}
         onSelect={select}
+        onDelete={deleteChat}
         onAddProject={addProject}
         settingsOpen={view === "settings"}
         settingsAlert={providers?.some((provider) => !provider.ready) ?? false}

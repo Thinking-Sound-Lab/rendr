@@ -43,7 +43,8 @@ local Mac.
       a chat can move between an agent's accounts. Codex signs in from the app (ChatGPT in the
       browser, through app-server); Claude's login runs in Terminal, since rendr may not offer claude.ai login.
     - `history.ts`: chats saved between launches, one JSON file each in the app's data folder; a saved chat
-      continues its agent's own conversation (Claude's `resume`, Codex's `thread/resume`).
+      continues its agent's own conversation (Claude's `resume`, Codex's `thread/resume`). Deleting a chat
+      removes only rendr's copy.
     - `uploads.ts`: attachments are copied into the project's `uploads/` folder; images also go to the
       agent as images.
   - `src/main/index.ts` is the composition root: it builds the agents and registers the IPC handlers in

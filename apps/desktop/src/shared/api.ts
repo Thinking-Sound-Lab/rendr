@@ -201,6 +201,7 @@ export interface RendrApi {
   history: {
     list(): Promise<SavedChat[]>;
     save(chat: SavedChat): Promise<void>;
+    delete(id: string): Promise<void>;
   };
   gpu: {
     status(): Promise<GpuResult>;
@@ -234,6 +235,7 @@ export const IPC = {
   accountsCancelSignIn: "accounts:cancel-sign-in",
   historyList: "history:list",
   historySave: "history:save",
+  historyDelete: "history:delete",
   gpuStatus: "gpu:status",
   gpuStart: "gpu:start",
   gpuStop: "gpu:stop",

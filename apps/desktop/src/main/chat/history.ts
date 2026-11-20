@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { SavedChat } from "../../shared/api.ts";
@@ -7,11 +7,14 @@ const CHAT_ID = /^[0-9a-f-]{36}$/;
 /** Plenty for a long chat: tool output is already clipped. */
 const MAX_CHARS = 20_000_000;
 
+export function isChatId(value: unknown): value is string {
+  return typeof value === "string" && CHAT_ID.test(value);
+}
+
 export function isSavedChat(value: unknown): value is SavedChat {
   const chat = value as SavedChat;
   return (
-    typeof chat?.id === "string" &&
-    CHAT_ID.test(chat.id) &&
+    isChatId(chat?.id) &&
     typeof chat.title === "string" &&
     typeof chat.projectDir === "string" &&
     (chat.provider === "claude" || chat.provider === "codex") &&
@@ -57,5 +60,10 @@ export class ChatHistory {
     const file = join(this.#dir, `${chat.id}.json`);
     writeFileSync(`${file}.tmp`, text);
     renameSync(`${file}.tmp`, file);
+  }
+
+  /** A chat that was never saved is already gone. */
+  delete(id: string): void {
+    rmSync(join(this.#dir, `${id}.json`), { force: true });
   }
 }

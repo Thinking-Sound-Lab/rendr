@@ -6,15 +6,17 @@ export const RENDER_HELP = `rendr render: render a scene on cloud GPUs
 
 Usage
   rendr render <file.blend>          Check the scene and show what the render would do and cost. Starts nothing
-  rendr render <file.blend> --yes    Pack and upload the scene, start the machines, download frames as they finish
+  rendr render <file.blend> --yes    Pack and upload the scene, start the machines, download the results
 
 Machines start from rendr's GPU image (\`rendr gpu setup\`), each renders a run of frames, and each deletes
-itself when done. Frames download to renders/<scene name>/ beside the .blend.
+itself when done. Frames download to renders/<scene name>/ beside the .blend. If the scene saves a video,
+the last machine to finish joins the frames into it, with the scene's encoding settings and sound, and
+only the video downloads.
 
 Options
   --frames <start>-<end>   Render these frames instead of the scene's range
   --machines <n>           Split the frames across this many machines (default: rendr picks)
-  --out <folder>           Download frames here
+  --out <folder>           Download here instead
   --no-wait                Return once the machines have started; follow with \`rendr job <id>\`
   --json                   Print the result as JSON (progress messages go to stderr)
   -y, --yes                Go ahead: this costs money

@@ -10,6 +10,7 @@ import { CloudError } from "../cloud/errors.ts";
 import { ALARM_GRACE_MINUTES, type DefaultNetwork, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage } from "../cloud/machine.ts";
 import { launchInAnyZone } from "../cloud/zones.ts";
 import type { SceneCheck } from "../scene/check-file.ts";
+import type { VideoOutput } from "../scene/report.ts";
 import { listUploadFiles, uploadRoots } from "../scene/uploads.ts";
 import { estimateRender, GUESSED_SECONDS_PER_FRAME, type Estimate } from "./estimate.ts";
 import { jobScript } from "./job-script.ts";
@@ -33,7 +34,7 @@ export interface RenderRequest {
   frames?: { start: number; end: number };
   /** Defaults to what the estimate picks. */
   machines?: number;
-  /** Where frames are downloaded. Defaults to renders/<scene file name>/ beside the scene. */
+  /** Where frames, or the video, are downloaded. Defaults to renders/<scene file name>/ beside the scene. */
   outDir?: string;
 }
 
@@ -49,6 +50,8 @@ export interface RenderPlan {
   usdPerHour: number;
   estimate: Estimate;
   outDir: string;
+  /** The scene saves a video: machines render PNG frames, and the last one to finish joins them into it. */
+  video: VideoOutput | null;
   /** Files that go up beside the packed scene, relative to its folder. */
   uploads: string[];
   notes: string[];
@@ -66,19 +69,27 @@ export interface JobRecord {
   usdPerHour: number;
   chunks: Array<Chunk & { machineId?: string }>;
   outDir: string;
+  /** The job makes a video from its frames. Missing in jobs from before rendr made videos. */
+  video?: boolean;
 }
 
 export type ChunkState = "starting" | "rendering" | "done" | "failed";
+export type VideoState = "waiting" | "encoding" | "done" | "failed";
 
 export interface JobProgress {
   id: string;
-  /** Every chunk has finished, well or not. */
+  /** Every chunk has finished, well or not, and so has the video if the job makes one. */
   done: boolean;
-  /** Done, every chunk worked, and every frame is downloaded. */
+  /** Done and everything worked: the video is downloaded, or, without one, every frame is. */
   ok: boolean;
   frameCount: number;
+  /** Frames in storage so far. */
+  framesRendered: number;
+  /** Frames in outDir. A job that makes a video downloads just the video, unless the video fails. */
   framesDownloaded: number;
   chunks: Array<Chunk & { state: ChunkState; failure?: string; machineId?: string }>;
+  /** For a job that makes a video; `file` is where it was downloaded. */
+  video?: { state: VideoState; file?: string; failure?: string };
   machinesOn: number;
   outDir: string;
 }
@@ -103,11 +114,12 @@ export interface RenderJobsOptions {
 const DEFAULT_POLL_MS = 10_000;
 /** A machine the cloud doesn't list yet may just be new. After this long, a missing machine has gone. */
 const LISTING_GRACE_MS = 3 * 60_000;
-const MOVIE_FORMATS = new Set(["FFMPEG", "AVI_JPEG", "AVI_RAW"]);
 
 /**
  * Renders a scene on GPU machines started from rendr's image: packs and uploads the scene, starts one
- * machine per chunk of frames, and downloads frames as they arrive. Machines delete themselves when done.
+ * machine per chunk of frames, and downloads frames as they arrive. For a scene that saves a video, the
+ * last machine to finish joins the frames into it, and only the video is downloaded. Machines delete
+ * themselves when done.
  */
 export class RenderJobs {
   #deps: RenderJobsDeps;
@@ -151,9 +163,6 @@ export class RenderJobs {
       notes.push("The scene has an unbaked simulation, so one machine renders every frame and the motion matches.");
     }
     machines = Math.min(machines, frameCount);
-    if (MOVIE_FORMATS.has(report.outputFormat)) {
-      notes.push(`The scene saves ${report.outputFormat} video; machines render PNG frames instead.`);
-    }
 
     const folder = dirname(file);
     return {
@@ -168,6 +177,7 @@ export class RenderJobs {
       usdPerHour: spec.onDemandUsdPerHour,
       estimate: estimateRender({ frames: frameCount, secondsPerFrame: GUESSED_SECONDS_PER_FRAME, machine: machineType, vcpuQuota, machines }),
       outDir: resolve(request.outDir ?? join(folder, "renders", basename(file, extname(file)))),
+      video: report.video,
       uploads: listUploadFiles(folder, uploadRoots(report).inside),
       notes,
     };
@@ -202,6 +212,7 @@ export class RenderJobs {
     for (const { key, path } of files) await storage.upload(`${folder}/${key}`, join(dirname(plan.file), path));
     await storage.write(`${folder}/scene/manifest.json`, JSON.stringify({ blend: basename(plan.file), files }));
 
+    const video = plan.video !== null;
     const record: JobRecord = {
       id,
       file: plan.file,
@@ -213,12 +224,21 @@ export class RenderJobs {
       usdPerHour: plan.usdPerHour,
       chunks: plan.chunks.map((chunk) => ({ ...chunk })),
       outDir: plan.outDir,
+      video,
     };
     // Saved after each machine starts, so a failure part way still leaves a job that can be followed or cancelled.
     const save = () => storage.write(`${folder}/job.json`, JSON.stringify(record, null, 2));
     await save();
     for (const [index, chunk] of record.chunks.entries()) {
-      const startupScript = jobScript({ jobUrl: `${address}/${folder}`, chunk: index, start: chunk.start, end: chunk.end, step: plan.frames.step });
+      const startupScript = jobScript({
+        jobUrl: `${address}/${folder}`,
+        chunk: index,
+        chunks: record.chunks.length,
+        start: chunk.start,
+        end: chunk.end,
+        frames: plan.frames,
+        video,
+      });
       const machineId = await launchInAnyZone(placements, machineType, (placement) =>
         machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId: id, startupScript }),
       );
@@ -239,20 +259,21 @@ export class RenderJobs {
   }
 
   /**
-   * Download the frames rendered so far and report progress, checking again until the job is done or
-   * `waitMs` runs out. Safe to call any number of times, from any process.
+   * Download what's ready (the frames rendered so far, or the video once it's made) and report progress,
+   * checking again until the job is done or `waitMs` runs out. Safe to call any number of times, from any process.
    */
   async follow(id: string, onProgress: (message: string) => void = () => {}, options: { waitMs?: number; outDir?: string } = {}): Promise<JobProgress> {
     const job = await this.#job(id);
     const outDir = resolve(options.outDir ?? job.outDir);
     mkdirSync(outDir, { recursive: true });
     const deadline = this.#clock.now() + (options.waitMs ?? 0);
-    let reported = -1;
+    let reported = "";
     for (;;) {
       const progress = await this.#check(job, outDir);
-      if (progress.framesDownloaded !== reported) {
-        onProgress(`${progress.framesDownloaded} of ${job.frameCount} frames in ${outDir}`);
-        reported = progress.framesDownloaded;
+      const line = progressLine(progress);
+      if (line !== reported) {
+        onProgress(line);
+        reported = line;
       }
       if (progress.done) {
         // The machines delete themselves; their backstop alarms are rendr's to delete.
@@ -285,40 +306,74 @@ export class RenderJobs {
   async #check(job: JobRecord, outDir: string): Promise<JobProgress> {
     const { storage, machines } = this.#deps;
     const folder = `jobs/${job.id}`;
-    const [frames, live, states] = await Promise.all([
+    // Machines first: one that has gone wrote its last status before going, so the reads below see it.
+    const live = (await machines.list(job.id)).filter((machine) => machine.state !== "stopping");
+    const [frames, states, videoStatus] = await Promise.all([
       storage.list(`${folder}/frames/`),
-      machines.list(job.id),
       Promise.all(job.chunks.map((_, index) => storage.read(`${folder}/chunks/${index}.status`))),
+      job.video ? storage.read(`${folder}/video.status`) : undefined,
     ]);
-    for (const frame of frames) {
-      const target = join(outDir, basename(frame.key));
-      if (!existsSync(target) || statSync(target).size !== frame.size) await storage.download(frame.key, target);
-    }
 
     const age = this.#clock.now() - Date.parse(job.createdAt);
     const chunks = job.chunks.map((chunk, index) => {
       const status = states[index]?.trim();
-      const on = live.some((machine) => machine.id === chunk.machineId && machine.state !== "stopping");
+      const on = live.some((machine) => machine.id === chunk.machineId);
       let state: ChunkState;
       let failure: string | undefined;
       if (status === "done") state = "done";
-      else if (status?.startsWith("failed")) [state, failure] = ["failed", status.slice("failed".length).trim() || "unknown error"];
+      else if (status?.startsWith("failed")) [state, failure] = ["failed", failedReason(status)];
       else if (!chunk.machineId) [state, failure] = ["failed", "its machine never started"];
       else if (on || age < LISTING_GRACE_MS) state = status === "rendering" ? "rendering" : "starting";
       else [state, failure] = ["failed", "its machine switched off before it finished"];
       return { ...chunk, state, failure };
     });
-    const done = chunks.every((chunk) => chunk.state === "done" || chunk.state === "failed");
+    const chunksDone = chunks.every((chunk) => chunk.state === "done" || chunk.state === "failed");
+    const chunksOk = chunks.every((chunk) => chunk.state === "done");
+
+    let video: JobProgress["video"];
+    if (job.video) {
+      const status = videoStatus?.trim();
+      if (!chunksDone) video = { state: "waiting" };
+      else if (!chunksOk) video = { state: "failed", failure: "not every frame rendered" };
+      else if (status === "done") {
+        const file = await this.#downloadVideo(folder, outDir);
+        video = file ? { state: "done", file } : { state: "failed", failure: "the video is missing from storage" };
+      } else if (status?.startsWith("failed")) video = { state: "failed", failure: failedReason(status) };
+      else if (live.length) video = { state: status === "encoding" ? "encoding" : "waiting" };
+      else video = { state: "failed", failure: "its machine switched off before the video was made" };
+    }
+
+    // Without the video, the frames are what the user gets.
+    const downloadFrames = !job.video || video?.state === "failed";
+    if (downloadFrames) {
+      for (const frame of frames) {
+        const target = join(outDir, basename(frame.key));
+        if (!existsSync(target) || statSync(target).size !== frame.size) await storage.download(frame.key, target);
+      }
+    }
+
+    const done = chunksDone && (!video || video.state === "done" || video.state === "failed");
     return {
       id: job.id,
       done,
-      ok: done && chunks.every((chunk) => chunk.state === "done") && frames.length >= job.frameCount,
+      ok: done && chunksOk && (video ? video.state === "done" : frames.length >= job.frameCount),
       frameCount: job.frameCount,
-      framesDownloaded: frames.length,
+      framesRendered: frames.length,
+      framesDownloaded: downloadFrames ? frames.length : 0,
       chunks,
-      machinesOn: live.filter((machine) => machine.state !== "stopping").length,
+      video,
+      machinesOn: live.length,
       outDir,
     };
+  }
+
+  /** Downloads the job's video into outDir. Returns its path, or undefined if storage has none. */
+  async #downloadVideo(folder: string, outDir: string): Promise<string | undefined> {
+    const [file] = await this.#deps.storage.list(`${folder}/video/`);
+    if (!file) return undefined;
+    const target = join(outDir, basename(file.key));
+    if (!existsSync(target) || statSync(target).size !== file.size) await this.#deps.storage.download(file.key, target);
+    return target;
   }
 
   /** Sortable and readable: 20261118-201530-a1b2. */
@@ -338,6 +393,20 @@ export function splitFrames(start: number, step: number, frames: number, machine
     first += count * step;
   }
   return chunks;
+}
+
+/** "failed <reason>" → the reason. */
+function failedReason(status: string): string {
+  return status.slice("failed".length).trim() || "unknown error";
+}
+
+/** One line about where the job is, for progress messages. */
+function progressLine(progress: JobProgress): string {
+  const { video } = progress;
+  if (video?.state === "encoding") return "Making the video from the frames";
+  if (video?.state === "done") return `Video saved to ${video.file}`;
+  if (video?.state === "waiting") return `${progress.framesRendered} of ${progress.frameCount} frames rendered`;
+  return `${progress.framesDownloaded} of ${progress.frameCount} frames in ${progress.outDir}`;
 }
 
 function megabytes(bytes: number): string {

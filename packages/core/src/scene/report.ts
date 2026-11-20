@@ -26,6 +26,16 @@ export interface Simulation {
   exists: boolean | null;
 }
 
+/** How the scene encodes its video, when it saves one. Values are Blender's names. */
+export interface VideoOutput {
+  /** e.g. "MPEG4", "MKV", "QUICKTIME". */
+  container: string;
+  /** e.g. "H264", "PRORES". */
+  codec: string;
+  /** "NONE" makes a silent video. */
+  audioCodec: string;
+}
+
 export interface SceneReport {
   file: string;
   fileSizeBytes: number;
@@ -43,8 +53,12 @@ export interface SceneReport {
   samples: number | null;
   cyclesDevice: string | null;
   hasCamera: boolean;
+  /** Blender's file format, e.g. "PNG", or "FFMPEG" for a video. */
   outputFormat: string;
+  /** Set when the scene saves a video. */
+  video: VideoOutput | null;
   usesSequencer: boolean;
+  /** Sound strips in the sequencer, or speakers in the scene. */
   hasAudio: boolean;
   objectCount: number;
   externalFiles: ExternalFile[];

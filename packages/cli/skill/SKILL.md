@@ -23,12 +23,16 @@ rendr check path/to/scene.blend --json   # issues, scene facts, cost and time es
 ```bash
 rendr render scene.blend                     # check it, show the plan and a rough cost. Starts nothing. Free
 rendr render scene.blend --yes --no-wait     # start rendering; prints the job id
-rendr job <id>                               # download frames done so far, show each machine's progress
+rendr job <id>                               # download what's ready, show each machine's progress
 rendr job <id> --cancel                      # delete the job's machines
 ```
 
 Frames download to `renders/<scene name>/` beside the .blend (`--out` to change). Machines delete themselves
 when their frames are done. `--frames 1-120` and `--machines 2` override the defaults.
+
+If the scene saves a video (Output › Media Type: Video), the last machine to finish joins the frames into
+it with the scene's own encoding settings and sound, and only the video downloads; if that fails, the
+frames download instead. `rendr check` warns when the scene has sound the output would drop.
 
 ## The GPU machine
 

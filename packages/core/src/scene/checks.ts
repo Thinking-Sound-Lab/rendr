@@ -65,10 +65,11 @@ export function checkScene(report: SceneReport, config: Pick<RendrConfig, "cloud
     }
   }
 
-  if (report.engine === "BLENDER_EEVEE") {
-    add("warning", "eevee-unverified", "EEVEE on cloud GPUs isn't verified yet. The first test run checks it.");
+  if (report.hasAudio && !report.video) {
+    add("info", "audio-not-saved", "The scene has sound, but it saves image frames, which can't carry it. For one video with the sound, set Output › Media Type to Video and pick an audio codec.");
+  } else if (report.hasAudio && report.video?.audioCodec === "NONE") {
+    add("warning", "video-silent", "The scene has sound, but its video's audio codec is No Audio, so the video will be silent. Pick one (AAC suits MP4) in Output › Encoding › Audio.");
   }
-  if (report.hasAudio) add("info", "audio-dropped", "Sequencer audio isn't included in cloud renders yet. Add it in your editor.");
   if (report.resolution.percentage !== 100) {
     const size = outputSize(report);
     add("info", "resolution-scaled", `Renders at ${report.resolution.percentage}% (${size.x}×${size.y}).`);

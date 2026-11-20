@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CloudError, RenderJobs, splitFrames, type GpuImage, type SceneCheck, type SceneReport } from "@rendr/core";
+import { CloudError, formatJobProgress, formatRenderPlan, RenderJobs, splitFrames, type GpuImage, type SceneCheck, type SceneReport } from "@rendr/core";
 
 import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakePacker, FakeStorage } from "../cloud/fakes.ts";
 
 const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
+const MP4 = { container: "MPEG4", codec: "H264", audioCodec: "AAC" };
 
 function sceneFolder(): string {
   const folder = mkdtempSync(join(tmpdir(), "rendr-job-test-"));
@@ -33,6 +34,7 @@ function check(folder: string, overrides: Partial<SceneReport> = {}, readyToRend
     cyclesDevice: "GPU",
     hasCamera: true,
     outputFormat: "PNG",
+    video: null,
     usesSequencer: false,
     hasAudio: false,
     objectCount: 3,
@@ -79,13 +81,14 @@ test("plan splits the frames, picks where they go, and lists what Blender can't 
   writeFileSync(join(folder, "blendcache_shot", "cloth_000001_00.bphys"), "x");
   const sim = { kind: "point_cache" as const, owner: "Flag / Cloth", baked: true, onDisk: true, path: join(folder, "blendcache_shot"), exists: true };
 
-  const plan = world().jobs.plan({ check: check(folder, { simulations: [sim], outputFormat: "FFMPEG" }) });
+  const plan = world().jobs.plan({ check: check(folder, { simulations: [sim], outputFormat: "FFMPEG", video: MP4 }) });
   assert.equal(plan.frameCount, 250);
   // About 100 frames per machine.
   assert.deepEqual(plan.chunks.map((chunk) => [chunk.start, chunk.end]), [[1, 84], [85, 167], [168, 250]]);
   assert.equal(plan.outDir, join(folder, "renders", "shot"));
   assert.deepEqual(plan.uploads, ["blendcache_shot/cloth_000001_00.bphys"]);
-  assert.match(plan.notes.join("\n"), /PNG frames/);
+  assert.deepEqual(plan.video, MP4);
+  assert.match(formatRenderPlan(plan), /Video {5}MPEG4 \(H264, AAC sound\), joined from PNG frames/);
 });
 
 test("plan renders an unbaked simulation on one machine, and honours --frames and --machines", () => {
@@ -120,6 +123,9 @@ test("start packs and uploads the scene, then starts one machine per chunk with 
   assert.equal(machines.launched.length, 2);
   assert.match(machines.launched[1]!.startupScript, /^JOB_URL="https:\/\/rendr-1-us-east-1\.s3\.us-east-1\.amazonaws\.com\/jobs\/[0-9a-f-]+"$/m);
   assert.match(machines.launched[1]!.startupScript, /^FRAME_START="126"$/m);
+  assert.match(machines.launched[1]!.startupScript, /^CHUNKS="2"$/m);
+  assert.match(machines.launched[1]!.startupScript, /^JOB_END="250"$/m);
+  assert.match(machines.launched[1]!.startupScript, /^VIDEO="0"$/m);
   assert.deepEqual(alarm.ensured.map(([, minutes, then]) => [minutes, then]), [[30, "remove"], [30, "remove"]]);
   const record = JSON.parse((await storage.read(`jobs/${id}/job.json`))!);
   assert.deepEqual(record.chunks.map((chunk: { machineId: string }) => chunk.machineId), ["i-job-1", "i-job-2"]);
@@ -177,6 +183,65 @@ test("follow passes on a machine's own failure", async () => {
   await storage.write(`jobs/${id}/chunks/0.status`, "failed Blender stopped with code 3");
   const progress = await jobs.follow(id);
   assert.equal(progress.chunks[0]?.failure, "Blender stopped with code 3");
+});
+
+test("a video job downloads just the video, once the last machine has made it", async () => {
+  const folder = sceneFolder();
+  const { alarm, jobs, machines, storage } = world();
+  const id = await jobs.start(jobs.plan({ check: check(folder, { outputFormat: "FFMPEG", video: MP4 }), frames: { start: 1, end: 2 }, machines: 2 }));
+  assert.match(machines.launched[0]!.startupScript, /^VIDEO="1"$/m);
+  const out = join(folder, "renders", "shot");
+
+  await storage.write(`jobs/${id}/frames/0001.png`, "frame 1");
+  await storage.write(`jobs/${id}/chunks/0.status`, "done");
+  const rendering = await jobs.follow(id);
+  assert.deepEqual([rendering.done, rendering.framesRendered, rendering.framesDownloaded, rendering.video?.state], [false, 1, 0, "waiting"]);
+  assert.equal(existsSync(join(out, "0001.png")), false);
+
+  await storage.write(`jobs/${id}/frames/0002.png`, "frame 2");
+  await storage.write(`jobs/${id}/chunks/1.status`, "done");
+  await storage.write(`jobs/${id}/video.status`, "encoding");
+  const encoding = await jobs.follow(id);
+  assert.deepEqual([encoding.done, encoding.video?.state], [false, "encoding"]);
+  assert.match(formatJobProgress(encoding), /2 of 2 frames rendered[\s\S]*Video {2}being made from the frames/);
+
+  await storage.write(`jobs/${id}/video/shot-0001-0002.mp4`, "video");
+  await storage.write(`jobs/${id}/video.status`, "done");
+  machines.machines = [];
+  const done = await jobs.follow(id);
+  assert.deepEqual([done.done, done.ok, done.video?.state], [true, true, "done"]);
+  assert.equal(done.video?.file, join(out, "shot-0001-0002.mp4"));
+  assert.equal(readFileSync(join(out, "shot-0001-0002.mp4"), "utf8"), "video");
+  assert.equal(existsSync(join(out, "0001.png")), false, "frames stay in storage");
+  assert.deepEqual(alarm.removed, ["i-job-1", "i-job-2"]);
+});
+
+test("when the video fails, follow downloads the frames instead", async () => {
+  const folder = sceneFolder();
+  const { jobs, storage } = world();
+  const id = await jobs.start(jobs.plan({ check: check(folder, { outputFormat: "FFMPEG", video: MP4 }), frames: { start: 1, end: 1 }, machines: 1 }));
+  await storage.write(`jobs/${id}/frames/0001.png`, "frame 1");
+  await storage.write(`jobs/${id}/chunks/0.status`, "done");
+  await storage.write(`jobs/${id}/video.status`, "failed Blender stopped with code 3; see video.log");
+
+  const progress = await jobs.follow(id);
+  assert.deepEqual([progress.done, progress.ok, progress.framesDownloaded], [true, false, 1]);
+  assert.equal(progress.video?.failure, "Blender stopped with code 3; see video.log");
+  assert.ok(existsSync(join(folder, "renders", "shot", "0001.png")));
+});
+
+test("a video job whose machine vanished while making the video has failed", async () => {
+  const folder = sceneFolder();
+  const { jobs, machines, storage } = world();
+  const id = await jobs.start(jobs.plan({ check: check(folder, { outputFormat: "FFMPEG", video: MP4 }), frames: { start: 1, end: 1 }, machines: 1 }));
+  await storage.write(`jobs/${id}/chunks/0.status`, "done");
+  await storage.write(`jobs/${id}/video.status`, "encoding");
+  assert.equal((await jobs.follow(id)).video?.state, "encoding");
+
+  machines.machines = [];
+  const progress = await jobs.follow(id);
+  assert.deepEqual([progress.done, progress.ok], [true, false]);
+  assert.match(progress.video?.failure ?? "", /switched off before the video was made/);
 });
 
 test("cancel deletes the job's machines and their alarms", async () => {

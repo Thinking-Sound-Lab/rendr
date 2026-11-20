@@ -11,7 +11,8 @@ local Mac.
   - `blender/*.py` runs inside Blender (`blender -b ... --python`). `inspect_scene.py` prints the
     JSON described by `SceneReport` in `src/scene/report.ts`; change both together.
   - `cloud/render-job.sh` runs on each render job machine; the storage layout at its top is a contract
-    with `src/render/jobs.ts`. Test it locally against a stand-in HTTP store before spending on AWS.
+    with `src/render/jobs.ts`. `test/render/render-job.test.ts` runs its programs as machines on this computer,
+    against a stand-in for the bucket; extend it before spending on AWS.
   - `cloud/bootstrap.sh` runs once on the machine that becomes the GPU image. Its `{{VALUES}}` and console markers are a
     contract with `src/cloud/bootstrap.ts`; change both together. EC2 caps it at 16 KB.
   - `src/cloud` is cloud-neutral: services (`gpu-service.ts`, `setup.ts`) depend only on the interfaces

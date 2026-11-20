@@ -20,6 +20,7 @@ function report(overrides: Partial<SceneReport> = {}): SceneReport {
     cyclesDevice: "GPU",
     hasCamera: true,
     outputFormat: "PNG",
+    video: null,
     usesSequencer: false,
     hasAudio: false,
     objectCount: 10,
@@ -80,4 +81,12 @@ test("files Blender can't pack must be inside the scene's folder", () => {
   const clip = { kind: "movie" as const, name: "plate", exists: true, packed: false, packable: false };
   assert.deepEqual(codes(report({ file: "/p/shot.blend", externalFiles: [{ ...clip, path: "/p/clips/plate.mp4" }] })), ["will-upload"]);
   assert.deepEqual(codes(report({ file: "/p/shot.blend", externalFiles: [{ ...clip, path: "/elsewhere/plate.mp4" }] })), ["outside-folder", "will-upload"]);
+});
+
+test("sound: frames can't carry it, and a video without an audio codec drops it", () => {
+  const mp4 = (audioCodec: string) => ({ outputFormat: "FFMPEG", video: { container: "MPEG4", codec: "H264", audioCodec } });
+  assert.deepEqual(codes(report({ hasAudio: true })), ["audio-not-saved"]);
+  assert.deepEqual(codes(report({ hasAudio: true, ...mp4("NONE") })), ["video-silent"]);
+  assert.deepEqual(codes(report({ hasAudio: true, ...mp4("AAC") })), []);
+  assert.deepEqual(codes(report(mp4("NONE"))), []);
 });

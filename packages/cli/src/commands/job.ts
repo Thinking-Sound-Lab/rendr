@@ -5,12 +5,12 @@ import { createGpu, formatJobProgress, loadConfig } from "@rendr/core";
 export const JOB_HELP = `rendr job: a render job started by \`rendr render\`
 
 Usage
-  rendr job <id>            Download the frames rendered so far and show each machine's progress
+  rendr job <id>            Download what's ready (frames, or the video once it's made) and show progress
   rendr job <id> --wait     Keep downloading until the job is done
   rendr job <id> --cancel   Delete the job's machines. Frames already rendered stay
 
 Options
-  --out <folder>     Download frames here instead of beside the .blend
+  --out <folder>     Download here instead of beside the .blend
   --json             Print the result as JSON (progress messages go to stderr)
   --profile <name>   AWS profile to sign in with
 

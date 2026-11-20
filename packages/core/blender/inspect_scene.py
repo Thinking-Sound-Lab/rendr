@@ -164,6 +164,13 @@ def sequencer_strips(scene):
     return list(getattr(editor, "strips_all", None) or getattr(editor, "sequences_all", []))
 
 
+def video_output(render):
+    if render.image_settings.file_format != "FFMPEG":
+        return None
+    ffmpeg = render.ffmpeg
+    return {"container": ffmpeg.format, "codec": ffmpeg.codec, "audioCodec": ffmpeg.audio_codec}
+
+
 def report():
     scene = bpy.context.scene
     render = scene.render
@@ -198,8 +205,10 @@ def report():
         "cyclesDevice": device,
         "hasCamera": scene.camera is not None,
         "outputFormat": render.image_settings.file_format,
+        "video": video_output(render),
         "usesSequencer": render.use_sequencer and len(strips) > 0,
-        "hasAudio": any(strip.type == "SOUND" for strip in strips),
+        "hasAudio": any(strip.type == "SOUND" for strip in strips)
+        or any(obj.type == "SPEAKER" and obj.data.sound for obj in scene.objects),
         "objectCount": len(scene.objects),
         "externalFiles": external_files(),
         "simulations": simulations(scene),

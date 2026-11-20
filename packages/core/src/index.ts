@@ -10,7 +10,7 @@ export { checkSceneFile, type SceneCheck } from "./scene/check-file.ts";
 export { checkScene, compareVersions, type Issue, type Severity } from "./scene/checks.ts";
 export { formatCheck } from "./scene/format.ts";
 export { inspectScene } from "./scene/inspect.ts";
-export { frameCount, outputSize, type ExternalFile, type SceneReport, type Simulation } from "./scene/report.ts";
+export { frameCount, outputSize, type ExternalFile, type SceneReport, type Simulation, type VideoOutput } from "./scene/report.ts";
 export { listUploadFiles, uploadRoots, type UploadRoots } from "./scene/uploads.ts";
 
 // Render planning
@@ -29,6 +29,7 @@ export {
   type RenderJobsOptions,
   type RenderPlan,
   type RenderRequest,
+  type VideoState,
 } from "./render/jobs.ts";
 
 // Cloud GPU machines

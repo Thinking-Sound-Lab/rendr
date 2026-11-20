@@ -80,7 +80,7 @@ without a render. Keeping the image costs at most $3.75/month (AWS bills the spa
 
 ```bash
 rendr render ~/path/to/scene.blend          # checks the scene, shows the plan and a rough cost; starts nothing
-rendr render ~/path/to/scene.blend --yes    # renders, downloading frames to renders/<scene>/ beside the .blend
+rendr render ~/path/to/scene.blend --yes    # renders, downloading the results to renders/<scene>/ beside the .blend
 rendr job <id>                              # progress of a job started with --no-wait; --wait follows it
 ```
 
@@ -89,6 +89,13 @@ Blender can't pack are uploaded beside it), uploads it to a private S3 bucket in
 GPU machines from the image, each rendering a run of frames. Frames download as they finish, and each
 machine deletes itself when its frames are done. `--frames 1-120` and `--machines 2` override the scene's
 range and rendr's choice. Job files are deleted from S3 after 7 days.
+
+If the scene saves a video (Output › Media Type: Video), machines render PNG frames and the last one to
+finish joins them into the video with Blender's own encoder, using the scene's settings and sound. Only
+the video downloads. If making it fails, the frames download instead.
+
+A machine checks for its GPU before rendering. If it can't find one, it stops and reports why rather than
+let Blender render on the CPU, which would be far slower on a machine billed by the hour.
 
 The machines have no AWS credentials. The first render adds a free S3 gateway endpoint to your default VPC,
 and the bucket lets in requests through it, so machines can read the scene and write frames without
@@ -112,6 +119,6 @@ codex mcp add rendr -- node /path/to/rendr/packages/mcp/src/main.ts
 ## Roadmap
 
 1. Cloud speed test: one RTX PRO 6000 machine renders sample frames in EEVEE and Cycles.
-2. `rendr render`: split frames across GPU machines on AWS, join them into an MP4, download it.
+2. `rendr render`: split frames across GPU machines on AWS, join them into the scene's video, download it.
 3. MCP render tools, so agents can start and track renders.
 4. Desktop app: render queue, gallery, credits, and handing work between Claude Code and Codex.

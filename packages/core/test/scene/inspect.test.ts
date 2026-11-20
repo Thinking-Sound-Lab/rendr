@@ -30,13 +30,13 @@ before(() => {
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-test("a fresh EEVEE scene is ready apart from the EEVEE warning", { skip }, async () => {
+test("a fresh EEVEE scene is ready with nothing to report", { skip }, async () => {
   const result = await checkSceneFile(await makeScene("eevee.blend", "--frames", "48"));
   assert.equal(result.report.engine, "BLENDER_EEVEE");
   assert.equal(result.report.frameEnd, 48);
   assert.equal(result.report.fps, 30);
   assert.equal(result.readyToRender, true);
-  assert.deepEqual(result.issues.map((issue) => issue.code), ["eevee-unverified"]);
+  assert.deepEqual(result.issues.map((issue) => issue.code), []);
 });
 
 test("missing textures and unbaked cloth are caught", { skip }, async () => {

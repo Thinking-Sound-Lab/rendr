@@ -3,8 +3,11 @@ import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { createInterface } from "node:readline";
 
+import type { Toolbox } from "@rendr/core";
+
 import type { ApprovalDecision, ChatItem, ProviderStatus, StartChatOptions, TurnUsage } from "../../shared/api.ts";
 import { clip, errorMessage, firstLine, withTimeout, type ChatProvider, type ChatSession, type Emit } from "./provider.ts";
+import { RENDR_INSTRUCTIONS } from "./instructions.ts";
 import type { RendrTools } from "./rendr-tools.ts";
 
 // The parts of the `codex app-server` protocol rendr uses. Field names match the types that
@@ -140,9 +143,11 @@ export class CodexProvider implements ChatProvider {
   #server: Promise<AppServer> | null = null;
   #sessions = new Map<string, CodexSession>();
   #tools: RendrTools;
+  #toolbox: Promise<Toolbox | undefined>;
 
-  constructor(tools: RendrTools) {
+  constructor(tools: RendrTools, toolbox: Promise<Toolbox | undefined>) {
     this.#tools = tools;
+    this.#toolbox = toolbox;
   }
 
   async status(): Promise<ProviderStatus> {
@@ -172,6 +177,7 @@ export class CodexProvider implements ChatProvider {
       model,
       approvalPolicy: "on-request",
       sandbox: "workspace-write",
+      developerInstructions: RENDR_INSTRUCTIONS,
     });
     const session = new CodexSession(server, response.thread.id, threadId, model, emit, () => this.#sessions.delete(response.thread.id));
     this.#sessions.set(response.thread.id, session);
@@ -200,6 +206,13 @@ export class CodexProvider implements ChatProvider {
       };
       await server.request("initialize", { clientInfo: { name: "rendr", title: "rendr", version: "0.0.0" }, capabilities: null });
       server.notify("initialized");
+      // Codex finds rendr's skills here as well as in its own folders. A Codex without this call still works.
+      const toolbox = await this.#toolbox;
+      if (toolbox) {
+        await server.request("skills/extraRoots/set", { extraRoots: [toolbox.skillsDir] }).catch((error: unknown) => {
+          console.warn(`Codex didn't take rendr's skills: ${errorMessage(error)}`);
+        });
+      }
       return server;
     })();
     this.#server.catch(() => {

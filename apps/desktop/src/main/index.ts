@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createGpu } from "@rendr/core";
+import { createGpu, prepareToolbox } from "@rendr/core";
 import { app, type BrowserWindow } from "electron";
 
 import { IPC } from "../shared/api.ts";
@@ -28,9 +28,20 @@ process.env.RENDR_CORE_DIR ??= app.isPackaged ? join(process.resourcesPath, "cor
 let window: BrowserWindow | null = null;
 const pathReady = loadLoginShellPath();
 const tools = rendrToolsAt(join(repoRoot, "packages", "mcp", "src", "main.ts"));
+// The skills both agents get. The first launch downloads Remotion's and HyperFrames'; later ones only check.
+const toolbox = prepareToolbox({ bundled: { rendr: join(repoRoot, "packages", "cli", "skill") } }).then(
+  (box) => {
+    for (const problem of box.problems) console.warn(problem);
+    return box;
+  },
+  (error: unknown) => {
+    console.warn(`rendr's skills aren't available: ${(error as Error).message}`);
+    return undefined;
+  },
+);
 const chats = new ChatManager((event) => window?.webContents.send(IPC.chatEvent, event), [
-  new ClaudeProvider(tools),
-  new CodexProvider(tools),
+  new ClaudeProvider(tools, toolbox),
+  new CodexProvider(tools, toolbox),
 ]);
 
 registerProjectIpc();

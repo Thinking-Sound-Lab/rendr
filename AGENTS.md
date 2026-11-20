@@ -7,7 +7,9 @@ local Mac.
 
 - `packages/core`: shared logic used by every entry point. One folder per area under `src/`: `scene/`
   (inspection, pre-render checks, what to upload), `render/` (estimates and render jobs), `blender/`
-  (running local Blender, packing scenes), `cloud/` (the GPU image and machines).
+  (running local Blender, packing scenes), `cloud/` (the GPU image and machines), `toolbox/` (the skills
+  every agent in the app gets, in `~/.rendr/toolbox`: rendr's own, plus Remotion's and HyperFrames'
+  downloaded at the commits in `SKILL_SOURCES`; move a commit only after reading what changed).
   - `blender/*.py` runs inside Blender (`blender -b ... --python`). `inspect_scene.py` prints the
     JSON described by `SceneReport` in `src/scene/report.ts`; change both together.
   - `cloud/render-job.sh` runs on each render job machine; the storage layout at its top is a contract
@@ -31,7 +33,8 @@ local Mac.
   - `src/main/chat`: the chat backends. `claude.ts` drives Claude through the Claude Agent SDK,
     `codex.ts` drives `codex app-server` (newline-delimited JSON-RPC over stdio), and `manager.ts`
     routes each chat to one of them. Both convert their events into the `ChatItem`/`ChatEvent`
-    shapes in `src/shared/api.ts`, so the UI never sees provider-specific events.
+    shapes in `src/shared/api.ts`, so the UI never sees provider-specific events. Both get the toolbox's
+    skills and `instructions.ts`, which says, among other things, never to run a full render on the Mac.
   - `src/main/index.ts` is the composition root: it builds the agents and registers the IPC handlers in
     `src/main/ipc/` (one file per area).
   - `src/preload`: the only bridge to the window, exposed as `window.rendr` (typed in `src/shared/api.ts`).

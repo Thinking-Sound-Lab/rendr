@@ -70,3 +70,6 @@ export {
   type SetupResult,
   type SetupState,
 } from "./cloud/setup.ts";
+
+// Skills every agent gets
+export { prepareToolbox, SKILL_SOURCES, TOOLBOX_DIR, type SkillSource, type Toolbox, type ToolboxOptions } from "./toolbox/skills.ts";

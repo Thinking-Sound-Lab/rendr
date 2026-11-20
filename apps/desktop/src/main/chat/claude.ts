@@ -13,9 +13,11 @@ import {
   type SDKPartialAssistantMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { Toolbox } from "@rendr/core";
 
 import type { ApprovalDecision, ChatItem, ProviderStatus, StartChatOptions } from "../../shared/api.ts";
 import { AsyncQueue, clip, errorMessage, firstLine, withTimeout, type ChatProvider, type ChatSession, type Emit } from "./provider.ts";
+import { RENDR_INSTRUCTIONS } from "./instructions.ts";
 import { TOOLS_WITHOUT_ASKING, type RendrTools } from "./rendr-tools.ts";
 
 type StreamEvent = SDKPartialAssistantMessage["event"];
@@ -63,9 +65,11 @@ const RENDR_TOOL_TIMEOUT_MS = 150_000;
 export class ClaudeProvider implements ChatProvider {
   readonly id = "claude";
   #tools: RendrTools;
+  #toolbox: Promise<Toolbox | undefined>;
 
-  constructor(tools: RendrTools) {
+  constructor(tools: RendrTools, toolbox: Promise<Toolbox | undefined>) {
     this.#tools = tools;
+    this.#toolbox = toolbox;
   }
 
   /** Starts Claude without sending anything, to read the account and model list. */
@@ -106,7 +110,7 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   async start(options: StartChatOptions, emit: Emit): Promise<ChatSession> {
-    return new ClaudeSession(options, emit, this.#tools);
+    return new ClaudeSession(options, emit, this.#tools, await this.#toolbox);
   }
 
   dispose(): void {}
@@ -126,7 +130,7 @@ class ClaudeSession implements ChatSession {
   #messageId = "";
   #streamedMessages = new Set<string>();
 
-  constructor({ threadId, model, cwd }: StartChatOptions, emit: Emit, tools: RendrTools) {
+  constructor({ threadId, model, cwd }: StartChatOptions, emit: Emit, tools: RendrTools, toolbox: Toolbox | undefined) {
     this.#threadId = threadId;
     this.#emit = emit;
     // Claude asks through rendr's approval cards, so it gets gpu_start too; that one always asks.
@@ -140,11 +144,12 @@ class ClaudeSession implements ChatSession {
         permissionMode: "default",
         canUseTool: this.#canUseTool,
         settingSources: ["user", "project", "local"],
-        systemPrompt: { type: "preset", preset: "claude_code" },
+        systemPrompt: { type: "preset", preset: "claude_code", append: RENDR_INSTRUCTIONS },
         thinking: { type: "adaptive", display: "summarized" },
         // Questions come back as plain chat replies until rendr has a question UI.
         disallowedTools: ["AskUserQuestion"],
         mcpServers: rendr && { rendr: { type: "stdio", ...rendr, timeout: RENDR_TOOL_TIMEOUT_MS } },
+        plugins: toolbox && [{ type: "local", path: toolbox.pluginDir }],
         allowedTools: rendr && TOOLS_WITHOUT_ASKING.map((name) => `mcp__rendr__${name}`),
         env: agentEnv(),
       },

@@ -131,6 +131,21 @@ test("start packs and uploads the scene, then starts one machine per chunk with 
   assert.deepEqual(record.chunks.map((chunk: { machineId: string }) => chunk.machineId), ["i-job-1", "i-job-2"]);
 });
 
+test("when AWS runs out of machines part way, start deletes the ones it started", async () => {
+  const folder = sceneFolder();
+  const { alarm, jobs, machines } = world();
+  machines.free = 1;
+  const messages: string[] = [];
+
+  await assert.rejects(
+    jobs.start(jobs.plan({ check: check(folder), machines: 2 }), (message) => messages.push(message)),
+    (error: CloudError) => error.code === "no-capacity",
+  );
+  assert.deepEqual(machines.removed, ["i-job-1"]);
+  assert.deepEqual(alarm.removed, ["i-job-1"]);
+  assert.equal(messages.at(-1), "Deleted the machine already started, so nothing is left running.");
+});
+
 test("start refuses without a ready GPU image", async () => {
   const folder = sceneFolder();
   const { images, jobs } = world();

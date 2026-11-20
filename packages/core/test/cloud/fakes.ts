@@ -185,12 +185,16 @@ export class FakeJobMachines implements JobMachines {
   machines: JobMachineSnapshot[] = [];
   launched: JobLaunch[] = [];
   removed: string[] = [];
+  /** How many more machines AWS has free. Past that, every zone is full. */
+  free = Infinity;
 
   async list(jobId?: string): Promise<JobMachineSnapshot[]> {
     return this.machines.filter((machine) => !jobId || machine.jobId === jobId).map((machine) => ({ ...machine }));
   }
 
   async launch(spec: JobLaunch): Promise<string> {
+    if (this.free <= 0) throw new CloudError("no-capacity", "No free machines in this zone.");
+    this.free--;
     const id = `i-job-${this.launched.push(spec)}`;
     this.machines.push({ id, type: spec.machineType, state: "starting", jobId: spec.jobId });
     return id;

@@ -226,32 +226,46 @@ export class RenderJobs {
       outDir: plan.outDir,
       video,
     };
-    // Saved after each machine starts, so a failure part way still leaves a job that can be followed or cancelled.
+    // Saved after each machine starts, so if rendr itself is stopped part way, the job can still be followed or cancelled.
     const save = () => storage.write(`${folder}/job.json`, JSON.stringify(record, null, 2));
     await save();
-    for (const [index, chunk] of record.chunks.entries()) {
-      const startupScript = jobScript({
-        jobUrl: `${address}/${folder}`,
-        chunk: index,
-        chunks: record.chunks.length,
-        start: chunk.start,
-        end: chunk.end,
-        frames: plan.frames,
-        video,
-      });
-      const machineId = await launchInAnyZone(placements, machineType, (placement) =>
-        machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId: id, startupScript }),
-      );
-      chunk.machineId = machineId;
-      await save();
-      try {
-        await alarm.ensure(machineId, idleStopMinutes + ALARM_GRACE_MINUTES, "remove");
-      } catch (error) {
-        // Never leave a machine running without its backstop.
-        await machines.remove(machineId);
-        throw error;
+    const started: string[] = [];
+    try {
+      for (const [index, chunk] of record.chunks.entries()) {
+        const startupScript = jobScript({
+          jobUrl: `${address}/${folder}`,
+          chunk: index,
+          chunks: record.chunks.length,
+          start: chunk.start,
+          end: chunk.end,
+          frames: plan.frames,
+          video,
+        });
+        const machineId = await launchInAnyZone(placements, machineType, (placement) =>
+          machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId: id, startupScript }),
+        );
+        chunk.machineId = machineId;
+        await save();
+        try {
+          await alarm.ensure(machineId, idleStopMinutes + ALARM_GRACE_MINUTES, "remove");
+        } catch (error) {
+          // Never leave a machine running without its backstop.
+          await machines.remove(machineId);
+          throw error;
+        }
+        started.push(machineId);
+        onProgress(`Started ${machineId} for frames ${chunk.start}–${chunk.end}`);
       }
-      onProgress(`Started ${machineId} for frames ${chunk.start}–${chunk.end}`);
+    } catch (error) {
+      // Without all its machines the job can't finish or make its video, so the ones running would only cost money.
+      for (const machineId of started) {
+        await machines.remove(machineId);
+        await alarm.remove(machineId);
+      }
+      if (started.length) {
+        onProgress(`Deleted the ${started.length === 1 ? "machine" : `${started.length} machines`} already started, so nothing is left running.`);
+      }
+      throw error;
     }
     // Housekeeping for machines that have switched themselves off since; it doesn't matter if it fails.
     await alarm.prune().catch(() => {});

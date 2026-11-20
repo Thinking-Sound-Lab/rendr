@@ -289,7 +289,7 @@ export function App() {
             </header>
             {active && active.items.length > 0 ? (
               <>
-                <Thread items={active.items} running={active.running} onRespond={respond} />
+                <Thread key={active.id} items={active.items} running={active.running} onRespond={respond} />
                 {composer}
               </>
             ) : (

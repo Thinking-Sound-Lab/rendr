@@ -52,9 +52,14 @@ export async function runSmokeTest(window: BrowserWindow, chats: ChatManager): P
     await pause(1500);
     if (screenshots) {
       await capture(window, join(screenshots, "rendr-chat-empty.png"));
-      // The composer's menus: the models, the chosen model's effort levels, then the plan's usage limits.
+      // The composer's menus: who approves, the models, the chosen model's effort levels, then the plan's usage limits.
       const closeMenus = `document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`;
-      await run(`document.querySelector(".composer-footer .footer-button").click()`);
+      if (await waitFor(run, `document.querySelector(".approvals-button") ? "shown" : ""`)) {
+        await run(`document.querySelector(".approvals-button").click()`);
+        await capture(window, join(screenshots, "rendr-approvals-menu.png"));
+        await run(closeMenus);
+      }
+      await run(`document.querySelector(".model-button").click()`);
       await capture(window, join(screenshots, "rendr-model-menu.png"));
       await run(`[...document.querySelectorAll(".menu-item")].find((item) => item.textContent.startsWith("Effort"))?.click()`);
       await capture(window, join(screenshots, "rendr-effort-menu.png"));

@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatItem, ProviderId, SavedChat, TurnUsage } from "../../../shared/api.ts";
+import type { ApprovalMode, ChatEvent, ChatItem, ProviderId, SavedChat, TurnUsage } from "../../../shared/api.ts";
 
 export interface Thread {
   id: string;
@@ -9,6 +9,8 @@ export interface Thread {
   model: string;
   /** The model's effort level; the agent's default when unset. */
   effort?: string;
+  /** Who approves the agent's actions; "ask" when unset. */
+  approvals?: ApprovalMode;
   /** The account the agent runs with; a chat stays with it even when new chats switch to another. */
   account?: string;
   /** The agent's own id for this conversation, so a saved chat continues it. */
@@ -82,8 +84,8 @@ function applyEvent(thread: Thread, event: ChatEvent): Thread {
   }
 }
 
-export function toSavedChat({ id, title, projectDir, provider, model, effort, account, agentSessionId, createdAt, items }: Thread): SavedChat {
-  return { id, title, projectDir, provider, model, effort, account, agentSessionId, createdAt, items };
+export function toSavedChat({ id, title, projectDir, provider, model, effort, approvals, account, agentSessionId, createdAt, items }: Thread): SavedChat {
+  return { id, title, projectDir, provider, model, effort, approvals, account, agentSessionId, createdAt, items };
 }
 
 /** A saved chat, with whatever was in progress when the app closed shown as stopped. */

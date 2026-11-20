@@ -769,6 +769,20 @@ button.primary:hover:not(:disabled) {
   flex: none;
 }
 
+/* Who approves the agent's actions, at the footer's left. */
+.approvals-anchor {
+  margin-right: auto;
+}
+
+.approvals-button {
+  gap: 6px;
+  color: var(--muted);
+}
+
+.approvals-auto {
+  color: var(--accent);
+}
+
 .usage-button {
   width: 28px;
   padding: 0;
@@ -792,6 +806,12 @@ button.primary:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* For a button at the footer's left. */
+.menu-left {
+  left: 0;
+  right: auto;
 }
 
 /* When there's more room below its button. */
@@ -884,6 +904,21 @@ button.primary:hover:not(:disabled) {
   height: 1px;
   margin: 6px 4px;
   background: var(--border);
+}
+
+/* A row with a line about it under its name. */
+.menu-item-described {
+  height: auto;
+  padding: 7px 10px;
+  align-items: flex-start;
+}
+
+.menu-description {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .menu-note {

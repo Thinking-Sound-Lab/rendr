@@ -14,6 +14,7 @@ const api: RendrApi = {
     send: (threadId, text, attachments) => ipcRenderer.invoke(IPC.chatSend, threadId, text, attachments ?? []),
     setModel: (threadId, model) => ipcRenderer.invoke(IPC.chatSetModel, threadId, model),
     setEffort: (threadId, effort) => ipcRenderer.invoke(IPC.chatSetEffort, threadId, effort),
+    setApprovals: (threadId, mode) => ipcRenderer.invoke(IPC.chatSetApprovals, threadId, mode),
     usage: (provider, account) => ipcRenderer.invoke(IPC.chatUsage, provider, account),
     interrupt: (threadId) => ipcRenderer.invoke(IPC.chatInterrupt, threadId),
     respond: (threadId, approvalId, decision) => ipcRenderer.invoke(IPC.chatRespond, threadId, approvalId, decision),

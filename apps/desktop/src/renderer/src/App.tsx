@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useState } from "react";
 
-import type { AccountStatus, ApprovalDecision, ChatAttachment, ProviderId, ProviderStatus } from "../../shared/api.ts";
+import type { AccountStatus, ApprovalDecision, ApprovalMode, ChatAttachment, ProviderId, ProviderStatus } from "../../shared/api.ts";
 import { Composer, type ModelChoice } from "./components/chat/Composer.tsx";
+import { keepApprovals } from "./components/chat/ModelMenu.tsx";
 import { Thread } from "./components/chat/Thread.tsx";
 import { RightPanel } from "./components/layout/RightPanel.tsx";
 import { Sidebar } from "./components/layout/Sidebar.tsx";
@@ -19,6 +20,10 @@ function accountOf(choice: { provider: ProviderId; account?: string }): string {
   return choice.account ?? choice.provider;
 }
 
+function approvalsOf(choice: { approvals?: ApprovalMode }): ApprovalMode {
+  return choice.approvals ?? "ask";
+}
+
 /** The saved model if its account still offers it, otherwise the first signed-in account's default model. */
 function defaultChoice(providers: ProviderStatus[]): ModelChoice | null {
   try {
@@ -26,7 +31,12 @@ function defaultChoice(providers: ProviderStatus[]): ModelChoice | null {
     const account = saved && providers.find((p) => p.accountId === accountOf(saved) && p.ready);
     const model = account?.models.find((m) => m.id === saved?.model);
     if (saved && account && model) {
-      return { ...saved, account: account.accountId, effort: saved.effort && model.efforts.includes(saved.effort) ? saved.effort : undefined };
+      return {
+        ...saved,
+        account: account.accountId,
+        effort: saved.effort && model.efforts.includes(saved.effort) ? saved.effort : undefined,
+        approvals: keepApprovals(model, saved.approvals),
+      };
     }
   } catch {
     // Fall through to the defaults.
@@ -81,7 +91,7 @@ export function App() {
   const projectDir = active?.projectDir ?? current;
   // The picker shows the open chat's model, or the model the next new chat will use.
   const shownChoice: ModelChoice | null = active
-    ? { provider: active.provider, account: accountOf(active), model: active.model, effort: active.effort }
+    ? { provider: active.provider, account: accountOf(active), model: active.model, effort: active.effort, approvals: active.approvals }
     : choice;
 
   // Settings lists every account; read when it opens.
@@ -147,6 +157,7 @@ export function App() {
       provider: next.provider,
       model: next.model,
       effort: next.effort,
+      approvals: next.approvals,
       // A chat stays with the account it started on, even after new chats switch to another.
       account: accountOf(next),
       createdAt: Date.now(),
@@ -192,14 +203,27 @@ export function App() {
     } else if (otherAccount) {
       // Codex accounts share their conversations, so this chat moves: its next message continues it on the other account.
       void window.rendr.chat.close(active.id);
-      dispatch({ type: "update", id: active.id, patch: { account: accountOf(next), model: next.model, effort: next.effort, connected: false } });
+      dispatch({
+        type: "update",
+        id: active.id,
+        patch: { account: accountOf(next), model: next.model, effort: next.effort, approvals: next.approvals, connected: false },
+      });
     } else {
-      dispatch({ type: "update", id: active.id, patch: { model: next.model, effort: next.effort } });
+      dispatch({ type: "update", id: active.id, patch: { model: next.model, effort: next.effort, approvals: next.approvals } });
       try {
         if (next.model !== active.model) await window.rendr.chat.setModel(active.id, next.model);
         if (next.effort && next.effort !== active.effort) await window.rendr.chat.setEffort(active.id, next.effort);
       } catch (error) {
         addError(active.id, readable(error));
+      }
+      if (approvalsOf(next) !== approvalsOf(active)) {
+        try {
+          await window.rendr.chat.setApprovals(active.id, approvalsOf(next));
+        } catch (error) {
+          // The agent kept its mode, so the chat shows that one.
+          dispatch({ type: "update", id: active.id, patch: { approvals: active.approvals } });
+          addError(active.id, readable(error));
+        }
       }
     }
   }
@@ -215,6 +239,7 @@ export function App() {
           provider: thread.provider,
           model: thread.model,
           effort: thread.effort,
+          approvals: thread.approvals,
           account: thread.account,
           cwd: thread.projectDir,
           // A saved chat continues the agent's own conversation, so it remembers everything above.

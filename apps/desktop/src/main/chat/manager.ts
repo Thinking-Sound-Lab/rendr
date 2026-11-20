@@ -4,6 +4,7 @@ import type {
   AccountStatus,
   AgentAccount,
   ApprovalDecision,
+  ApprovalMode,
   ChatAttachment,
   ProviderId,
   ProviderStatus,
@@ -106,6 +107,10 @@ export class ChatManager {
 
   setEffort(threadId: string, effort: string): Promise<void> {
     return this.#session(threadId).setEffort(effort);
+  }
+
+  setApprovals(threadId: string, mode: ApprovalMode): Promise<void> {
+    return this.#session(threadId).setApprovals(mode);
   }
 
   usage(provider: ProviderId, account?: string): Promise<UsageLimits | null> {

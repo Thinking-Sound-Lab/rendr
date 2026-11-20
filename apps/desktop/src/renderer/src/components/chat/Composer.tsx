@@ -1,7 +1,8 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 
-import type { ChatAttachment, ProviderId, ProviderStatus } from "../../../../shared/api.ts";
+import type { ApprovalMode, ChatAttachment, ProviderId, ProviderStatus } from "../../../../shared/api.ts";
 import { ArrowUpIcon, CloseIcon, FileIcon, PlusIcon, StopIcon } from "../icons.tsx";
+import { ApprovalMenu } from "./ApprovalMenu.tsx";
 import { ModelMenu } from "./ModelMenu.tsx";
 import { UsageMeter } from "./UsageMeter.tsx";
 
@@ -12,6 +13,8 @@ export interface ModelChoice {
   model: string;
   /** One of the model's effort levels; the agent's default when left out. */
   effort?: string;
+  /** "ask" when left out; "auto" only for a model that can run in auto mode. */
+  approvals?: ApprovalMode;
 }
 
 interface Props {
@@ -162,6 +165,7 @@ export function Composer({ providers, choice, account, running, onChoose, onSend
         </div>
       </div>
       <div className="composer-footer">
+        <ApprovalMenu providers={providers} choice={choice} onChoose={onChoose} />
         <ModelMenu providers={providers} choice={choice} onChoose={onChoose} />
         <UsageMeter provider={choice?.provider} account={account} running={running} />
       </div>

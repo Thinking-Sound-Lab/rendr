@@ -92,6 +92,14 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+export function ShieldIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 2 3.5 3.8v3.8c0 2.9 1.9 5 4.5 6 2.6-1 4.5-3.1 4.5-6V3.8L8 2Z" />
+    </Icon>
+  );
+}
+
 export function ArrowUpIcon(props: IconProps) {
   return (
     <Icon {...props}>

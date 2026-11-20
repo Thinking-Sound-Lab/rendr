@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { ModelOption, ProviderStatus } from "../../../../shared/api.ts";
+import type { ApprovalMode, ModelOption, ProviderStatus } from "../../../../shared/api.ts";
 import { usePopover } from "../../hooks/usePopover.ts";
 import { CheckIcon, ChevronIcon } from "../icons.tsx";
 import type { ModelChoice } from "./Composer.tsx";
@@ -64,6 +64,11 @@ function keepEffort(model: ModelOption, effort: string | undefined): string | un
   return effort && model.efforts.includes(effort) ? effort : undefined;
 }
 
+/** Keeps auto mode when the next model can run in it too. */
+export function keepApprovals(model: ModelOption, approvals: ApprovalMode | undefined): ApprovalMode | undefined {
+  return approvals === "auto" && model.autoMode ? approvals : undefined;
+}
+
 interface Props {
   providers: ProviderStatus[] | null;
   choice: ModelChoice | null;
@@ -114,7 +119,13 @@ export function ModelMenu({ providers, choice, onChoose }: Props) {
               className="menu-item"
               disabled={!option.ready}
               onClick={() =>
-                pick({ provider: option.id, account: option.accountId, model: candidate.id, effort: keepEffort(candidate, choice?.effort) })
+                pick({
+                  provider: option.id,
+                  account: option.accountId,
+                  model: candidate.id,
+                  effort: keepEffort(candidate, choice?.effort),
+                  approvals: keepApprovals(candidate, choice?.approvals),
+                })
               }
             >
               <span className="truncate">{candidate.label}</span>
@@ -143,7 +154,7 @@ export function ModelMenu({ providers, choice, onChoose }: Props) {
     <div className="menu-anchor" ref={ref}>
       <button
         type="button"
-        className="footer-button"
+        className="footer-button model-button"
         onClick={() => {
           setView("models");
           setOpen(!open);

@@ -5,7 +5,7 @@ import { createInterface } from "node:readline";
 
 import type { Toolbox } from "@rendr/core";
 
-import type { AgentAccount, ApprovalDecision, ChatItem, StartChatOptions, TurnUsage, UsageLimits } from "../../shared/api.ts";
+import type { AgentAccount, ApprovalDecision, ApprovalMode, ChatItem, StartChatOptions, TurnUsage, UsageLimits } from "../../shared/api.ts";
 import { prepareCodexHome, signInCommand } from "./accounts.ts";
 import {
   clip,
@@ -99,6 +99,9 @@ const DECISIONS: Record<ApprovalDecision, CommandDecision> = {
   allowForSession: "acceptForSession",
   deny: "decline",
 };
+
+/** Who reviews Codex's approval requests: you, or Codex's auto review, a subagent that approves or declines each one. */
+const REVIEWERS: Record<ApprovalMode, "user" | "auto_review"> = { ask: "user", auto: "auto_review" };
 
 /** One `codex app-server` process speaking newline-delimited JSON-RPC over stdio. */
 class AppServer {
@@ -222,6 +225,7 @@ export class CodexProvider implements ChatProvider {
             isDefault: model.isDefault,
             efforts: model.supportedReasoningEfforts.map((option) => option.reasoningEffort),
             defaultEffort: model.defaultReasoningEffort,
+            autoMode: true,
           })),
       };
     } catch (error) {
@@ -269,14 +273,23 @@ export class CodexProvider implements ChatProvider {
     }
   }
 
-  async start({ threadId, model, effort, cwd, resume }: StartChatOptions, emit: Emit): Promise<ChatSession> {
+  async start({ threadId, model, effort, approvals = "ask", cwd, resume }: StartChatOptions, emit: Emit): Promise<ChatSession> {
     const server = await this.#connect();
-    const settings = { cwd, model, approvalPolicy: "on-request", sandbox: "workspace-write", developerInstructions: RENDR_INSTRUCTIONS };
+    const settings = {
+      cwd,
+      model,
+      approvalPolicy: "on-request",
+      approvalsReviewer: REVIEWERS[approvals],
+      sandbox: "workspace-write",
+      developerInstructions: RENDR_INSTRUCTIONS,
+    };
     // Codex keeps every thread on disk, so an earlier chat picks up where it left off.
     const response = resume
       ? await server.request<ThreadStartResponse>("thread/resume", { threadId: resume, ...settings })
       : await server.request<ThreadStartResponse>("thread/start", settings);
-    const session = new CodexSession(server, response.thread.id, threadId, model, effort, emit, () => this.#sessions.delete(response.thread.id));
+    const session = new CodexSession(server, response.thread.id, threadId, model, effort, approvals, emit, () =>
+      this.#sessions.delete(response.thread.id),
+    );
     this.#sessions.set(response.thread.id, session);
     emit({ type: "session", threadId, model: response.model, agentSessionId: response.thread.id });
     return session;
@@ -335,6 +348,7 @@ class CodexSession implements ChatSession {
   #threadId: string;
   #model: string;
   #effort: string | undefined;
+  #approvalMode: ApprovalMode;
   #emit: Emit;
   #onClose: () => void;
   #turnId: string | null = null;
@@ -347,6 +361,7 @@ class CodexSession implements ChatSession {
     threadId: string,
     model: string,
     effort: string | undefined,
+    approvalMode: ApprovalMode,
     emit: Emit,
     onClose: () => void,
   ) {
@@ -355,6 +370,7 @@ class CodexSession implements ChatSession {
     this.#threadId = threadId;
     this.#model = model;
     this.#effort = effort;
+    this.#approvalMode = approvalMode;
     this.#emit = emit;
     this.#onClose = onClose;
   }
@@ -368,6 +384,7 @@ class CodexSession implements ChatSession {
       input: [{ type: "text", text: withFiles(text, uploads), text_elements: [] }, ...images],
       model: this.#model,
       effort: this.#effort,
+      approvalsReviewer: REVIEWERS[this.#approvalMode],
     });
   }
 
@@ -377,6 +394,10 @@ class CodexSession implements ChatSession {
 
   async setEffort(effort: string): Promise<void> {
     this.#effort = effort; // Applies from the next message.
+  }
+
+  async setApprovals(mode: ApprovalMode): Promise<void> {
+    this.#approvalMode = mode; // Applies from the next message.
   }
 
   async interrupt(): Promise<void> {

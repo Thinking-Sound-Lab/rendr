@@ -1,5 +1,6 @@
 import type {
   ApprovalDecision,
+  ApprovalMode,
   ChatEvent,
   ProviderId,
   ProviderStatus,
@@ -21,6 +22,7 @@ export interface ChatSession {
   setModel(model: string): Promise<void>;
   /** Applies from the next message. */
   setEffort(effort: string): Promise<void>;
+  setApprovals(mode: ApprovalMode): Promise<void>;
   interrupt(): Promise<void>;
   respond(approvalId: string, decision: ApprovalDecision): void;
   close(): void;

@@ -14,7 +14,16 @@ export interface ModelOption {
   efforts: string[];
   /** The level the agent uses when none is chosen, if the agent says. */
   defaultEffort?: string;
+  /** The model can run in auto mode. */
+  autoMode?: boolean;
 }
+
+/**
+ * Who approves the agent's commands and file changes. "ask": the user, on an approval card. "auto": the agent's
+ * own reviewer: Claude's auto mode, which asks the user when it can't decide, or Codex's auto review, which
+ * decides alone. Starting the GPU machine asks the user either way (Codex can't start it).
+ */
+export type ApprovalMode = "ask" | "auto";
 
 /** A sign-in rendr runs an agent with: the agent's usual one, or one kept in a folder of its own. */
 export interface AgentAccount {
@@ -117,6 +126,8 @@ export interface StartChatOptions {
   model: string;
   /** One of the model's `efforts`; the agent's default when left out. */
   effort?: string;
+  /** "ask" when left out. */
+  approvals?: ApprovalMode;
   /** The account to run the agent with; the agent's usual sign-in when left out. */
   account?: string;
   cwd: string;
@@ -132,6 +143,7 @@ export interface SavedChat {
   provider: ProviderId;
   model: string;
   effort?: string;
+  approvals?: ApprovalMode;
   account?: string;
   agentSessionId?: string;
   /** ms since 1970. */
@@ -163,6 +175,8 @@ export interface RendrApi {
     setModel(threadId: string, model: string): Promise<void>;
     /** Applies from the next message. */
     setEffort(threadId: string, effort: string): Promise<void>;
+    /** Claude: at once. Codex: from the next message. */
+    setApprovals(threadId: string, mode: ApprovalMode): Promise<void>;
     /** The plan's usage limits, or null when the agent doesn't report them (e.g. signed in with an API key). */
     usage(provider: ProviderId, account?: string): Promise<UsageLimits | null>;
     interrupt(threadId: string): Promise<void>;
@@ -207,6 +221,7 @@ export const IPC = {
   chatSend: "chat:send",
   chatSetModel: "chat:set-model",
   chatSetEffort: "chat:set-effort",
+  chatSetApprovals: "chat:set-approvals",
   chatUsage: "chat:usage",
   chatInterrupt: "chat:interrupt",
   chatRespond: "chat:respond",

@@ -50,7 +50,8 @@ local Mac.
   - `src/preload`: the only bridge to the window, exposed as `window.rendr` (typed in `src/shared/api.ts`).
   - `src/renderer/src`: the UI. `components/` by area, `hooks/` for data that refreshes itself,
     `state/chat.ts` (a reducer over `ChatEvent`s). The sidebar groups chats by project folder; the
-    composer's model menu picks the account, model and effort, beside the plan's usage limits; Settings
+    composer's model menu picks the account, model and effort, beside the plan's usage limits, and its
+    approvals button picks Ask first or Auto (Claude's auto mode, Codex's auto review); Settings
     (the sidebar's footer) lists accounts and adds them with a three-step wizard.
 
 Put features in `core` and keep the CLI, MCP server and desktop app as thin wrappers over it, so they
@@ -128,4 +129,5 @@ account. Ask before running it, and make every machine shut itself down when its
 - Agents may check and stop the machine freely, but starting it costs money, so they ask the user
   first. Through the CLI, the skill tells them to; in the app, `gpu_start` goes through rendr's approval
   card for Claude, and Codex gets no `gpu_start` (`--no-gpu-start`) until rendr can ask before Codex runs
-  an MCP tool.
+  an MCP tool. Claude's auto mode would start the machine without asking, so `claude.ts` turns auto mode on
+  only after pinning the `rendr` server to per-action prompts (`setMcpPermissionModeOverride`).

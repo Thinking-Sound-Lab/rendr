@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 
 import { ipcMain } from "electron";
 
-import { IPC, type ApprovalDecision, type ProviderId, type StartChatOptions } from "../../shared/api.ts";
+import { IPC, type ApprovalDecision, type ApprovalMode, type ProviderId, type StartChatOptions } from "../../shared/api.ts";
 import type { ChatManager } from "../chat/manager.ts";
 import { isAttachment, MAX_ATTACHMENTS } from "../chat/uploads.ts";
 
@@ -11,6 +11,10 @@ const DECISIONS: readonly ApprovalDecision[] = ["allow", "allowForSession", "den
 
 function isProvider(value: unknown): value is ProviderId {
   return value === "claude" || value === "codex";
+}
+
+function isApprovalMode(value: unknown): value is ApprovalMode {
+  return value === "ask" || value === "auto";
 }
 
 /** Effort levels are short lowercase words, such as "medium" or "xhigh". */
@@ -25,6 +29,7 @@ function isStartChatOptions(value: unknown): value is StartChatOptions {
     isProvider(options.provider) &&
     typeof options.model === "string" &&
     (options.effort === undefined || isEffort(options.effort)) &&
+    (options.approvals === undefined || isApprovalMode(options.approvals)) &&
     (options.account === undefined || (typeof options.account === "string" && options.account.length <= 80)) &&
     (options.resume === undefined || (typeof options.resume === "string" && /^[\w-]{1,128}$/.test(options.resume))) &&
     typeof options.cwd === "string" &&
@@ -54,6 +59,10 @@ export function registerChatIpc(chats: ChatManager, ready: Promise<void>): void 
   ipcMain.handle(IPC.chatSetEffort, (_event, threadId: string, effort: unknown) => {
     if (!isEffort(effort)) throw new Error("Invalid effort level");
     return chats.setEffort(threadId, effort);
+  });
+  ipcMain.handle(IPC.chatSetApprovals, (_event, threadId: string, mode: unknown) => {
+    if (!isApprovalMode(mode)) throw new Error("Invalid approval mode");
+    return chats.setApprovals(threadId, mode);
   });
   ipcMain.handle(IPC.chatUsage, async (_event, provider: unknown, account: unknown) => {
     if (!isProvider(provider)) throw new Error("Unknown agent");

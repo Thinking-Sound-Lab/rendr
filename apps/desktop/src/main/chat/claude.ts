@@ -16,7 +16,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Toolbox } from "@rendr/core";
 
-import type { AgentAccount, ApprovalDecision, ChatItem, StartChatOptions, UsageLimits } from "../../shared/api.ts";
+import type { AgentAccount, ApprovalDecision, ApprovalMode, ChatItem, StartChatOptions, UsageLimits } from "../../shared/api.ts";
 import { signInCommand } from "./accounts.ts";
 import {
   AsyncQueue,
@@ -126,6 +126,7 @@ export class ClaudeProvider implements ChatProvider {
           label: model.displayName,
           isDefault: model.value === "default",
           efforts: model.supportsEffort ? (model.supportedEffortLevels ?? []) : [],
+          autoMode: model.supportsAutoMode === true,
         })),
       };
     } catch (error) {
@@ -169,7 +170,14 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   async start(options: StartChatOptions, emit: Emit): Promise<ChatSession> {
-    return new ClaudeSession(options, emit, this.#tools, await this.#toolbox, agentEnv(this.#account));
+    const session = new ClaudeSession(options, emit, this.#tools, await this.#toolbox, agentEnv(this.#account));
+    try {
+      if (options.approvals === "auto") await session.setApprovals("auto");
+    } catch (error) {
+      session.close();
+      throw error;
+    }
+    return session;
   }
 
   dispose(): void {}
@@ -188,6 +196,7 @@ class ClaudeSession implements ChatSession {
   #blockItems = new Map<number, string>();
   #messageId = "";
   #streamedMessages = new Set<string>();
+  #hasRendrTools: boolean;
 
   constructor(
     { threadId, model, effort, cwd, resume }: StartChatOptions,
@@ -200,6 +209,8 @@ class ClaudeSession implements ChatSession {
     this.#emit = emit;
     // Claude asks through rendr's approval cards, so it gets gpu_start too; that one always asks.
     const rendr = tools({ allowGpuStart: true });
+    this.#hasRendrTools = Boolean(rendr);
+    // Auto mode, when chosen, comes on with setApprovals once gpu_start is sure to keep asking.
     this.#query = query({
       prompt: this.#input,
       options: {
@@ -247,6 +258,19 @@ class ClaudeSession implements ChatSession {
 
   async setEffort(effort: string): Promise<void> {
     await this.#query.applyFlagSettings({ effortLevel: effort as EffortLevel });
+  }
+
+  async setApprovals(mode: ApprovalMode): Promise<void> {
+    if (mode === "auto" && this.#hasRendrTools) {
+      // Auto mode's reviewer lets gpu_start through without asking (checked), so rendr's tools keep their own
+      // rules: the ones in TOOLS_WITHOUT_ASKING run, and gpu_start asks on an approval card.
+      try {
+        await this.#query.setMcpPermissionModeOverride("rendr", "default");
+      } catch (error) {
+        throw new Error(`Auto mode stays off: rendr couldn't make Claude ask before starting the GPU machine (${errorMessage(error)}).`);
+      }
+    }
+    await this.#query.setPermissionMode(mode === "auto" ? "auto" : "default");
   }
 
   async interrupt(): Promise<void> {

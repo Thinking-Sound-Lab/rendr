@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { GpuStatus } from "../../../../shared/api.ts";
 import { useGpu } from "../../hooks/useGpu.ts";
+import { withCode } from "../../lib/text.tsx";
 
 const STATE_LABELS: Record<GpuStatus["state"], string> = {
   "not-set-up": "Not set up",
@@ -11,11 +12,6 @@ const STATE_LABELS: Record<GpuStatus["state"], string> = {
   running: "On",
   stopping: "Switching off…",
 };
-
-/** rendr's messages put commands in backticks; show them as code. */
-function withCode(text: string) {
-  return text.split("`").map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
-}
 
 function usd(amount: number): string {
   return `$${amount.toFixed(2)}`;
@@ -57,21 +53,24 @@ export function GpuPanel() {
   return (
     <section className="gpu-panel">
       <h2>Cloud GPU</h2>
-      <div className="agent-name">
-        <span className={dotClass(status, error)} aria-hidden />
-        {status ? STATE_LABELS[status.state] : error ? "Can't check" : "Checking…"}
+      <div className="panel-row" title={status?.machineId}>
+        <span className="row-icon">
+          <span className={dotClass(status, error)} aria-hidden />
+        </span>
+        <span>{status ? STATE_LABELS[status.state] : error ? "Can't check" : "Checking…"}</span>
+        {status && (
+          <span className="row-detail">
+            {status.gpu ?? status.machineType}
+            {status.usdPerHour !== undefined && ` · ${usd(status.usdPerHour)}/h`}
+          </span>
+        )}
       </div>
-      {status && (
-        <div className="agent-account truncate" title={status.machineId}>
-          {status.gpu ?? status.machineType}
-          {status.usdPerHour !== undefined && ` · ${usd(status.usdPerHour)}/h`}
-        </div>
-      )}
 
       {status?.state === "running" && runningMs !== undefined && (
-        <div className="kv">
+        <div className="panel-row">
+          <span className="row-icon" />
           <span className="muted">This run</span>
-          <span>
+          <span className="row-detail">
             {duration(runningMs)}
             {cost !== undefined && ` · ${usd(cost)}`}
           </span>

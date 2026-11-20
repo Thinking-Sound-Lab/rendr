@@ -8,10 +8,14 @@ import { app, type BrowserWindow } from "electron";
 import { IPC } from "../shared/api.ts";
 import { ClaudeProvider } from "./chat/claude.ts";
 import { CodexProvider } from "./chat/codex.ts";
+import { AccountStore } from "./chat/accounts.ts";
+import { ChatHistory } from "./chat/history.ts";
 import { ChatManager } from "./chat/manager.ts";
 import { rendrToolsAt } from "./chat/rendr-tools.ts";
+import { registerAccountsIpc } from "./ipc/accounts.ts";
 import { registerChatIpc } from "./ipc/chat.ts";
 import { registerGpuIpc } from "./ipc/gpu.ts";
+import { registerHistoryIpc } from "./ipc/history.ts";
 import { registerProjectIpc } from "./ipc/project.ts";
 import { registerSceneIpc } from "./ipc/scene.ts";
 import { loadLoginShellPath } from "./shell-path.ts";
@@ -39,14 +43,18 @@ const toolbox = prepareToolbox({ bundled: { rendr: join(repoRoot, "packages", "c
     return undefined;
   },
 );
-const chats = new ChatManager((event) => window?.webContents.send(IPC.chatEvent, event), [
-  new ClaudeProvider(tools, toolbox),
-  new CodexProvider(tools, toolbox),
-]);
+// Each agent's accounts; in the app's own data folder, so the self-test's throwaway profile starts with just the usual ones.
+const accounts = new AccountStore(join(app.getPath("userData"), "accounts.json"));
+const chats = new ChatManager((event) => window?.webContents.send(IPC.chatEvent, event), accounts, (account) =>
+  account.provider === "claude" ? new ClaudeProvider(tools, toolbox, account) : new CodexProvider(tools, toolbox, account),
+);
 
 registerProjectIpc();
 registerSceneIpc();
 registerChatIpc(chats, pathReady);
+registerAccountsIpc(chats, pathReady);
+// In the app's own data folder, so the self-test's throwaway profile never sees the user's chats.
+registerHistoryIpc(new ChatHistory(join(app.getPath("userData"), "chats")));
 registerGpuIpc(() => createGpu().service);
 
 function openWindow({ show }: { show: boolean }): BrowserWindow {

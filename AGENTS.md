@@ -34,12 +34,24 @@ local Mac.
     `codex.ts` drives `codex app-server` (newline-delimited JSON-RPC over stdio), and `manager.ts`
     routes each chat to one of them. Both convert their events into the `ChatItem`/`ChatEvent`
     shapes in `src/shared/api.ts`, so the UI never sees provider-specific events. Both get the toolbox's
-    skills and `instructions.ts`, which says, among other things, never to run a full render on the Mac.
+    skills and `instructions.ts`, which says, among other things, that Blender animations render in the cloud,
+    never on the Mac (Remotion and HyperFrames render on the Mac for now).
+    - `accounts.ts`: each agent's accounts, as T3 Code has them. Beyond the usual sign-in, an account keeps
+      its sign-in in its own folder in `~/.rendr/accounts` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), and the
+      manager runs one backend per account. A Codex account's folder links everything in `~/.codex` but
+      `auth.json`, so Codex chats can move between accounts. Codex signs in from the app (ChatGPT in the
+      browser, through app-server); Claude's login runs in Terminal, since rendr may not offer claude.ai login.
+    - `history.ts`: chats saved between launches, one JSON file each in the app's data folder; a saved chat
+      continues its agent's own conversation (Claude's `resume`, Codex's `thread/resume`).
+    - `uploads.ts`: attachments are copied into the project's `uploads/` folder; images also go to the
+      agent as images.
   - `src/main/index.ts` is the composition root: it builds the agents and registers the IPC handlers in
     `src/main/ipc/` (one file per area).
   - `src/preload`: the only bridge to the window, exposed as `window.rendr` (typed in `src/shared/api.ts`).
   - `src/renderer/src`: the UI. `components/` by area, `hooks/` for data that refreshes itself,
-    `state/chat.ts` (a reducer over `ChatEvent`s).
+    `state/chat.ts` (a reducer over `ChatEvent`s). The sidebar groups chats by project folder; the
+    composer's model menu picks the account, model and effort, beside the plan's usage limits; Settings
+    (the sidebar's footer) lists accounts and adds them with a three-step wizard.
 
 Put features in `core` and keep the CLI, MCP server and desktop app as thin wrappers over it, so they
 stay in step.

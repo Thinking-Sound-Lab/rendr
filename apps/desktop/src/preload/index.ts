@@ -1,16 +1,20 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 
 import { IPC, type ChatEvent, type RendrApi } from "../shared/api.ts";
 
 const api: RendrApi = {
   chooseProject: () => ipcRenderer.invoke(IPC.chooseProject),
+  chooseFiles: () => ipcRenderer.invoke(IPC.chooseFiles),
+  pathForFile: (file) => webUtils.getPathForFile(file),
   chooseScene: (defaultPath) => ipcRenderer.invoke(IPC.chooseScene, defaultPath),
   checkScene: (path) => ipcRenderer.invoke(IPC.checkScene, path),
   chat: {
-    providers: () => ipcRenderer.invoke(IPC.chatProviders),
+    providers: (refresh) => ipcRenderer.invoke(IPC.chatProviders, refresh === true),
     start: (options) => ipcRenderer.invoke(IPC.chatStart, options),
-    send: (threadId, text) => ipcRenderer.invoke(IPC.chatSend, threadId, text),
+    send: (threadId, text, attachments) => ipcRenderer.invoke(IPC.chatSend, threadId, text, attachments ?? []),
     setModel: (threadId, model) => ipcRenderer.invoke(IPC.chatSetModel, threadId, model),
+    setEffort: (threadId, effort) => ipcRenderer.invoke(IPC.chatSetEffort, threadId, effort),
+    usage: (provider, account) => ipcRenderer.invoke(IPC.chatUsage, provider, account),
     interrupt: (threadId) => ipcRenderer.invoke(IPC.chatInterrupt, threadId),
     respond: (threadId, approvalId, decision) => ipcRenderer.invoke(IPC.chatRespond, threadId, approvalId, decision),
     close: (threadId) => ipcRenderer.invoke(IPC.chatClose, threadId),
@@ -19,6 +23,17 @@ const api: RendrApi = {
       ipcRenderer.on(IPC.chatEvent, handler);
       return () => ipcRenderer.removeListener(IPC.chatEvent, handler);
     },
+  },
+  accounts: {
+    list: (refresh) => ipcRenderer.invoke(IPC.accountsList, refresh === true),
+    add: (provider, name) => ipcRenderer.invoke(IPC.accountsAdd, provider, name),
+    remove: (id) => ipcRenderer.invoke(IPC.accountsRemove, id),
+    signIn: (id) => ipcRenderer.invoke(IPC.accountsSignIn, id),
+    cancelSignIn: (id) => ipcRenderer.invoke(IPC.accountsCancelSignIn, id),
+  },
+  history: {
+    list: () => ipcRenderer.invoke(IPC.historyList),
+    save: (chat) => ipcRenderer.invoke(IPC.historySave, chat),
   },
   gpu: {
     status: () => ipcRenderer.invoke(IPC.gpuStatus),

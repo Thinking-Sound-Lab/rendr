@@ -1,53 +1,105 @@
+import { useState } from "react";
+
+import { folderName, loadCollapsed, saveCollapsed } from "../../lib/projects.ts";
 import type { ChatState } from "../../state/chat.ts";
+import { ChevronIcon, FolderIcon, PlusIcon, SettingsIcon } from "../icons.tsx";
 
 interface Props {
   state: ChatState;
-  projectDir: string;
-  onNewChat(): void;
+  projects: string[];
+  /** New chat in this project, or the current one. */
+  onNewChat(projectDir?: string): void;
   onSelect(id: string): void;
-  onChangeProject(): void;
+  onAddProject(): void;
+  settingsOpen: boolean;
+  /** An agent isn't signed in, so Settings has something to fix. */
+  settingsAlert: boolean;
+  onOpenSettings(): void;
 }
 
 const PROVIDER_LABELS = { claude: "Claude", codex: "Codex" } as const;
 
-export function Sidebar({ state, projectDir, onNewChat, onSelect, onChangeProject }: Props) {
-  const projectName = projectDir.split("/").pop() || projectDir;
+export function Sidebar({ state, projects, onNewChat, onSelect, onAddProject, settingsOpen, settingsAlert, onOpenSettings }: Props) {
+  const [collapsed, setCollapsed] = useState(loadCollapsed);
+
+  function toggle(dir: string) {
+    const next = new Set(collapsed);
+    if (!next.delete(dir)) next.add(dir);
+    setCollapsed(next);
+    saveCollapsed(next);
+  }
+
   return (
     <nav className="sidebar">
       <div className="sidebar-top" />
-      <button type="button" className="sidebar-action" onClick={onNewChat}>
-        <span className="plus" aria-hidden>
-          +
-        </span>
+      <button
+        type="button"
+        className={!settingsOpen && state.activeId === null ? "sidebar-action sidebar-row-active" : "sidebar-action"}
+        onClick={() => onNewChat()}
+      >
+        <PlusIcon />
         New chat
       </button>
-
-      <button type="button" className="sidebar-project" onClick={onChangeProject} title={`${projectDir}\nClick to change`}>
-        <span className="label">Project</span>
-        <span className="value">{projectName}</span>
+      <button type="button" className="sidebar-action" onClick={onAddProject}>
+        <FolderIcon />
+        Add project
       </button>
 
-      <div className="sidebar-heading">Chats</div>
-      <ul className="chat-list">
-        {state.order.map((id) => {
-          const thread = state.threads[id]!;
+      <div className="project-list">
+        {projects.map((dir) => {
+          const name = folderName(dir);
+          const open = !collapsed.has(dir);
+          const threads = state.order.map((id) => state.threads[id]!).filter((thread) => thread.projectDir === dir);
           return (
-            <li key={id}>
-              <button
-                type="button"
-                className={id === state.activeId ? "chat-link chat-link-active" : "chat-link"}
-                onClick={() => onSelect(id)}
-              >
-                <span className="chat-title">{thread.title}</span>
-                <span className="chat-meta">
-                  {thread.running ? "Working…" : PROVIDER_LABELS[thread.provider]}
-                </span>
-              </button>
-            </li>
+            <section key={dir} className="project">
+              <div className="project-header">
+                <button type="button" className="project-name" onClick={() => toggle(dir)} title={dir} aria-expanded={open}>
+                  <span className="truncate">{name}</span>
+                  <ChevronIcon open={open} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => onNewChat(dir)}
+                  title={`New chat in ${name}`}
+                  aria-label={`New chat in ${name}`}
+                >
+                  <PlusIcon />
+                </button>
+              </div>
+              {open && (
+                <ul className="chat-list">
+                  {threads.map((thread) => (
+                    <li key={thread.id}>
+                      <button
+                        type="button"
+                        className={!settingsOpen && thread.id === state.activeId ? "chat-link sidebar-row-active" : "chat-link"}
+                        onClick={() => onSelect(thread.id)}
+                        title={`${PROVIDER_LABELS[thread.provider]} · ${thread.model}`}
+                      >
+                        <span className="chat-title">{thread.title}</span>
+                        {thread.running && <span className="chat-working" aria-label="Working" />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           );
         })}
-        {state.order.length === 0 && <li className="chat-empty">No chats yet</li>}
-      </ul>
+      </div>
+
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className={settingsOpen ? "sidebar-action sidebar-row-active" : "sidebar-action"}
+          onClick={onOpenSettings}
+        >
+          <SettingsIcon />
+          Settings
+          {settingsAlert && <span className="dot dot-problem" title="An agent isn't signed in" />}
+        </button>
+      </div>
     </nav>
   );
 }

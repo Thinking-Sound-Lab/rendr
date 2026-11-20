@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import {
   query,
   type CanUseTool,
+  type EffortLevel,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
@@ -15,12 +16,28 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Toolbox } from "@rendr/core";
 
-import type { ApprovalDecision, ChatItem, ProviderStatus, StartChatOptions } from "../../shared/api.ts";
-import { AsyncQueue, clip, errorMessage, firstLine, withTimeout, type ChatProvider, type ChatSession, type Emit } from "./provider.ts";
+import type { AgentAccount, ApprovalDecision, ChatItem, StartChatOptions, UsageLimits } from "../../shared/api.ts";
+import { signInCommand } from "./accounts.ts";
+import {
+  AsyncQueue,
+  clip,
+  errorMessage,
+  firstLine,
+  planName,
+  usageWindow,
+  withTimeout,
+  type AgentStatus,
+  type ChatProvider,
+  type ChatSession,
+  type Emit,
+} from "./provider.ts";
 import { RENDR_INSTRUCTIONS } from "./instructions.ts";
+import { imageData, withFiles, type Upload } from "./uploads.ts";
 import { TOOLS_WITHOUT_ASKING, type RendrTools } from "./rendr-tools.ts";
 
 type StreamEvent = SDKPartialAssistantMessage["event"];
+type ContentBlockParam = Exclude<SDKUserMessage["message"]["content"], string>[number];
+type ImageMediaType = Extract<Extract<ContentBlockParam, { type: "image" }>["source"], { type: "base64" }>["media_type"];
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
@@ -43,9 +60,11 @@ const PARENT_SESSION_VARS = [
   "ELECTRON_RUN_AS_NODE",
 ];
 
-function agentEnv(): Record<string, string | undefined> {
+/** The environment Claude runs in, signed in as `account`: an added account's sign-in is in its own folder. */
+function agentEnv(account: AgentAccount): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: "rendr/0.0.0" };
   for (const name of PARENT_SESSION_VARS) delete env[name];
+  if (account.dir) env.CLAUDE_CONFIG_DIR = account.dir;
   return env;
 }
 
@@ -67,16 +86,19 @@ export class ClaudeProvider implements ChatProvider {
   #tools: RendrTools;
   #toolbox: Promise<Toolbox | undefined>;
 
-  constructor(tools: RendrTools, toolbox: Promise<Toolbox | undefined>) {
+  #account: AgentAccount;
+
+  constructor(tools: RendrTools, toolbox: Promise<Toolbox | undefined>, account: AgentAccount) {
     this.#tools = tools;
     this.#toolbox = toolbox;
+    this.#account = account;
   }
 
   /** Starts Claude without sending anything, to read the account and model list. */
-  async status(): Promise<ProviderStatus> {
+  async status(): Promise<AgentStatus> {
     const base = { id: this.id, label: "Claude" } as const;
     const prompt = new AsyncQueue<SDKUserMessage>();
-    const probe = query({ prompt, options: { cwd: homedir(), env: agentEnv() } });
+    const probe = query({ prompt, options: { cwd: homedir(), env: agentEnv(this.#account) } });
     try {
       const [account, models] = await withTimeout(
         Promise.all([probe.accountInfo(), probe.supportedModels()]),
@@ -90,7 +112,7 @@ export class ClaudeProvider implements ChatProvider {
         (account.tokenSource ?? "none") !== "none" ||
         (account.apiKeySource ?? "none") !== "none";
       if (!signedIn) {
-        return { ...base, ready: false, models: [], problem: "Sign in to Claude: run `claude auth login` in Terminal, then restart rendr." };
+        return { ...base, ready: false, models: [], problem: `Run \`${signInCommand(this.#account)}\` in Terminal, then choose Check again.` };
       }
       const accountLabel = viaProvider
         ? `via ${PROVIDER_NAMES[account.apiProvider!] ?? account.apiProvider}`
@@ -99,7 +121,12 @@ export class ClaudeProvider implements ChatProvider {
         ...base,
         ready: true,
         account: accountLabel,
-        models: models.map((model) => ({ id: model.value, label: model.displayName, isDefault: model.value === "default" })),
+        models: models.map((model) => ({
+          id: model.value,
+          label: model.displayName,
+          isDefault: model.value === "default",
+          efforts: model.supportsEffort ? (model.supportedEffortLevels ?? []) : [],
+        })),
       };
     } catch (error) {
       return { ...base, ready: false, models: [], problem: `Claude didn't start: ${errorMessage(error)}` };
@@ -109,8 +136,40 @@ export class ClaudeProvider implements ChatProvider {
     }
   }
 
+  /**
+   * The plan's 5-hour and weekly limits. The SDK marks this call experimental, so anything unexpected,
+   * including the call going away, shows as no usage rather than an error.
+   */
+  async usage(): Promise<UsageLimits | null> {
+    const prompt = new AsyncQueue<SDKUserMessage>();
+    const probe = query({ prompt, options: { cwd: homedir(), env: agentEnv(this.#account) } });
+    try {
+      const answer = await withTimeout(
+        probe.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
+        30_000,
+        "Reading Claude's usage",
+      );
+      const limits = answer.rate_limits;
+      if (!answer.rate_limits_available || !limits) return null;
+      const resets = (at: string | null | undefined) => (at ? Date.parse(at) : undefined);
+      const windows = [
+        ...usageWindow("5-hour limit", limits.five_hour?.utilization, resets(limits.five_hour?.resets_at)),
+        ...usageWindow("Weekly · all models", limits.seven_day?.utilization, resets(limits.seven_day?.resets_at)),
+        ...usageWindow("Weekly · Opus", limits.seven_day_opus?.utilization, resets(limits.seven_day_opus?.resets_at)),
+        ...usageWindow("Weekly · Sonnet", limits.seven_day_sonnet?.utilization, resets(limits.seven_day_sonnet?.resets_at)),
+        ...(limits.model_scoped ?? []).flatMap((scope) => usageWindow(`Weekly · ${scope.display_name}`, scope.utilization, resets(scope.resets_at))),
+      ];
+      return windows.length ? { plan: planName(answer.subscription_type), windows } : null;
+    } catch {
+      return null;
+    } finally {
+      prompt.close();
+      probe.close();
+    }
+  }
+
   async start(options: StartChatOptions, emit: Emit): Promise<ChatSession> {
-    return new ClaudeSession(options, emit, this.#tools, await this.#toolbox);
+    return new ClaudeSession(options, emit, this.#tools, await this.#toolbox, agentEnv(this.#account));
   }
 
   dispose(): void {}
@@ -130,7 +189,13 @@ class ClaudeSession implements ChatSession {
   #messageId = "";
   #streamedMessages = new Set<string>();
 
-  constructor({ threadId, model, cwd }: StartChatOptions, emit: Emit, tools: RendrTools, toolbox: Toolbox | undefined) {
+  constructor(
+    { threadId, model, effort, cwd, resume }: StartChatOptions,
+    emit: Emit,
+    tools: RendrTools,
+    toolbox: Toolbox | undefined,
+    env: Record<string, string | undefined>,
+  ) {
     this.#threadId = threadId;
     this.#emit = emit;
     // Claude asks through rendr's approval cards, so it gets gpu_start too; that one always asks.
@@ -146,24 +211,42 @@ class ClaudeSession implements ChatSession {
         settingSources: ["user", "project", "local"],
         systemPrompt: { type: "preset", preset: "claude_code", append: RENDR_INSTRUCTIONS },
         thinking: { type: "adaptive", display: "summarized" },
+        effort: effort as EffortLevel | undefined,
+        resume,
         // Questions come back as plain chat replies until rendr has a question UI.
         disallowedTools: ["AskUserQuestion"],
         mcpServers: rendr && { rendr: { type: "stdio", ...rendr, timeout: RENDR_TOOL_TIMEOUT_MS } },
         plugins: toolbox && [{ type: "local", path: toolbox.pluginDir }],
         allowedTools: rendr && TOOLS_WITHOUT_ASKING.map((name) => `mcp__rendr__${name}`),
-        env: agentEnv(),
+        env,
       },
     });
     void this.#consume();
   }
 
-  async send(text: string): Promise<void> {
+  async send(text: string, uploads: Upload[]): Promise<void> {
     this.#emit({ type: "turn-started", threadId: this.#threadId });
-    this.#input.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null });
+    // Images go in as images Claude sees; every file is listed by path in the text.
+    const message = withFiles(text, uploads);
+    const images = uploads.filter((upload) => upload.mediaType);
+    const content: ContentBlockParam[] | string = images.length
+      ? [
+          { type: "text", text: message },
+          ...images.map((upload): ContentBlockParam => ({
+            type: "image",
+            source: { type: "base64", media_type: upload.mediaType as ImageMediaType, data: imageData(upload) },
+          })),
+        ]
+      : message;
+    this.#input.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
   }
 
   async setModel(model: string): Promise<void> {
     await this.#query.setModel(model === "default" ? undefined : model);
+  }
+
+  async setEffort(effort: string): Promise<void> {
+    await this.#query.applyFlagSettings({ effortLevel: effort as EffortLevel });
   }
 
   async interrupt(): Promise<void> {
@@ -228,7 +311,9 @@ class ClaudeSession implements ChatSession {
   #handle(message: SDKMessage): void {
     switch (message.type) {
       case "system":
-        if (message.subtype === "init") this.#emit({ type: "session", threadId: this.#threadId, model: message.model });
+        if (message.subtype === "init") {
+          this.#emit({ type: "session", threadId: this.#threadId, model: message.model, agentSessionId: message.session_id });
+        }
         return;
       case "stream_event":
         // Subagents stream too; rendr shows only the main conversation for now.

@@ -5,9 +5,22 @@ import { createInterface } from "node:readline";
 
 import type { Toolbox } from "@rendr/core";
 
-import type { ApprovalDecision, ChatItem, ProviderStatus, StartChatOptions, TurnUsage } from "../../shared/api.ts";
-import { clip, errorMessage, firstLine, withTimeout, type ChatProvider, type ChatSession, type Emit } from "./provider.ts";
+import type { AgentAccount, ApprovalDecision, ChatItem, StartChatOptions, TurnUsage, UsageLimits } from "../../shared/api.ts";
+import { prepareCodexHome, signInCommand } from "./accounts.ts";
+import {
+  clip,
+  errorMessage,
+  firstLine,
+  planName,
+  usageWindow,
+  withTimeout,
+  type AgentStatus,
+  type ChatProvider,
+  type ChatSession,
+  type Emit,
+} from "./provider.ts";
 import { RENDR_INSTRUCTIONS } from "./instructions.ts";
+import { withFiles, type Upload } from "./uploads.ts";
 import type { RendrTools } from "./rendr-tools.ts";
 
 // The parts of the `codex app-server` protocol rendr uses. Field names match the types that
@@ -25,7 +38,28 @@ interface AccountReadResponse {
   account: { type: string; email?: string; planType?: string } | null;
 }
 interface ModelListResponse {
-  data: Array<{ id: string; displayName: string; isDefault: boolean; hidden: boolean }>;
+  data: Array<{
+    id: string;
+    displayName: string;
+    isDefault: boolean;
+    hidden: boolean;
+    supportedReasoningEfforts: Array<{ reasoningEffort: string }>;
+    defaultReasoningEffort: string;
+  }>;
+}
+interface LoginCompleted {
+  loginId: string | null;
+  success: boolean;
+  error: string | null;
+}
+interface RateLimitWindow {
+  usedPercent: number;
+  windowDurationMins: number | null;
+  /** Seconds since 1970. */
+  resetsAt: number | null;
+}
+interface RateLimitsResponse {
+  rateLimits: { primary: RateLimitWindow | null; secondary: RateLimitWindow | null; planType: string | null };
 }
 interface ThreadStartResponse {
   thread: { id: string };
@@ -78,9 +112,11 @@ class AppServer {
   onExit: (reason: string) => void = () => {};
 
   /** `config` holds `-c key=value` overrides of ~/.codex/config.toml for this process. */
-  constructor(config: string[]) {
+  /** `home`: the account's own Codex home, for an added account. */
+  constructor(config: string[], home: string | undefined) {
     const args = ["app-server", ...config.flatMap((override) => ["-c", override])];
-    this.#process = spawn("codex", args, { stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    const env = home ? { ...process.env, CODEX_HOME: home } : process.env;
+    this.#process = spawn("codex", args, { stdio: ["pipe", "pipe", "pipe"], env });
     createInterface({ input: this.#process.stdout }).on("line", (line) => this.#receive(line));
     this.#process.stderr.resume(); // Codex logs to stderr; drain it so the pipe never fills.
     const fail = (reason: string) => {
@@ -138,6 +174,14 @@ class AppServer {
   }
 }
 
+/** 300 → "5-hour limit", 10080 → "Weekly limit". */
+function windowLabel(minutes: number | null): string {
+  if (minutes === 10_080) return "Weekly limit";
+  if (minutes && minutes % 1440 === 0) return `${minutes / 1440}-day limit`;
+  if (minutes && minutes % 60 === 0) return `${minutes / 60}-hour limit`;
+  return "Usage limit";
+}
+
 export class CodexProvider implements ChatProvider {
   readonly id = "codex";
   #server: Promise<AppServer> | null = null;
@@ -145,43 +189,96 @@ export class CodexProvider implements ChatProvider {
   #tools: RendrTools;
   #toolbox: Promise<Toolbox | undefined>;
 
-  constructor(tools: RendrTools, toolbox: Promise<Toolbox | undefined>) {
+  #account: AgentAccount;
+  /** Sign-ins waiting for the browser, by Codex's login id. */
+  #logins = new Map<string, { resolve(): void; reject(error: Error): void }>();
+
+  constructor(tools: RendrTools, toolbox: Promise<Toolbox | undefined>, account: AgentAccount) {
     this.#tools = tools;
     this.#toolbox = toolbox;
+    this.#account = account;
   }
 
-  async status(): Promise<ProviderStatus> {
+  async status(): Promise<AgentStatus> {
     const base = { id: this.id, label: "Codex" } as const;
     try {
       const server = await this.#connect();
       const { account } = await server.request<AccountReadResponse>("account/read", {});
       if (!account) {
-        return { ...base, ready: false, models: [], problem: "Sign in to Codex: run `codex login` in Terminal, then restart rendr." };
+        // The next check starts a fresh Codex, which reads the new sign-in.
+        this.dispose();
+        return { ...base, ready: false, models: [], problem: `Run \`${signInCommand(this.#account)}\` in Terminal, then choose Check again.` };
       }
       const { data } = await server.request<ModelListResponse>("model/list", {});
       return {
         ...base,
         ready: true,
         account: [account.email, account.planType && `${account.planType} plan`].filter(Boolean).join(" · "),
-        models: data.filter((model) => !model.hidden).map((model) => ({ id: model.id, label: model.displayName, isDefault: model.isDefault })),
+        models: data
+          .filter((model) => !model.hidden)
+          .map((model) => ({
+            id: model.id,
+            label: model.displayName,
+            isDefault: model.isDefault,
+            efforts: model.supportedReasoningEfforts.map((option) => option.reasoningEffort),
+            defaultEffort: model.defaultReasoningEffort,
+          })),
       };
     } catch (error) {
       return { ...base, ready: false, models: [], problem: `Codex didn't start: ${errorMessage(error)}. Is the Codex CLI installed?` };
     }
   }
 
-  async start({ threadId, model, cwd }: StartChatOptions, emit: Emit): Promise<ChatSession> {
+  /** The plan's usage limits: usually a 5-hour window and a weekly one. */
+  /** Opens ChatGPT's sign-in in the browser; resolves once Codex has this account's sign-in. */
+  async signIn(open: (url: string) => void): Promise<void> {
     const server = await this.#connect();
-    const response = await server.request<ThreadStartResponse>("thread/start", {
-      cwd,
-      model,
-      approvalPolicy: "on-request",
-      sandbox: "workspace-write",
-      developerInstructions: RENDR_INSTRUCTIONS,
-    });
-    const session = new CodexSession(server, response.thread.id, threadId, model, emit, () => this.#sessions.delete(response.thread.id));
+    const { loginId, authUrl } = await server.request<{ loginId: string; authUrl: string }>("account/login/start", { type: "chatgpt" });
+    const done = new Promise<void>((resolve, reject) => this.#logins.set(loginId, { resolve, reject }));
+    open(authUrl);
+    return done;
+  }
+
+  async cancelSignIn(): Promise<void> {
+    const server = await this.#connect();
+    for (const [loginId, login] of this.#logins) {
+      await server.request("account/login/cancel", { loginId }).catch(() => undefined);
+      login.reject(new Error("Sign-in cancelled"));
+    }
+    this.#logins.clear();
+  }
+
+  #loginCompleted({ loginId, success, error }: LoginCompleted): void {
+    const login = loginId ? this.#logins.get(loginId) : undefined;
+    if (!login) return;
+    this.#logins.delete(loginId!);
+    if (success) login.resolve();
+    else login.reject(new Error(error ?? "ChatGPT sign-in didn't finish. Try again."));
+  }
+
+  async usage(): Promise<UsageLimits | null> {
+    try {
+      const server = await this.#connect();
+      const { rateLimits } = await withTimeout(server.request<RateLimitsResponse>("account/rateLimits/read", {}), 30_000, "Reading Codex's usage");
+      const windows = [rateLimits.primary, rateLimits.secondary].flatMap((window) =>
+        window ? usageWindow(windowLabel(window.windowDurationMins), window.usedPercent, window.resetsAt && window.resetsAt * 1000) : [],
+      );
+      return windows.length ? { plan: planName(rateLimits.planType), windows } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async start({ threadId, model, effort, cwd, resume }: StartChatOptions, emit: Emit): Promise<ChatSession> {
+    const server = await this.#connect();
+    const settings = { cwd, model, approvalPolicy: "on-request", sandbox: "workspace-write", developerInstructions: RENDR_INSTRUCTIONS };
+    // Codex keeps every thread on disk, so an earlier chat picks up where it left off.
+    const response = resume
+      ? await server.request<ThreadStartResponse>("thread/resume", { threadId: resume, ...settings })
+      : await server.request<ThreadStartResponse>("thread/start", settings);
+    const session = new CodexSession(server, response.thread.id, threadId, model, effort, emit, () => this.#sessions.delete(response.thread.id));
     this.#sessions.set(response.thread.id, session);
-    emit({ type: "session", threadId, model: response.model });
+    emit({ type: "session", threadId, model: response.model, agentSessionId: response.thread.id });
     return session;
   }
 
@@ -192,8 +289,13 @@ export class CodexProvider implements ChatProvider {
 
   #connect(): Promise<AppServer> {
     this.#server ??= (async () => {
-      const server = new AppServer(codexConfig(this.#tools));
-      server.onNotification = (method, params) => this.#sessionFor(params)?.handleNotification(method, params);
+      // An added account shares ~/.codex; link anything new in it since last time.
+      if (this.#account.dir) prepareCodexHome(this.#account.dir);
+      const server = new AppServer(codexConfig(this.#tools), this.#account.dir);
+      server.onNotification = (method, params) => {
+        if (method === "account/login/completed") this.#loginCompleted(params as LoginCompleted);
+        else this.#sessionFor(params)?.handleNotification(method, params);
+      };
       server.onRequest = async (method, params) => {
         const session = this.#sessionFor(params);
         if (!session) throw new Error(`No chat for ${method}`);
@@ -232,32 +334,49 @@ class CodexSession implements ChatSession {
   #codexThreadId: string;
   #threadId: string;
   #model: string;
+  #effort: string | undefined;
   #emit: Emit;
   #onClose: () => void;
   #turnId: string | null = null;
   #usage: TurnUsage | undefined;
   #approvals = new Map<string, { item: Extract<ChatItem, { kind: "approval" }>; resolve(decision: CommandDecision): void }>();
 
-  constructor(server: AppServer, codexThreadId: string, threadId: string, model: string, emit: Emit, onClose: () => void) {
+  constructor(
+    server: AppServer,
+    codexThreadId: string,
+    threadId: string,
+    model: string,
+    effort: string | undefined,
+    emit: Emit,
+    onClose: () => void,
+  ) {
     this.#server = server;
     this.#codexThreadId = codexThreadId;
     this.#threadId = threadId;
     this.#model = model;
+    this.#effort = effort;
     this.#emit = emit;
     this.#onClose = onClose;
   }
 
-  async send(text: string): Promise<void> {
+  async send(text: string, uploads: Upload[]): Promise<void> {
     this.#emit({ type: "turn-started", threadId: this.#threadId });
+    // Images go in as images Codex sees; every file is listed by path in the text.
+    const images = uploads.filter((upload) => upload.mediaType).map((upload) => ({ type: "localImage", path: upload.path }));
     await this.#server.request("turn/start", {
       threadId: this.#codexThreadId,
-      input: [{ type: "text", text, text_elements: [] }],
+      input: [{ type: "text", text: withFiles(text, uploads), text_elements: [] }, ...images],
       model: this.#model,
+      effort: this.#effort,
     });
   }
 
   async setModel(model: string): Promise<void> {
     this.#model = model; // Applies from the next message.
+  }
+
+  async setEffort(effort: string): Promise<void> {
+    this.#effort = effort; // Applies from the next message.
   }
 
   async interrupt(): Promise<void> {

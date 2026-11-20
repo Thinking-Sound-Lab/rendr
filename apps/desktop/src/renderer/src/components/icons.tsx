@@ -1,0 +1,109 @@
+import type { ReactNode } from "react";
+
+// Line icons drawn on a 16-unit grid, in the text colour.
+
+interface IconProps {
+  size?: number;
+  className?: string;
+}
+
+function Icon({ size = 16, className = "icon", children }: IconProps & { children: ReactNode }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 3v10M3 8h10" />
+    </Icon>
+  );
+}
+
+export function FolderIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.5h4.9A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
+    </Icon>
+  );
+}
+
+export function LaptopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 4h9a.5.5 0 0 1 .5.5V10H3V4.5a.5.5 0 0 1 .5-.5zM1.5 12.5h13" />
+    </Icon>
+  );
+}
+
+export function ChevronIcon({ open = true, ...props }: IconProps & { open?: boolean }) {
+  return (
+    <Icon size={12} className={open ? "chevron" : "chevron chevron-closed"} {...props}>
+      <path d="M4 6l4 4 4-4" strokeWidth="1.6" />
+    </Icon>
+  );
+}
+
+export function SettingsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="8" r="2" />
+      <path d="M8 1.75v1.7M8 12.55v1.7M1.75 8h1.7M12.55 8h1.7M3.58 3.58l1.2 1.2M11.22 11.22l1.2 1.2M3.58 12.42l1.2-1.2M11.22 4.78l1.2-1.2" />
+      <circle cx="8" cy="8" r="4.5" />
+    </Icon>
+  );
+}
+
+export function FileIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 1.75h5l3 3v9.5H4zM9 1.75v3h3" />
+    </Icon>
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+    </Icon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeWidth="1.6" />
+    </Icon>
+  );
+}
+
+export function ArrowUpIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 13V3.5M3.5 8 8 3.5 12.5 8" strokeWidth="1.7" />
+    </Icon>
+  );
+}
+
+export function StopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}

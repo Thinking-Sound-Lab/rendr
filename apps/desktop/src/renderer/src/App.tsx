@@ -1,40 +1,69 @@
 import { useEffect, useReducer, useState } from "react";
 
-import type { ApprovalDecision, ProviderStatus } from "../../shared/api.ts";
+import type { AccountStatus, ApprovalDecision, ChatAttachment, ProviderId, ProviderStatus } from "../../shared/api.ts";
 import { Composer, type ModelChoice } from "./components/chat/Composer.tsx";
 import { Thread } from "./components/chat/Thread.tsx";
 import { RightPanel } from "./components/layout/RightPanel.tsx";
 import { Sidebar } from "./components/layout/Sidebar.tsx";
+import { SettingsPage } from "./components/settings/SettingsPage.tsx";
+import { useSaveChats } from "./hooks/useSaveChats.ts";
 import { readable } from "./lib/errors.ts";
+import { folderName, loadProjects, saveProjects } from "./lib/projects.ts";
 import { load, save } from "./lib/storage.ts";
 import { initialState, NEW_CHAT_TITLE, reducer, type Thread as ThreadState } from "./state/chat.ts";
 
-const PROJECT_KEY = "rendr.projectDir";
 const CHOICE_KEY = "rendr.modelChoice";
 
-/** The saved model if it's still available, otherwise the first available agent's default model. */
+/** The account a choice or chat runs with: each agent's usual sign-in has the agent's own id. */
+function accountOf(choice: { provider: ProviderId; account?: string }): string {
+  return choice.account ?? choice.provider;
+}
+
+/** The saved model if its account still offers it, otherwise the first signed-in account's default model. */
 function defaultChoice(providers: ProviderStatus[]): ModelChoice | null {
   try {
     const saved = JSON.parse(load(CHOICE_KEY) ?? "null") as ModelChoice | null;
-    const provider = providers.find((p) => p.id === saved?.provider && p.ready);
-    if (saved && provider?.models.some((model) => model.id === saved.model)) return saved;
+    const account = saved && providers.find((p) => p.accountId === accountOf(saved) && p.ready);
+    const model = account?.models.find((m) => m.id === saved?.model);
+    if (saved && account && model) {
+      return { ...saved, account: account.accountId, effort: saved.effort && model.efforts.includes(saved.effort) ? saved.effort : undefined };
+    }
   } catch {
     // Fall through to the defaults.
   }
   for (const provider of providers) {
     const model = provider.models.find((m) => m.isDefault) ?? provider.models[0];
-    if (provider.ready && model) return { provider: provider.id, model: model.id };
+    if (provider.ready && model) return { provider: provider.id, account: provider.accountId, model: model.id };
   }
   return null;
 }
 
 export function App() {
-  const [projectDir, setProjectDir] = useState<string | null>(() => load(PROJECT_KEY));
+  const [{ projects, current }, setProjects] = useState(loadProjects);
   const [providers, setProviders] = useState<ProviderStatus[] | null>(null);
   const [choice, setChoice] = useState<ModelChoice | null>(null);
   const [state, dispatch] = useReducer(reducer, initialState);
+  const [view, setView] = useState<"chat" | "settings">("chat");
+  const [checking, setChecking] = useState(false);
+  const [accounts, setAccounts] = useState<AccountStatus[] | null>(null);
 
   useEffect(() => window.rendr.chat.onEvent((event) => dispatch({ type: "event", event })), []);
+  useSaveChats(state.threads);
+  useEffect(() => {
+    window.rendr.history.list().then(
+      (chats) => {
+        dispatch({ type: "load", chats });
+        // A saved chat brings its project back to the sidebar if it had dropped out.
+        const missing = [...new Set(chats.map((chat) => chat.projectDir))].filter((dir) => !projects.includes(dir));
+        if (missing.length === 0) return;
+        const next = [...projects, ...missing];
+        setProjects({ projects: next, current: current ?? next[0]! });
+        saveProjects(next, current ?? next[0]!);
+      },
+      () => {},
+    );
+    // Once, at launch: later project changes are the user's own.
+  }, []);
   useEffect(() => {
     let cancelled = false;
     void window.rendr.chat.providers().then((list) => {
@@ -48,19 +77,79 @@ export function App() {
   }, []);
 
   const active = state.activeId ? (state.threads[state.activeId] ?? null) : null;
+  // The open chat's project, or the one a new chat goes in.
+  const projectDir = active?.projectDir ?? current;
   // The picker shows the open chat's model, or the model the next new chat will use.
-  const shownChoice = active ? { provider: active.provider, model: active.model } : choice;
+  const shownChoice: ModelChoice | null = active
+    ? { provider: active.provider, account: accountOf(active), model: active.model, effort: active.effort }
+    : choice;
+
+  // Settings lists every account; read when it opens.
+  useEffect(() => {
+    if (view !== "settings") return;
+    let cancelled = false;
+    window.rendr.accounts.list().then(
+      (list) => {
+        if (!cancelled) setAccounts(list);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [view]);
+
+  /** After an account changes: the accounts, and each agent as new chats now use it. `refresh` asks the agents again. */
+  async function reloadAgents(refresh: boolean) {
+    const [list, agents] = await Promise.all([window.rendr.accounts.list(refresh), window.rendr.chat.providers(refresh)]);
+    setAccounts(list);
+    setProviders(agents);
+    // A choice whose account is gone, or no longer offers its model, gives way to the default.
+    setChoice((now) => {
+      const account = now && agents.find((provider) => provider.accountId === accountOf(now));
+      return now && account?.models.some((model) => model.id === now.model) ? now : defaultChoice(agents);
+    });
+  }
+
+  /** Asks Claude and Codex again, e.g. after signing in from Terminal. */
+  async function checkAgents() {
+    setChecking(true);
+    try {
+      await reloadAgents(true);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function removeAccount({ account }: AccountStatus) {
+    const message = `Remove ${account.name} from rendr? Chats running on it stop; their history stays. Its sign-in stays in ${account.dir}.`;
+    if (!confirm(message)) return;
+    window.rendr.accounts.remove(account.id).then(
+      () => reloadAgents(false),
+      (error) => alert(readable(error)),
+    );
+  }
+
+  function select(id: string) {
+    setView("chat");
+    dispatch({ type: "select", id });
+  }
 
   function addError(threadId: string, message: string) {
     dispatch({ type: "event", event: { type: "item", threadId, item: { kind: "error", id: crypto.randomUUID(), message } } });
   }
 
-  function createThread(next: ModelChoice): ThreadState {
+  function createThread(next: ModelChoice, dir: string): ThreadState {
     const thread: ThreadState = {
       id: crypto.randomUUID(),
       title: NEW_CHAT_TITLE,
+      projectDir: dir,
       provider: next.provider,
       model: next.model,
+      effort: next.effort,
+      // A chat stays with the account it started on, even after new chats switch to another.
+      account: accountOf(next),
+      createdAt: Date.now(),
       items: [],
       connected: false,
       running: false,
@@ -69,47 +158,75 @@ export function App() {
     return thread;
   }
 
-  function newChat() {
-    if (active && active.items.length === 0) return;
-    if (choice) createThread(choice);
+  /** Opens a new chat in `dir`; it joins the sidebar when its first message is sent. */
+  function newChat(dir = projectDir) {
+    if (!dir) return;
+    setView("chat");
+    setProjects({ projects, current: dir });
+    saveProjects(projects, dir);
+    dispatch({ type: "select", id: null });
   }
 
-  async function chooseProject() {
+  async function addProject() {
     const dir = await window.rendr.chooseProject();
     if (!dir) return;
-    save(PROJECT_KEY, dir);
-    setProjectDir(dir);
+    const next = [dir, ...projects.filter((project) => project !== dir)];
+    setProjects({ projects: next, current: dir });
+    saveProjects(next, dir);
+    setView("chat");
+    dispatch({ type: "select", id: null });
   }
 
   async function choose(next: ModelChoice) {
     setChoice(next);
     save(CHOICE_KEY, JSON.stringify(next));
     if (!active) return;
-    if (!active.connected) {
+    // A chat that has talked to an agent, now or in an earlier launch, stays with that agent.
+    const started = active.connected || active.agentSessionId !== undefined;
+    const otherAccount = accountOf(active) !== accountOf(next);
+    if (started && (active.provider !== next.provider || (otherAccount && next.provider === "claude"))) {
+      // Another agent, or another Claude account (each keeps its own conversations), continues in a new chat.
+      createThread(next, active.projectDir);
+    } else if (!active.connected) {
       dispatch({ type: "update", id: active.id, patch: next });
-    } else if (active.provider === next.provider) {
-      dispatch({ type: "update", id: active.id, patch: { model: next.model } });
-      await window.rendr.chat.setModel(active.id, next.model).catch((error) => addError(active.id, readable(error)));
+    } else if (otherAccount) {
+      // Codex accounts share their conversations, so this chat moves: its next message continues it on the other account.
+      void window.rendr.chat.close(active.id);
+      dispatch({ type: "update", id: active.id, patch: { account: accountOf(next), model: next.model, effort: next.effort, connected: false } });
     } else {
-      // A different agent continues in a new chat; this one keeps its history.
-      createThread(next);
+      dispatch({ type: "update", id: active.id, patch: { model: next.model, effort: next.effort } });
+      try {
+        if (next.model !== active.model) await window.rendr.chat.setModel(active.id, next.model);
+        if (next.effort && next.effort !== active.effort) await window.rendr.chat.setEffort(active.id, next.effort);
+      } catch (error) {
+        addError(active.id, readable(error));
+      }
     }
   }
 
-  async function send(text: string) {
+  async function send(text: string, attachments: ChatAttachment[]) {
     if (!projectDir || !shownChoice) return;
-    const thread = active ?? createThread(shownChoice);
+    const thread = active ?? createThread(shownChoice, projectDir);
     if (!thread.connected) {
       dispatch({ type: "update", id: thread.id, patch: { connected: true, running: true } });
       try {
-        await window.rendr.chat.start({ threadId: thread.id, provider: thread.provider, model: thread.model, cwd: projectDir });
+        await window.rendr.chat.start({
+          threadId: thread.id,
+          provider: thread.provider,
+          model: thread.model,
+          effort: thread.effort,
+          account: thread.account,
+          cwd: thread.projectDir,
+          // A saved chat continues the agent's own conversation, so it remembers everything above.
+          resume: thread.agentSessionId,
+        });
       } catch (error) {
         dispatch({ type: "update", id: thread.id, patch: { connected: false, running: false } });
         addError(thread.id, `Couldn't start the agent: ${readable(error)}`);
         return;
       }
     }
-    await window.rendr.chat.send(thread.id, text);
+    await window.rendr.chat.send(thread.id, text, attachments);
   }
 
   function respond(approvalId: string, decision: ApprovalDecision) {
@@ -122,44 +239,71 @@ export function App() {
         <div className="welcome-drag" />
         <h1>Choose a project folder</h1>
         <p>Claude and Codex work in this folder. Keep your .blend files and AGENTS.md here.</p>
-        <button type="button" className="primary" onClick={chooseProject}>
+        <button type="button" className="primary" onClick={addProject}>
           Choose folder…
         </button>
       </div>
     );
   }
 
+  const composer = (
+    <Composer
+      providers={providers}
+      choice={shownChoice}
+      account={shownChoice ? accountOf(shownChoice) : undefined}
+      running={active?.running ?? false}
+      onChoose={choose}
+      onSend={(text, attachments) => void send(text, attachments)}
+      onStop={() => active && void window.rendr.chat.interrupt(active.id)}
+    />
+  );
+
   return (
-    <div className="app">
+    <div className={view === "settings" ? "app app-settings" : "app"}>
       <Sidebar
         state={state}
-        projectDir={projectDir}
+        projects={projects}
         onNewChat={newChat}
-        onSelect={(id) => dispatch({ type: "select", id })}
-        onChangeProject={chooseProject}
+        onSelect={select}
+        onAddProject={addProject}
+        settingsOpen={view === "settings"}
+        settingsAlert={providers?.some((provider) => !provider.ready) ?? false}
+        onOpenSettings={() => setView("settings")}
       />
-      <main className="main">
-        <header className="main-header">
-          <span className="main-title">{active?.title ?? NEW_CHAT_TITLE}</span>
-        </header>
-        {active && active.items.length > 0 ? (
-          <Thread items={active.items} running={active.running} onRespond={respond} />
-        ) : (
-          <div className="empty-chat">
-            <h1>What should we make?</h1>
-            <p>Describe a what-if scene. The agent builds it in Blender, and you can check it before rendering.</p>
-          </div>
-        )}
-        <Composer
-          providers={providers}
-          choice={shownChoice}
-          running={active?.running ?? false}
-          onChoose={choose}
-          onSend={(text) => void send(text)}
-          onStop={() => active && void window.rendr.chat.interrupt(active.id)}
+      {view === "settings" ? (
+        <SettingsPage
+          accounts={accounts}
+          checking={checking}
+          onCheckAgain={() => void checkAgents()}
+          onRemove={removeAccount}
+          onChanged={() => void reloadAgents(false)}
         />
-      </main>
-      <RightPanel projectDir={projectDir} providers={providers} thread={active} />
+      ) : (
+        <>
+          <main className="main">
+            <header className="main-header">
+              <span className="main-title">{active?.title ?? NEW_CHAT_TITLE}</span>
+              <span className="main-project" title={projectDir}>
+                {folderName(projectDir)}
+              </span>
+            </header>
+            {active && active.items.length > 0 ? (
+              <>
+                <Thread items={active.items} running={active.running} onRespond={respond} />
+                {composer}
+              </>
+            ) : (
+              // A new chat starts in the middle; the composer moves to the bottom once there's a conversation.
+              <div className="empty-chat">
+                <h1>What should we make?</h1>
+                <p>Describe a what-if scene. The agent builds it in Blender, and you can check it before rendering.</p>
+                {composer}
+              </div>
+            )}
+          </main>
+          <RightPanel projectDir={projectDir} thread={active} />
+        </>
+      )}
     </div>
   );
 }

@@ -10,4 +10,8 @@ export function registerProjectIpc(): void {
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
+  ipcMain.handle(IPC.chooseFiles, async () => {
+    const result = await dialog.showOpenDialog({ title: "Attach files", properties: ["openFile", "multiSelections"] });
+    return result.canceled ? [] : result.filePaths;
+  });
 }

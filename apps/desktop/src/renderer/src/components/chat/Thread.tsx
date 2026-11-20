@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import type { ApprovalDecision, ChatItem } from "../../../../shared/api.ts";
+import { FileIcon } from "../icons.tsx";
 import { MarkdownText } from "./Markdown.tsx";
 
 interface Props {
@@ -39,7 +40,21 @@ export function Thread({ items, running, onRespond }: Props) {
 function Row({ item, onRespond }: { item: ChatItem; onRespond: Props["onRespond"] }) {
   switch (item.kind) {
     case "user":
-      return <div className="msg-user">{item.text}</div>;
+      return (
+        <div className="msg-user">
+          {item.text}
+          {item.files && (
+            <div className="msg-files">
+              {item.files.map((file) => (
+                <span key={file} className="file-chip" title={file}>
+                  <FileIcon size={14} />
+                  <span className="truncate">{file.split("/").pop()}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      );
     case "assistant":
       return item.text ? (
         <div className="msg-assistant">

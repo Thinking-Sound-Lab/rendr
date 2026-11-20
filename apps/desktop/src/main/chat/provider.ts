@@ -4,14 +4,23 @@ import type {
   ProviderId,
   ProviderStatus,
   StartChatOptions,
+  UsageLimits,
+  UsageWindow,
 } from "../../shared/api.ts";
+import type { Upload } from "./uploads.ts";
 
 export type Emit = (event: ChatEvent) => void;
 
+/** An agent's status before the chat manager adds which account it's for. */
+export type AgentStatus = Omit<ProviderStatus, "accountId" | "accountName">;
+
 /** One conversation with one agent. */
 export interface ChatSession {
-  send(text: string): Promise<void>;
+  /** `uploads` are already in the project folder. */
+  send(text: string, uploads: Upload[]): Promise<void>;
   setModel(model: string): Promise<void>;
+  /** Applies from the next message. */
+  setEffort(effort: string): Promise<void>;
   interrupt(): Promise<void>;
   respond(approvalId: string, decision: ApprovalDecision): void;
   close(): void;
@@ -19,9 +28,25 @@ export interface ChatSession {
 
 export interface ChatProvider {
   readonly id: ProviderId;
-  status(): Promise<ProviderStatus>;
+  status(): Promise<AgentStatus>;
+  /** The plan's usage limits, or null when the agent doesn't report them. */
+  usage(): Promise<UsageLimits | null>;
   start(options: StartChatOptions, emit: Emit): Promise<ChatSession>;
+  /** Signs the account in from the app (Codex: ChatGPT in the browser). Claude has none: its login runs in Terminal. */
+  signIn?(open: (url: string) => void): Promise<void>;
+  cancelSignIn?(): Promise<void>;
   dispose(): void;
+}
+
+/** "team" → "Team". */
+export function planName(plan: string | null | undefined): string | undefined {
+  return plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : undefined;
+}
+
+/** A limit window, if the agent gave one with a usage figure. */
+export function usageWindow(label: string, usedPercent: number | null | undefined, resetsAt?: number | null): UsageWindow[] {
+  if (typeof usedPercent !== "number") return [];
+  return [{ label, usedPercent: Math.max(0, Math.min(100, usedPercent)), resetsAt: resetsAt ?? undefined }];
 }
 
 /** An async iterable fed by `push`, used to stream follow-up messages into a running agent. */

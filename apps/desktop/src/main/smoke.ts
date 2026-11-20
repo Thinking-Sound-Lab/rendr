@@ -50,7 +50,36 @@ export async function runSmokeTest(window: BrowserWindow, chats: ChatManager): P
     );
     await loaded(window);
     await pause(1500);
-    if (screenshots) await capture(window, join(screenshots, "rendr-chat-empty.png"));
+    if (screenshots) {
+      await capture(window, join(screenshots, "rendr-chat-empty.png"));
+      // The composer's menus: the models, the chosen model's effort levels, then the plan's usage limits.
+      const closeMenus = `document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`;
+      await run(`document.querySelector(".composer-footer .footer-button").click()`);
+      await capture(window, join(screenshots, "rendr-model-menu.png"));
+      await run(`[...document.querySelectorAll(".menu-item")].find((item) => item.textContent.startsWith("Effort"))?.click()`);
+      await capture(window, join(screenshots, "rendr-effort-menu.png"));
+      await run(closeMenus);
+      if (await waitFor(run, `document.querySelector(".usage-button") ? "shown" : ""`)) {
+        await run(`document.querySelector(".usage-button").click()`);
+        await capture(window, join(screenshots, "rendr-usage.png"));
+        await run(closeMenus);
+      }
+      // An attachment, dropped on the window as from Finder, then removed again.
+      await run(`(() => {
+        const files = new DataTransfer();
+        files.items.add(new File([new Uint8Array(8)], "reference-sheet.png", { type: "image/png" }));
+        document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true }));
+      })()`);
+      await capture(window, join(screenshots, "rendr-attachment.png"));
+      await run(`document.querySelector(".file-chip-remove")?.click()`);
+      await run(`document.querySelector(".sidebar-footer .sidebar-action").click()`);
+      await capture(window, join(screenshots, "rendr-settings.png"));
+      // The add-account wizard's first step; closing it adds nothing.
+      await run(`document.querySelector(".settings-section-actions .settings-add").click()`);
+      await capture(window, join(screenshots, "rendr-add-account.png"));
+      await run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+      await run(`document.querySelector(".sidebar-action").click()`);
+    }
 
     if (chatWith) {
       await run(`(() => {

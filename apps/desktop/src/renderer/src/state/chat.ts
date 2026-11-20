@@ -1,10 +1,20 @@
-import type { ChatEvent, ChatItem, ProviderId, TurnUsage } from "../../../shared/api.ts";
+import type { ChatEvent, ChatItem, ProviderId, SavedChat, TurnUsage } from "../../../shared/api.ts";
 
 export interface Thread {
   id: string;
   title: string;
+  /** The project folder the agent works in. */
+  projectDir: string;
   provider: ProviderId;
   model: string;
+  /** The model's effort level; the agent's default when unset. */
+  effort?: string;
+  /** The account the agent runs with; a chat stays with it even when new chats switch to another. */
+  account?: string;
+  /** The agent's own id for this conversation, so a saved chat continues it. */
+  agentSessionId?: string;
+  /** ms since 1970. */
+  createdAt: number;
   items: ChatItem[];
   /** The agent for this chat has been started. */
   connected: boolean;
@@ -23,8 +33,11 @@ export interface ChatState {
 
 export type Action =
   | { type: "create"; thread: Thread }
-  | { type: "select"; id: string }
+  /** null opens a new chat, which is created when its first message is sent. */
+  | { type: "select"; id: string | null }
   | { type: "update"; id: string; patch: Partial<Thread> }
+  /** Chats saved by an earlier launch, newest first. */
+  | { type: "load"; chats: SavedChat[] }
   | { type: "event"; event: ChatEvent };
 
 export const initialState: ChatState = { threads: {}, order: [], activeId: null };
@@ -47,7 +60,9 @@ function upsert(items: ChatItem[], item: ChatItem): ChatItem[] {
 function applyEvent(thread: Thread, event: ChatEvent): Thread {
   switch (event.type) {
     case "item": {
-      const title = event.item.kind === "user" && thread.title === NEW_CHAT_TITLE ? titleFrom(event.item.text) : thread.title;
+      // A message that's only files is titled after the first one.
+      const first = event.item.kind === "user" ? event.item.text || event.item.files?.[0]?.split("/").pop() || "" : "";
+      const title = event.item.kind === "user" && thread.title === NEW_CHAT_TITLE ? titleFrom(first) : thread.title;
       return { ...thread, title, items: upsert(thread.items, event.item) };
     }
     case "delta": {
@@ -59,7 +74,7 @@ function applyEvent(thread: Thread, event: ChatEvent): Thread {
       return { ...thread, items };
     }
     case "session":
-      return { ...thread, activeModel: event.model };
+      return { ...thread, activeModel: event.model, agentSessionId: event.agentSessionId ?? thread.agentSessionId };
     case "turn-started":
       return { ...thread, running: true };
     case "turn-ended":
@@ -67,8 +82,29 @@ function applyEvent(thread: Thread, event: ChatEvent): Thread {
   }
 }
 
+export function toSavedChat({ id, title, projectDir, provider, model, effort, account, agentSessionId, createdAt, items }: Thread): SavedChat {
+  return { id, title, projectDir, provider, model, effort, account, agentSessionId, createdAt, items };
+}
+
+/** A saved chat, with whatever was in progress when the app closed shown as stopped. */
+function fromSavedChat(chat: SavedChat): Thread {
+  const items = chat.items.map((item): ChatItem => {
+    if (item.kind === "assistant" || item.kind === "reasoning") return { ...item, streaming: false };
+    if (item.kind === "tool" && item.status === "running") return { ...item, status: "failed" };
+    if (item.kind === "approval" && item.status === "pending") return { ...item, status: "denied" };
+    return item;
+  });
+  return { ...chat, items, connected: false, running: false };
+}
+
 export function reducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
+    case "load": {
+      const chats = action.chats.filter((chat) => !state.threads[chat.id]);
+      const threads = { ...state.threads };
+      for (const chat of chats) threads[chat.id] = fromSavedChat(chat);
+      return { ...state, threads, order: [...state.order, ...chats.map((chat) => chat.id)] };
+    }
     case "create":
       return {
         threads: { ...state.threads, [action.thread.id]: action.thread },

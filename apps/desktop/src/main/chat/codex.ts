@@ -21,6 +21,7 @@ import {
 } from "./provider.ts";
 import { RENDR_INSTRUCTIONS } from "./instructions.ts";
 import { withFiles, type Upload } from "./uploads.ts";
+import { isImagePath } from "../viewed-images.ts";
 import type { RendrTools } from "./rendr-tools.ts";
 
 // The parts of the `codex app-server` protocol rendr uses. Field names match the types that
@@ -81,6 +82,11 @@ interface CodexItem {
   result?: unknown;
   error?: { message: string } | null;
   query?: string;
+  /** imageView: the picture Codex looked at. */
+  path?: string;
+  /** imageGeneration: where Codex saved the picture it made. */
+  savedPath?: string;
+  failure?: unknown;
 }
 interface Turn {
   id: string;
@@ -89,6 +95,8 @@ interface Turn {
 }
 interface TokenUsage {
   total: { inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  /** The last turn's, which is what the conversation now takes up. */
+  last: { totalTokens: number; reasoningOutputTokens: number };
   modelContextWindow: number | null;
 }
 
@@ -379,9 +387,19 @@ class CodexSession implements ChatSession {
     this.#emit({ type: "turn-started", threadId: this.#threadId });
     // Images go in as images Codex sees; every file is listed by path in the text.
     const images = uploads.filter((upload) => upload.mediaType).map((upload) => ({ type: "localImage", path: upload.path }));
+    const input = [{ type: "text", text: withFiles(text, uploads), text_elements: [] }, ...images];
+    // While Codex works, the message joins its turn (a steer). If that turn ends first, it starts the next.
+    if (this.#turnId) {
+      try {
+        await this.#server.request("turn/steer", { threadId: this.#codexThreadId, input, expectedTurnId: this.#turnId });
+        return;
+      } catch {
+        // The turn ended meanwhile.
+      }
+    }
     await this.#server.request("turn/start", {
       threadId: this.#codexThreadId,
-      input: [{ type: "text", text: withFiles(text, uploads), text_elements: [] }, ...images],
+      input,
       model: this.#model,
       effort: this.#effort,
       approvalsReviewer: REVIEWERS[this.#approvalMode],
@@ -427,6 +445,8 @@ class CodexSession implements ChatSession {
     switch (method) {
       case "turn/started":
         this.#turnId = (params as { turn: Turn }).turn.id;
+        // Also after a steer that came too late for the turn before.
+        this.#emit({ type: "turn-started", threadId: this.#threadId });
         return;
       case "item/started":
       case "item/completed": {
@@ -447,6 +467,12 @@ class CodexSession implements ChatSession {
           outputTokens: tokenUsage.total.outputTokens,
           contextWindow: tokenUsage.modelContextWindow ?? undefined,
         };
+        const window = tokenUsage.modelContextWindow;
+        if (window) {
+          // Reasoning isn't kept in the conversation, so it doesn't fill the window.
+          const used = tokenUsage.last.totalTokens - tokenUsage.last.reasoningOutputTokens;
+          this.#emit({ type: "context", threadId: this.#threadId, context: { percent: Math.round((used / window) * 100), usedTokens: used, windowTokens: window } });
+        }
         return;
       }
       case "turn/completed": {
@@ -463,11 +489,11 @@ class CodexSession implements ChatSession {
     switch (method) {
       case "item/commandExecution/requestApproval": {
         const { command, reason } = params as { command?: string | null; reason?: string | null };
-        return { decision: await this.#ask("Allow Codex to run this command?", [reason, command].filter(Boolean).join("\n\n")) };
+        return { decision: await this.#ask("Run this command?", command, reason) };
       }
       case "item/fileChange/requestApproval": {
         const { reason, grantRoot } = params as { reason?: string | null; grantRoot?: string | null };
-        return { decision: await this.#ask("Allow Codex to change files?", [reason, grantRoot].filter(Boolean).join("\n\n")) };
+        return { decision: await this.#ask(grantRoot ? "Change files in this folder?" : "Change these files?", grantRoot, reason) };
       }
       case "mcpServer/elicitation/request": {
         // MCP servers, and Codex itself for MCP tool approvals, ask yes-or-no questions this way.
@@ -477,15 +503,22 @@ class CodexSession implements ChatSession {
           this.#item({ kind: "error", id: randomUUID(), message: `${serverName} asked a question rendr can't show yet: ${message}` });
           return { action: "decline", content: null, _meta: null };
         }
-        const decision = await this.#ask(`Allow ${serverName}?`, message);
+        const decision = await this.#ask(`Allow ${serverName}?`, null, message);
         return decision === "decline" ? { action: "decline", content: null, _meta: null } : { action: "accept", content: {}, _meta: null };
       }
     }
     throw new Error(`rendr can't answer ${method} yet`);
   }
 
-  #ask(title: string, detail: string): Promise<CommandDecision> {
-    const item = { kind: "approval" as const, id: randomUUID(), title, detail, status: "pending" as const };
+  #ask(title: string, detail: string | null | undefined, reason: string | null | undefined): Promise<CommandDecision> {
+    const item = {
+      kind: "approval" as const,
+      id: randomUUID(),
+      title,
+      detail: detail || undefined,
+      reason: reason || undefined,
+      status: "pending" as const,
+    };
     this.#item(item);
     return new Promise((resolve) => this.#approvals.set(item.id, { item, resolve }));
   }
@@ -521,6 +554,7 @@ function convertItem(item: CodexItem, completed: boolean): ChatItem | undefined 
         kind: "tool",
         id: item.id,
         title: `Ran ${firstLine(item.command ?? "")}`,
+        category: "command",
         detail: item.command ?? "",
         output: completed ? clip(output) : undefined,
         status: completed && exit !== null && exit !== undefined && exit !== 0 ? "failed" : status,
@@ -532,6 +566,7 @@ function convertItem(item: CodexItem, completed: boolean): ChatItem | undefined 
         kind: "tool",
         id: item.id,
         title: `Edited ${changes.map((change) => basename(change.path)).join(", ") || "files"}`,
+        category: "edit",
         detail: clip(changes.map((change) => change.diff).join("\n")),
         status,
       };
@@ -541,12 +576,31 @@ function convertItem(item: CodexItem, completed: boolean): ChatItem | undefined 
         kind: "tool",
         id: item.id,
         title: `${item.server}: ${(item.tool ?? "").replaceAll("_", " ")}`,
+        category: "tool",
         detail: clip(JSON.stringify(item.arguments ?? {}, null, 2), 3000),
         output: completed ? clip(item.error?.message ?? JSON.stringify(item.result ?? "", null, 2)) : undefined,
         status: item.error ? "failed" : status,
       };
     case "webSearch":
-      return { kind: "tool", id: item.id, title: `Searched the web for ${firstLine(item.query ?? "", 60)}`, status };
+      return { kind: "tool", id: item.id, title: `Searched the web for ${firstLine(item.query ?? "", 60)}`, category: "web", status };
+    case "imageView":
+      return {
+        kind: "tool",
+        id: item.id,
+        title: `Viewed ${basename(item.path ?? "an image")}`,
+        category: "read",
+        status,
+        ...(item.path && isImagePath(item.path) && { image: item.path }),
+      };
+    case "imageGeneration":
+      return {
+        kind: "tool",
+        id: item.id,
+        title: "Made an image",
+        category: "image",
+        status: item.failure ? "failed" : status,
+        ...(item.savedPath && isImagePath(item.savedPath) && { image: item.savedPath }),
+      };
   }
   return undefined;
 }

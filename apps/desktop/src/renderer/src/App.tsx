@@ -1,12 +1,13 @@
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 
 import type { AccountStatus, ApprovalDecision, ApprovalMode, ChatAttachment, ProviderId, ProviderStatus } from "../../shared/api.ts";
-import { Composer, type ModelChoice } from "./components/chat/Composer.tsx";
+import { Composer, type FollowUp, type ModelChoice, type QueuedMessage, type Restore, type SendMode } from "./components/chat/Composer.tsx";
 import { keepApprovals } from "./components/chat/ModelMenu.tsx";
+import type { QueuedAction } from "./components/chat/QueuedMessages.tsx";
 import { Thread } from "./components/chat/Thread.tsx";
 import { RightPanel } from "./components/layout/RightPanel.tsx";
 import { Sidebar } from "./components/layout/Sidebar.tsx";
-import { SettingsPage } from "./components/settings/SettingsPage.tsx";
+import { SettingsDialog } from "./components/settings/SettingsDialog.tsx";
 import { useSaveChats } from "./hooks/useSaveChats.ts";
 import { readable } from "./lib/errors.ts";
 import { folderName, loadProjects, saveProjects } from "./lib/projects.ts";
@@ -14,6 +15,7 @@ import { load, save } from "./lib/storage.ts";
 import { initialState, NEW_CHAT_TITLE, reducer, type Thread as ThreadState } from "./state/chat.ts";
 
 const CHOICE_KEY = "rendr.modelChoice";
+const FOLLOW_UP_KEY = "rendr.followUp";
 
 /** The account a choice or chat runs with: each agent's usual sign-in has the agent's own id. */
 function accountOf(choice: { provider: ProviderId; account?: string }): string {
@@ -53,7 +55,12 @@ export function App() {
   const [providers, setProviders] = useState<ProviderStatus[] | null>(null);
   const [choice, setChoice] = useState<ModelChoice | null>(null);
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [view, setView] = useState<"chat" | "settings">("chat");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const [followUp, setFollowUp] = useState<FollowUp>(() => (load(FOLLOW_UP_KEY) === "queue" ? "queue" : "steer"));
+  /** Messages waiting for each chat's reply to end, by chat id. */
+  const [queues, setQueues] = useState<Record<string, QueuedMessage[]>>({});
+  const [restore, setRestore] = useState<Restore | null>(null);
   const [checking, setChecking] = useState(false);
   const [accounts, setAccounts] = useState<AccountStatus[] | null>(null);
 
@@ -96,7 +103,7 @@ export function App() {
 
   // Settings lists every account; read when it opens.
   useEffect(() => {
-    if (view !== "settings") return;
+    if (!settingsOpen) return;
     let cancelled = false;
     window.rendr.accounts.list().then(
       (list) => {
@@ -107,7 +114,18 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [view]);
+  }, [settingsOpen]);
+
+  // Each chat's next queued message goes when its reply ends.
+  useEffect(() => {
+    for (const [id, queue] of Object.entries(queues)) {
+      const thread = state.threads[id];
+      const next = queue[0];
+      if (!thread || !next || thread.running) continue;
+      setQueues((now) => ({ ...now, [id]: (now[id] ?? []).filter((message) => message.id !== next.id) }));
+      void sendTo(thread, next.text, next.attachments);
+    }
+  }, [queues, state.threads]);
 
   /** After an account changes: the accounts, and each agent as new chats now use it. `refresh` asks the agents again. */
   async function reloadAgents(refresh: boolean) {
@@ -141,7 +159,6 @@ export function App() {
   }
 
   function select(id: string) {
-    setView("chat");
     dispatch({ type: "select", id });
   }
 
@@ -172,7 +189,7 @@ export function App() {
   /** Opens a new chat in `dir`; it joins the sidebar when its first message is sent. */
   function newChat(dir = projectDir) {
     if (!dir) return;
-    setView("chat");
+    setSettingsOpen(false);
     setProjects({ projects, current: dir });
     saveProjects(projects, dir);
     dispatch({ type: "select", id: null });
@@ -184,7 +201,6 @@ export function App() {
     const next = [dir, ...projects.filter((project) => project !== dir)];
     setProjects({ projects: next, current: dir });
     saveProjects(next, dir);
-    setView("chat");
     dispatch({ type: "select", id: null });
   }
 
@@ -228,11 +244,22 @@ export function App() {
     }
   }
 
-  async function send(text: string, attachments: ChatAttachment[]) {
+  /** While the agent works, a message steers it or joins the chat's queue, as `mode` says. */
+  async function send(text: string, attachments: ChatAttachment[], mode: SendMode) {
+    if (mode === "queue" && active?.running) {
+      const message = { id: crypto.randomUUID(), text, attachments };
+      setQueues((now) => ({ ...now, [active.id]: [...(now[active.id] ?? []), message] }));
+      return;
+    }
     if (!projectDir || !shownChoice) return;
-    const thread = active ?? createThread(shownChoice, projectDir);
+    await sendTo(active ?? createThread(shownChoice, projectDir), text, attachments);
+  }
+
+  /** Sends to `thread`, starting its agent first if it isn't yet. While the agent works, the message steers it. */
+  async function sendTo(thread: ThreadState, text: string, attachments: ChatAttachment[]) {
+    // Working from now, so the chat's queue waits for this message's reply.
+    dispatch({ type: "update", id: thread.id, patch: { connected: true, running: true } });
     if (!thread.connected) {
-      dispatch({ type: "update", id: thread.id, patch: { connected: true, running: true } });
       try {
         await window.rendr.chat.start({
           threadId: thread.id,
@@ -254,10 +281,40 @@ export function App() {
     await window.rendr.chat.send(thread.id, text, attachments);
   }
 
+  function queuedAction(action: QueuedAction, messageId: string) {
+    if (!active) return;
+    const message = queues[active.id]?.find((queued) => queued.id === messageId);
+    if (!message) return;
+    setQueues((now) => ({ ...now, [active.id]: (now[active.id] ?? []).filter((queued) => queued.id !== messageId) }));
+    if (action === "send-now") void sendTo(active, message.text, message.attachments);
+    else if (action === "edit") setRestore({ id: Date.now(), text: message.text, attachments: message.attachments });
+  }
+
+  /** Stops the reply under way. Messages queued behind it go back in the composer rather than out. */
+  function stop() {
+    if (!active) return;
+    const queued = queues[active.id] ?? [];
+    if (queued.length > 0) {
+      setQueues((now) => ({ ...now, [active.id]: [] }));
+      setRestore({
+        id: Date.now(),
+        text: queued.map((message) => message.text).filter(Boolean).join("\n\n"),
+        attachments: queued.flatMap((message) => message.attachments),
+      });
+    }
+    void window.rendr.chat.interrupt(active.id);
+  }
+
+  function chooseFollowUp(next: FollowUp) {
+    setFollowUp(next);
+    save(FOLLOW_UP_KEY, next);
+  }
+
   /** Stops its agent and forgets the chat; the agent's own copy of the conversation stays. */
   function deleteChat(id: string) {
     const thread = state.threads[id];
     if (!thread) return;
+    setQueues(({ [id]: _dropped, ...rest }) => rest);
     // A chat with nothing in it was never saved, and goes without asking.
     if (thread.items.length === 0) return dispatch({ type: "delete", id });
     if (!confirm(`Delete “${thread.title}”? This can't be undone.`)) return;
@@ -295,14 +352,19 @@ export function App() {
       choice={shownChoice}
       account={shownChoice ? accountOf(shownChoice) : undefined}
       running={active?.running ?? false}
+      followUp={followUp}
+      queued={active ? (queues[active.id] ?? []) : []}
+      restore={restore}
       onChoose={choose}
-      onSend={(text, attachments) => void send(text, attachments)}
-      onStop={() => active && void window.rendr.chat.interrupt(active.id)}
+      onSend={(text, attachments, mode) => void send(text, attachments, mode)}
+      onQueued={queuedAction}
+      onRestored={() => setRestore(null)}
+      onStop={stop}
     />
   );
 
   return (
-    <div className={view === "settings" ? "app app-settings" : "app"}>
+    <div className="app">
       <Sidebar
         state={state}
         projects={projects}
@@ -310,43 +372,43 @@ export function App() {
         onSelect={select}
         onDelete={deleteChat}
         onAddProject={addProject}
-        settingsOpen={view === "settings"}
+        settingsOpen={settingsOpen}
         settingsAlert={providers?.some((provider) => !provider.ready) ?? false}
-        onOpenSettings={() => setView("settings")}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
-      {view === "settings" ? (
-        <SettingsPage
+      <main className="main">
+        <header className="main-header">
+          <span className="main-title">{active?.title ?? NEW_CHAT_TITLE}</span>
+          <span className="main-project" title={projectDir}>
+            {folderName(projectDir)}
+          </span>
+        </header>
+        {active && active.items.length > 0 ? (
+          <>
+            <Thread key={active.id} items={active.items} running={active.running} onRespond={respond} />
+            {composer}
+          </>
+        ) : (
+          // A new chat starts in the middle; the composer moves to the bottom once there's a conversation.
+          <div className="empty-chat">
+            <h1>What should we make?</h1>
+            <p>Describe a what-if scene. The agent builds it in Blender, and you can check it before rendering.</p>
+            {composer}
+          </div>
+        )}
+      </main>
+      <RightPanel projectDir={projectDir} thread={active} />
+      {settingsOpen && (
+        <SettingsDialog
           accounts={accounts}
           checking={checking}
           onCheckAgain={() => void checkAgents()}
           onRemove={removeAccount}
           onChanged={() => void reloadAgents(false)}
+          followUp={followUp}
+          onFollowUp={chooseFollowUp}
+          onClose={closeSettings}
         />
-      ) : (
-        <>
-          <main className="main">
-            <header className="main-header">
-              <span className="main-title">{active?.title ?? NEW_CHAT_TITLE}</span>
-              <span className="main-project" title={projectDir}>
-                {folderName(projectDir)}
-              </span>
-            </header>
-            {active && active.items.length > 0 ? (
-              <>
-                <Thread key={active.id} items={active.items} running={active.running} onRespond={respond} />
-                {composer}
-              </>
-            ) : (
-              // A new chat starts in the middle; the composer moves to the bottom once there's a conversation.
-              <div className="empty-chat">
-                <h1>What should we make?</h1>
-                <p>Describe a what-if scene. The agent builds it in Blender, and you can check it before rendering.</p>
-                {composer}
-              </div>
-            )}
-          </main>
-          <RightPanel projectDir={projectDir} thread={active} />
-        </>
       )}
     </div>
   );

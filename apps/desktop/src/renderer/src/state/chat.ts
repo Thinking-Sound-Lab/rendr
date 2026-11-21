@@ -1,4 +1,4 @@
-import type { ApprovalMode, ChatEvent, ChatItem, ProviderId, SavedChat, TurnUsage } from "../../../shared/api.ts";
+import type { ApprovalMode, BackgroundTask, ChatEvent, ChatItem, ContextUsage, ProviderId, SavedChat, TurnUsage } from "../../../shared/api.ts";
 
 export interface Thread {
   id: string;
@@ -24,6 +24,10 @@ export interface Thread {
   /** Model the agent reports it's actually using. */
   activeModel?: string;
   usage?: TurnUsage;
+  /** The agent's background work while it runs; not saved. */
+  tasks?: BackgroundTask[];
+  /** How full the conversation is, after its latest reply; not saved. */
+  context?: ContextUsage;
 }
 
 export interface ChatState {
@@ -82,6 +86,10 @@ function applyEvent(thread: Thread, event: ChatEvent): Thread {
       return { ...thread, running: true };
     case "turn-ended":
       return { ...thread, running: false, usage: event.usage ?? thread.usage };
+    case "tasks":
+      return { ...thread, tasks: event.tasks };
+    case "context":
+      return { ...thread, context: event.context };
   }
 }
 

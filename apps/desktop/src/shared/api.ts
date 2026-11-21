@@ -75,6 +75,9 @@ export interface ProviderStatus {
   problem?: string;
 }
 
+/** What a tool call did, for the line that sums up a run of them ("Ran 2 commands and read 3 files"). */
+export type ToolCategory = "command" | "read" | "edit" | "search" | "web" | "agent" | "image" | "todo" | "tool";
+
 /** One row in a chat thread. Both providers' events are converted into these. */
 export type ChatItem =
   /** `files`: the attachments' copies, relative to the project folder. */
@@ -85,6 +88,10 @@ export type ChatItem =
       kind: "tool";
       id: string;
       title: string;
+      /** Absent in chats saved before tools had one. */
+      category?: ToolCategory;
+      /** An image the step looked at or made, by absolute path; the thread shows it. */
+      image?: string;
       detail?: string;
       output?: string;
       status: "running" | "done" | "failed";
@@ -92,8 +99,12 @@ export type ChatItem =
   | {
       kind: "approval";
       id: string;
+      /** The question, e.g. "Run this command?" */
       title: string;
+      /** What would run or change, shown as code. */
       detail?: string;
+      /** Why the agent asks, in words. */
+      reason?: string;
       status: "pending" | "approved" | "denied";
     }
   | { kind: "error"; id: string; message: string };
@@ -113,12 +124,40 @@ export type ChatEvent =
   /** The agent started. `agentSessionId` is its own id for the conversation, which reopens it later. */
   | { type: "session"; threadId: string; model: string; agentSessionId?: string }
   | { type: "turn-started"; threadId: string }
+  /** The agent's background work: the whole list, each time it changes. */
+  | { type: "tasks"; threadId: string; tasks: BackgroundTask[] }
+  | { type: "context"; threadId: string; context: ContextUsage }
   | { type: "turn-ended"; threadId: string; ok: boolean; usage?: TurnUsage };
 
 /** A file sent with a message: one on disk, or one pasted, by its bytes. */
 export type ChatAttachment = { path: string } | { name: string; data: Uint8Array };
 
 export type ApprovalDecision = "allow" | "allowForSession" | "deny";
+
+/** Work an agent left running in the background: a command, or a helper agent. */
+export interface BackgroundTask {
+  id: string;
+  kind: "command" | "agent" | "other";
+  title: string;
+  status: "running" | "done" | "failed" | "stopped";
+}
+
+/** How full the conversation's context window is, as the agent counts it. */
+export interface ContextUsage {
+  /** 0–100 and up. */
+  percent: number;
+  usedTokens: number;
+  windowTokens: number;
+}
+
+/** A file the chat made in its project, or a folder of `count` of them (a render's frames). */
+export interface OutputFile {
+  /** Relative to the project folder. */
+  path: string;
+  /** ms since 1970. */
+  modifiedAt: number;
+  count?: number;
+}
 
 export interface StartChatOptions {
   threadId: string;
@@ -151,10 +190,6 @@ export interface SavedChat {
   items: ChatItem[];
 }
 
-export type SceneCheckResult =
-  | { ok: true; summary: string; readyToRender: boolean }
-  | { ok: false; error: string };
-
 /** The cloud GPU machine's status, or why it couldn't be read or changed (e.g. AWS sign-in expired). */
 export type GpuResult = { ok: true; status: GpuStatus } | { ok: false; error: string };
 
@@ -164,8 +199,6 @@ export interface RendrApi {
   chooseFiles(): Promise<string[]>;
   /** Where a dropped file lives on disk, or "" if it isn't a file on disk. */
   pathForFile(file: File): string;
-  chooseScene(defaultPath?: string): Promise<string | null>;
-  checkScene(path: string): Promise<SceneCheckResult>;
   chat: {
     /** Checked once per launch; `refresh` checks again, e.g. after signing in. */
     providers(refresh?: boolean): Promise<ProviderStatus[]>;
@@ -181,6 +214,8 @@ export interface RendrApi {
     usage(provider: ProviderId, account?: string): Promise<UsageLimits | null>;
     interrupt(threadId: string): Promise<void>;
     respond(threadId: string, approvalId: string, decision: ApprovalDecision): Promise<void>;
+    /** Stops one of the agent's background tasks. Claude only. */
+    stopTask(threadId: string, taskId: string): Promise<void>;
     close(threadId: string): Promise<void>;
     /** Returns a function that removes the listener. */
     onEvent(listener: (event: ChatEvent) => void): () => void;
@@ -197,6 +232,13 @@ export interface RendrApi {
     signIn(id: string): Promise<void>;
     cancelSignIn(id: string): Promise<void>;
   };
+  /** Files the chat made in its project, for the right panel. */
+  outputs: {
+    /** Renders, images, audio and .blend files changed since `since` (ms since 1970), newest first. */
+    list(projectDir: string, since: number): Promise<OutputFile[]>;
+    /** Opens one in its app, or a folder in Finder. */
+    open(projectDir: string, path: string): Promise<void>;
+  };
   /** Chats kept between launches. */
   history: {
     list(): Promise<SavedChat[]>;
@@ -212,11 +254,17 @@ export interface RendrApi {
   };
 }
 
+/** How the window shows an image an agent looked at or made: `${IMAGE_SCHEME}://local/<encoded absolute path>`. */
+export const IMAGE_SCHEME = "rendr-image";
+
+/** `version`: a new one loads the file afresh, as when the agent looks again at a picture it has redone. */
+export function imageUrl(path: string, version: string): string {
+  return `${IMAGE_SCHEME}://local/${encodeURIComponent(path)}?v=${encodeURIComponent(version)}`;
+}
+
 export const IPC = {
   chooseProject: "project:choose",
   chooseFiles: "project:choose-files",
-  chooseScene: "scene:choose",
-  checkScene: "scene:check",
   chatProviders: "chat:providers",
   chatStart: "chat:start",
   chatSend: "chat:send",
@@ -226,6 +274,7 @@ export const IPC = {
   chatUsage: "chat:usage",
   chatInterrupt: "chat:interrupt",
   chatRespond: "chat:respond",
+  chatStopTask: "chat:stop-task",
   chatClose: "chat:close",
   chatEvent: "chat:event",
   accountsList: "accounts:list",
@@ -233,6 +282,8 @@ export const IPC = {
   accountsRemove: "accounts:remove",
   accountsSignIn: "accounts:sign-in",
   accountsCancelSignIn: "accounts:cancel-sign-in",
+  outputsList: "outputs:list",
+  outputsOpen: "outputs:open",
   historyList: "history:list",
   historySave: "history:save",
   historyDelete: "history:delete",

@@ -125,6 +125,12 @@ export class ChatManager {
     this.#sessions.get(threadId)?.respond(approvalId, decision);
   }
 
+  async stopTask(threadId: string, taskId: string): Promise<void> {
+    const session = this.#session(threadId);
+    if (!session.stopTask) throw new Error("This agent can't stop its background work from rendr.");
+    await session.stopTask(taskId);
+  }
+
   close(threadId: string): void {
     this.#sessions.get(threadId)?.close();
     this.#sessions.delete(threadId);

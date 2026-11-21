@@ -111,11 +111,6 @@ button.primary:hover:not(:disabled) {
   grid-template-columns: 248px minmax(0, 1fr) 304px;
 }
 
-/* Settings take the place of the chat and the right panel. */
-.app-settings {
-  grid-template-columns: 248px minmax(0, 1fr);
-}
-
 /* Sidebar */
 
 .sidebar {
@@ -342,10 +337,37 @@ button.primary:hover:not(:disabled) {
 
 /* Thread */
 
+/* The thread and, over its bottom edge, the button back to the newest message. */
+.thread-area {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 .thread {
   flex: 1;
   overflow-y: auto;
   min-height: 0;
+}
+
+.scroll-down {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.arrow-down {
+  transform: rotate(180deg);
 }
 
 .thread-column {
@@ -394,27 +416,88 @@ button.primary:hover:not(:disabled) {
   }
 }
 
-.reasoning > summary,
-.tool > summary {
-  cursor: pointer;
-  color: var(--muted);
-  list-style: none;
+/* The steps between two messages, folded into one line that opens to list them. */
+.steps > summary,
+.step > summary {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
 }
 
-.reasoning > summary::-webkit-details-marker,
-.tool > summary::-webkit-details-marker {
+.steps > summary::-webkit-details-marker,
+.step > summary::-webkit-details-marker {
   display: none;
 }
 
-.reasoning > summary::after {
-  content: "›";
+.steps > summary {
+  width: fit-content;
+  max-width: 100%;
+  font-size: 13.5px;
 }
 
-.reasoning[open] > summary::after {
-  content: "⌄";
+.steps > summary:hover,
+.step > summary:hover {
+  color: var(--text);
+}
+
+.steps-label,
+.step-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steps-pulse {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.steps-failed {
+  flex: none;
+  color: var(--error);
+}
+
+.steps[open] > summary .chevron-closed {
+  transform: none;
+}
+
+.steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 2px 3px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+.step {
+  font-size: 13px;
+}
+
+.step-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.step-running .step-dot {
+  background: var(--accent);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.step-failed .step-dot {
+  background: var(--error);
 }
 
 .reasoning-text {
@@ -426,38 +509,8 @@ button.primary:hover:not(:disabled) {
   line-height: 1.5;
 }
 
-.tool {
-  font-size: 13px;
-}
-
-.tool-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tool-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--faint);
-}
-
-.tool-running .tool-dot {
-  background: var(--accent);
-  animation: pulse 1s ease-in-out infinite;
-}
-
-.tool-done .tool-dot {
-  background: var(--ready);
-}
-
-.tool-failed .tool-dot {
-  background: var(--error);
-}
-
-.tool-pre {
+.tool-pre,
+.approval-detail {
   margin: 8px 0 0;
   padding: 10px 12px;
   max-height: 280px;
@@ -476,34 +529,107 @@ button.primary:hover:not(:disabled) {
   color: var(--muted);
 }
 
-.approval {
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  padding: 12px 14px;
-  background: rgba(240, 161, 74, 0.06);
+/* Pictures the agent looked at or made, under its steps. */
+.step-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: -6px;
 }
 
-.approval-approved,
-.approval-denied {
-  border-color: var(--border);
-  background: none;
+.step-picture {
+  padding: 0;
+  overflow: hidden;
+  line-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+
+.step-picture:hover:not(:disabled) {
+  border-color: var(--faint);
+}
+
+.step-picture img {
+  display: block;
+  max-width: min(100%, 320px);
+  max-height: 160px;
+  object-fit: cover;
+}
+
+.picture-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 32px 24px;
+  background: rgba(0, 0, 0, 0.86);
+  cursor: zoom-out;
+}
+
+.picture-viewer img {
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.picture-viewer-name {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* An approval waiting for an answer. Answered ones fold into their step. */
+.approval {
+  padding: 10px 12px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: 10px;
 }
 
 .approval-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.approval-title .icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.approval-detail {
+  max-height: 160px;
+}
+
+.approval-reason {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .approval-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin-top: 10px;
 }
 
-.approval-result {
-  margin: 8px 0 0;
-  color: var(--muted);
+.approval-actions button {
+  padding: 4px 12px;
+  font-size: 13px;
 }
 
 /* Markdown replies */
@@ -585,6 +711,45 @@ button.primary:hover:not(:disabled) {
 }
 
 /* Composer */
+
+/* Messages waiting for the agent's reply to end, above the composer. */
+.queued {
+  max-width: 760px;
+  margin: 0 auto 6px;
+  padding: 6px 6px 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.queued-heading {
+  padding: 0 6px 2px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.queued-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+}
+
+.queued-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.queued-row .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 
 .composer {
   flex: none;
@@ -1020,22 +1185,93 @@ button.primary:hover:not(:disabled) {
 
 /* Settings */
 
-.settings {
+/* Settings, over the app: its sections on the left, the chosen one on the right. */
+.settings-dialog {
+  width: min(920px, 100%);
+  height: min(640px, 100%);
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 10px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+}
+
+.settings-nav-title {
+  padding: 4px 10px 12px;
+  font-weight: 600;
+}
+
+.settings-nav-item {
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+}
+
+.settings-nav-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.settings-nav-current,
+.settings-nav-current:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0 12px 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-header h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-body {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 64px 32px 40px;
+  padding: 20px 24px 28px;
 }
 
-.settings-column {
-  max-width: 680px;
-  margin: 0 auto;
+/* A radio choice with its explanation. */
+.settings-choice {
+  align-items: flex-start;
+  cursor: pointer;
 }
 
-.settings h1 {
-  margin: 0 0 32px;
-  font-size: 26px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+.settings-choice input {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
 }
 
 .settings-section-header {
@@ -1373,8 +1609,79 @@ button.primary:hover:not(:disabled) {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
   -webkit-app-region: no-drag;
+}
+
+/* Sections one under another, a line between each. */
+.right-panel > section + section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* How full the chat's context is. */
+.meter {
+  flex: none;
+  width: 26px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--link);
+}
+
+.meter-high > span {
+  background: var(--accent);
+}
+
+/* A row that opens something, such as an output. */
+.panel-link {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.panel-link:hover:not(:disabled) {
+  color: var(--link);
+}
+
+/* A plain-text action, such as Stop or Show more. */
+.text-button {
+  flex: none;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.text-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.show-more {
+  align-self: flex-start;
+  margin-left: -4px;
+}
+
+.task .truncate {
+  flex: 1;
+}
+
+.task-pulse {
+  flex: none;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.task-failed .row-detail {
+  color: var(--error);
 }
 
 .right-panel h2 {
@@ -1444,19 +1751,18 @@ button.primary:hover:not(:disabled) {
   line-height: 1.45;
 }
 
-.scene-panel,
 .gpu-panel {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.scene-panel h2,
 .gpu-panel h2 {
   margin-bottom: 0;
 }
 
-.gpu-panel .hint {
+/* Panel hints wrap; elsewhere a hint stays on one line. */
+.right-panel .hint {
   white-space: normal;
 }
 
@@ -1465,8 +1771,7 @@ button.primary:hover:not(:disabled) {
   font-size: 11px;
 }
 
-.hint,
-.scene-file {
+.hint {
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.45;
@@ -1490,28 +1795,3 @@ button.primary:hover:not(:disabled) {
   padding: 5px 12px;
 }
 
-.status {
-  margin: 0;
-  font-size: 13px;
-}
-
-.status-ready {
-  color: var(--ready);
-}
-
-.status-error {
-  color: var(--error);
-}
-
-.scene-summary {
-  margin: 0;
-  padding: 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-family: Menlo, "SF Mono", monospace;
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}

@@ -50,6 +50,23 @@ export function LaptopIcon(props: IconProps) {
   );
 }
 
+export function TerminalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 3.5h10a.5.5 0 0 1 .5.5v8a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5zM5 6.5 7 8l-2 1.5M8.5 10H11" />
+    </Icon>
+  );
+}
+
+/** A helper agent. */
+export function SparkIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 2.5c.4 2.9 2.6 5.1 5.5 5.5-2.9.4-5.1 2.6-5.5 5.5-.4-2.9-2.6-5.1-5.5-5.5 2.9-.4 5.1-2.6 5.5-5.5z" />
+    </Icon>
+  );
+}
+
 export function ChevronIcon({ open = true, ...props }: IconProps & { open?: boolean }) {
   return (
     <Icon size={12} className={open ? "chevron" : "chevron chevron-closed"} {...props}>
@@ -104,6 +121,32 @@ export function ArrowUpIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M8 13V3.5M3.5 8 8 3.5 12.5 8" strokeWidth="1.7" />
+    </Icon>
+  );
+}
+
+/** Sends a message into the agent's reply under way. */
+export function SteerIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 13V9.5a3 3 0 0 1 3-3h6M9.5 3.5l3 3-3 3" strokeWidth="1.7" />
+    </Icon>
+  );
+}
+
+/** Adds a message to those waiting for the agent's reply to end. */
+export function QueueIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 4h8M2.5 8h8M2.5 12h5M12.5 10v4M10.5 12h4" strokeWidth="1.6" />
+    </Icon>
+  );
+}
+
+export function PencilIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10.5 3.5l2 2L6 12H4v-2z" />
     </Icon>
   );
 }

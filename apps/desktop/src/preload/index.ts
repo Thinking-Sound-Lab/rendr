@@ -6,8 +6,6 @@ const api: RendrApi = {
   chooseProject: () => ipcRenderer.invoke(IPC.chooseProject),
   chooseFiles: () => ipcRenderer.invoke(IPC.chooseFiles),
   pathForFile: (file) => webUtils.getPathForFile(file),
-  chooseScene: (defaultPath) => ipcRenderer.invoke(IPC.chooseScene, defaultPath),
-  checkScene: (path) => ipcRenderer.invoke(IPC.checkScene, path),
   chat: {
     providers: (refresh) => ipcRenderer.invoke(IPC.chatProviders, refresh === true),
     start: (options) => ipcRenderer.invoke(IPC.chatStart, options),
@@ -18,6 +16,7 @@ const api: RendrApi = {
     usage: (provider, account) => ipcRenderer.invoke(IPC.chatUsage, provider, account),
     interrupt: (threadId) => ipcRenderer.invoke(IPC.chatInterrupt, threadId),
     respond: (threadId, approvalId, decision) => ipcRenderer.invoke(IPC.chatRespond, threadId, approvalId, decision),
+    stopTask: (threadId, taskId) => ipcRenderer.invoke(IPC.chatStopTask, threadId, taskId),
     close: (threadId) => ipcRenderer.invoke(IPC.chatClose, threadId),
     onEvent: (listener) => {
       const handler = (_event: IpcRendererEvent, chatEvent: ChatEvent) => listener(chatEvent);
@@ -31,6 +30,10 @@ const api: RendrApi = {
     remove: (id) => ipcRenderer.invoke(IPC.accountsRemove, id),
     signIn: (id) => ipcRenderer.invoke(IPC.accountsSignIn, id),
     cancelSignIn: (id) => ipcRenderer.invoke(IPC.accountsCancelSignIn, id),
+  },
+  outputs: {
+    list: (projectDir, since) => ipcRenderer.invoke(IPC.outputsList, projectDir, since),
+    open: (projectDir, path) => ipcRenderer.invoke(IPC.outputsOpen, projectDir, path),
   },
   history: {
     list: () => ipcRenderer.invoke(IPC.historyList),

@@ -53,8 +53,17 @@ local Mac.
   - `src/renderer/src`: the UI. `components/` by area, `hooks/` for data that refreshes itself,
     `state/chat.ts` (a reducer over `ChatEvent`s). The sidebar groups chats by project folder; the
     composer's model menu picks the account, model and effort, beside the plan's usage limits, and its
-    approvals button picks Ask first or Auto (Claude's auto mode, Codex's auto review); Settings
-    (the sidebar's footer) lists accounts and adds them with a three-step wizard.
+    approvals button picks Ask first or Auto (Claude's auto mode, Codex's auto review). A message sent while the
+    agent works steers it or queues, as Settings says (⌘ does the other): a steer joins the reply under way
+    (Claude at priority `next`, its `command_lifecycle` messages telling when it takes one up; Codex's
+    `turn/steer`), and the queue, kept in the window, sends one message as each reply ends. Settings opens as a
+    dialog from the sidebar's footer: Agents lists accounts and adds them with a three-step wizard, Chat holds
+    the follow-up behavior. The thread folds the steps between two messages into one line (`lib/steps.ts`),
+    with the pictures they looked at or made beneath it (Claude's Read of an image, Codex's `imageView` and
+    generated images). The window gets those over `rendr-image:`, which serves only paths an agent's step
+    named (`main/viewed-images.ts`), nothing else on disk. The right panel shows the environment, how full the
+    chat's context is, the cloud GPU, the agent's background tasks (Claude's; Codex doesn't list its own) and
+    the chat's outputs: media and `.blend` files changed in the project since the chat began (`main/outputs.ts`).
 
 Put features in `core` and keep the CLI, MCP server and desktop app as thin wrappers over it, so they
 stay in step.

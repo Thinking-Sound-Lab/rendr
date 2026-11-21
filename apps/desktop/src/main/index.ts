@@ -16,10 +16,11 @@ import { registerAccountsIpc } from "./ipc/accounts.ts";
 import { registerChatIpc } from "./ipc/chat.ts";
 import { registerGpuIpc } from "./ipc/gpu.ts";
 import { registerHistoryIpc } from "./ipc/history.ts";
+import { registerImageScheme, serveViewedImages } from "./ipc/images.ts";
 import { registerProjectIpc } from "./ipc/project.ts";
-import { registerSceneIpc } from "./ipc/scene.ts";
 import { loadLoginShellPath } from "./shell-path.ts";
 import { runSmokeTest } from "./smoke.ts";
+import { ViewedImages } from "./viewed-images.ts";
 import { createWindow } from "./window.ts";
 
 // The self-test gets a throwaway profile so it never touches the user's saved settings.
@@ -45,16 +46,24 @@ const toolbox = prepareToolbox({ bundled: { rendr: join(repoRoot, "packages", "c
 );
 // Each agent's accounts; in the app's own data folder, so the self-test's throwaway profile starts with just the usual ones.
 const accounts = new AccountStore(join(app.getPath("userData"), "accounts.json"));
-const chats = new ChatManager((event) => window?.webContents.send(IPC.chatEvent, event), accounts, (account) =>
-  account.provider === "claude" ? new ClaudeProvider(tools, toolbox, account) : new CodexProvider(tools, toolbox, account),
+// The images agents look at or make; the window may show these and no other file.
+const images = new ViewedImages();
+registerImageScheme();
+const chats = new ChatManager(
+  (event) => {
+    if (event.type === "item" && event.item.kind === "tool") images.allow(event.item.image);
+    window?.webContents.send(IPC.chatEvent, event);
+  },
+  accounts,
+  (account) =>
+    account.provider === "claude" ? new ClaudeProvider(tools, toolbox, account) : new CodexProvider(tools, toolbox, account),
 );
 
 registerProjectIpc();
-registerSceneIpc();
 registerChatIpc(chats, pathReady);
 registerAccountsIpc(chats, pathReady);
 // In the app's own data folder, so the self-test's throwaway profile never sees the user's chats.
-registerHistoryIpc(new ChatHistory(join(app.getPath("userData"), "chats")));
+registerHistoryIpc(new ChatHistory(join(app.getPath("userData"), "chats")), images);
 registerGpuIpc(() => createGpu().service);
 
 function openWindow({ show }: { show: boolean }): BrowserWindow {
@@ -67,6 +76,7 @@ function openWindow({ show }: { show: boolean }): BrowserWindow {
 }
 
 app.whenReady().then(async () => {
+  serveViewedImages(images);
   if (process.env.RENDR_SMOKE_TEST) {
     setTimeout(() => {
       console.error("FAIL  smoke test timed out");

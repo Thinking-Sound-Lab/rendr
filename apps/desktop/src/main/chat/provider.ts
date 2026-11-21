@@ -25,6 +25,8 @@ export interface ChatSession {
   setApprovals(mode: ApprovalMode): Promise<void>;
   interrupt(): Promise<void>;
   respond(approvalId: string, decision: ApprovalDecision): void;
+  /** Stops one of the agent's background tasks; only agents that list them have it. */
+  stopTask?(taskId: string): Promise<void>;
   close(): void;
 }
 

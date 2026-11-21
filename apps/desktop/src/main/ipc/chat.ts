@@ -74,5 +74,9 @@ export function registerChatIpc(chats: ChatManager, ready: Promise<void>): void 
     if (!DECISIONS.includes(decision)) throw new Error("Invalid decision");
     chats.respond(threadId, approvalId, decision);
   });
+  ipcMain.handle(IPC.chatStopTask, (_event, threadId: string, taskId: unknown) => {
+    if (typeof taskId !== "string") throw new Error("Invalid task");
+    return chats.stopTask(threadId, taskId);
+  });
   ipcMain.handle(IPC.chatClose, (_event, threadId: string) => chats.close(threadId));
 }

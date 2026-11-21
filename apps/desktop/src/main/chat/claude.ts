@@ -16,7 +16,17 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Toolbox } from "@rendr/core";
 
-import type { AgentAccount, ApprovalDecision, ApprovalMode, ChatItem, StartChatOptions, UsageLimits } from "../../shared/api.ts";
+import type {
+  AgentAccount,
+  ApprovalDecision,
+  ApprovalMode,
+  BackgroundTask,
+  ChatItem,
+  StartChatOptions,
+  ToolCategory,
+  UsageLimits,
+} from "../../shared/api.ts";
+import { isImagePath } from "../viewed-images.ts";
 import { prepareClaudeConfig, signInCommand } from "./accounts.ts";
 import {
   AsyncQueue,
@@ -77,6 +87,18 @@ const PROVIDER_NAMES: Record<string, string> = {
   mantle: "Amazon Bedrock",
   gateway: "a gateway",
 };
+
+/** Claude's kinds of background work: background commands and monitors, and helper agents. */
+const TASK_KINDS: Record<string, BackgroundTask["kind"]> = {
+  local_bash: "command",
+  local_agent: "agent",
+  remote_agent: "agent",
+  in_process_teammate: "agent",
+  local_workflow: "agent",
+};
+const TASK_ENDINGS: Record<string, BackgroundTask["status"]> = { completed: "done", failed: "failed", stopped: "stopped", killed: "stopped" };
+/** Finished background tasks stay listed, up to this many, so you see how they ended. */
+const KEEP_FINISHED_TASKS = 8;
 
 /** Long enough for gpu_start, which waits up to 90 s for the machine to boot. */
 const RENDR_TOOL_TIMEOUT_MS = 150_000;
@@ -205,6 +227,18 @@ class ClaudeSession implements ChatSession {
   #messageId = "";
   #streamedMessages = new Set<string>();
   #hasRendrTools: boolean;
+  /** Background work, by Claude's task id, in the order it started. */
+  #tasks = new Map<string, BackgroundTask>();
+  /** The list as last sent, since Claude repeats it unchanged. */
+  #sentTasks = "[]";
+  /**
+   * Messages sent that Claude hasn't taken up yet, by uuid. A message sent while Claude works (a steer) joins
+   * the reply under way at its next step, or waits to start the next reply if this one ends first; the chat
+   * works until Claude has taken up every message.
+   */
+  #waiting = new Set<string>();
+  /** Claude says when it takes up each message; with one that doesn't, any result ends the reply. */
+  #reportsCommands = false;
 
   constructor(
     { threadId, model, effort, cwd, resume }: StartChatOptions,
@@ -257,7 +291,10 @@ class ClaudeSession implements ChatSession {
           })),
         ]
       : message;
-    this.#input.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
+    const uuid = randomUUID();
+    this.#waiting.add(uuid);
+    // "next": at Claude's next step if it's working; "now" would cancel the tool calls under way.
+    this.#input.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null, uuid, priority: "next" });
   }
 
   async setModel(model: string): Promise<void> {
@@ -305,7 +342,13 @@ class ClaudeSession implements ChatSession {
     });
   }
 
+  async stopTask(taskId: string): Promise<void> {
+    await this.#query.stopTask(taskId);
+  }
+
   close(): void {
+    // Claude's background work ends with it.
+    this.#setTasks((task) => (task.status === "running" ? { ...task, status: "stopped" } : task));
     for (const id of [...this.#approvals.keys()]) this.respond(id, "deny");
     this.#input.close();
     this.#query.close();
@@ -320,8 +363,9 @@ class ClaudeSession implements ChatSession {
     const item: ApprovalItem = {
       kind: "approval",
       id,
-      title: options.title ?? `Allow ${options.displayName ?? toolTitle(toolName, input)}?`,
-      detail: [options.decisionReason, toolDetail(toolName, input)].filter(Boolean).join("\n\n"),
+      title: approvalTitle(toolName, input, options.title),
+      detail: toolDetail(toolName, input),
+      reason: options.decisionReason ?? options.description,
       status: "pending",
     };
     this.#item(item);
@@ -341,10 +385,26 @@ class ClaudeSession implements ChatSession {
   }
 
   #handle(message: SDKMessage): void {
+    // Claude's word on each message sent: queued, started (its reply has begun), completed. Not in the SDK's
+    // types yet, so read with care.
+    const lifecycle = message as unknown as { type: string; command_uuid?: unknown; state?: unknown };
+    if (lifecycle.type === "command_lifecycle") {
+      this.#reportsCommands = true;
+      if (typeof lifecycle.command_uuid === "string" && lifecycle.state !== "queued") this.#waiting.delete(lifecycle.command_uuid);
+      return;
+    }
     switch (message.type) {
       case "system":
         if (message.subtype === "init") {
           this.#emit({ type: "session", threadId: this.#threadId, model: message.model, agentSessionId: message.session_id });
+        } else if (message.subtype === "background_tasks_changed") {
+          this.#rosterChanged(message.tasks);
+        } else if (message.subtype === "task_updated" && message.patch.status) {
+          const status = TASK_ENDINGS[message.patch.status] ?? "running";
+          this.#setTasks((task) => (task.id === message.task_id ? { ...task, status } : task));
+        } else if (message.subtype === "task_notification") {
+          const status = TASK_ENDINGS[message.status] ?? "done";
+          this.#setTasks((task) => (task.id === message.task_id ? { ...task, status } : task));
         }
         return;
       case "stream_event":
@@ -365,6 +425,9 @@ class ClaudeSession implements ChatSession {
         } else if (message.is_error) {
           this.#item({ kind: "error", id: randomUUID(), message: message.result });
         }
+        // A steer Claude holds for its next reply keeps the chat working; a failed reply ends everything.
+        if (message.subtype !== "success" || message.is_error || !this.#reportsCommands) this.#waiting.clear();
+        if (this.#waiting.size > 0) return;
         const usage = message.usage;
         this.#emit({
           type: "turn-ended",
@@ -376,8 +439,58 @@ class ClaudeSession implements ChatSession {
             costUsd: message.total_cost_usd,
           },
         });
+        void this.#readContext();
         return;
       }
+    }
+  }
+
+  /**
+   * Claude lists the background work it has running each time that changes. Work that drops off the list without
+   * saying how it ended is taken as done.
+   */
+  #rosterChanged(roster: Array<{ task_id: string; task_type: string; description: string; ambient?: boolean }>): void {
+    const running = new Set<string>();
+    for (const entry of roster) {
+      // Claude's own upkeep, not work it was asked for.
+      if (entry.ambient) continue;
+      running.add(entry.task_id);
+      const task = this.#tasks.get(entry.task_id);
+      if (!task || task.status !== "running") {
+        this.#tasks.set(entry.task_id, {
+          id: entry.task_id,
+          kind: TASK_KINDS[entry.task_type] ?? "other",
+          title: entry.description || "Background task",
+          status: "running",
+        });
+      }
+    }
+    this.#setTasks((task) => (task.status === "running" && !running.has(task.id) ? { ...task, status: "done" } : task));
+  }
+
+  /** Updates the background tasks and sends the list on, keeping only the latest finished ones. */
+  #setTasks(update: (task: BackgroundTask) => BackgroundTask): void {
+    const tasks = [...this.#tasks.values()].map(update);
+    const finished = tasks.filter((task) => task.status !== "running");
+    const dropped = new Set(finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED_TASKS)).map((task) => task.id));
+    this.#tasks = new Map(tasks.filter((task) => !dropped.has(task.id)).map((task) => [task.id, task]));
+    const list = [...this.#tasks.values()];
+    if (JSON.stringify(list) === this.#sentTasks) return;
+    this.#sentTasks = JSON.stringify(list);
+    this.#emit({ type: "tasks", threadId: this.#threadId, tasks: list });
+  }
+
+  /** How full the conversation is, from the last reply's usage (no extra calls to the API). */
+  async #readContext(): Promise<void> {
+    try {
+      const usage = await this.#query.getContextUsage({ detail: "summary" });
+      this.#emit({
+        type: "context",
+        threadId: this.#threadId,
+        context: { percent: usage.percentage, usedTokens: usage.totalTokens, windowTokens: usage.maxTokens },
+      });
+    } catch {
+      // A Claude without this call shows no context row.
     }
   }
 
@@ -432,7 +545,17 @@ class ClaudeSession implements ChatSession {
       if (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "mcp_tool_use") {
         const input = (block.input ?? {}) as Record<string, unknown>;
         const name = block.type === "mcp_tool_use" ? `mcp__${block.server_name}__${block.name}` : block.name;
-        const item: ToolItem = { kind: "tool", id: block.id, title: toolTitle(name, input), detail: toolDetail(name, input), status: "running" };
+        // Claude looks at a picture by reading its file.
+        const image = name === "Read" && isImagePath(text(input.file_path)) ? text(input.file_path) : undefined;
+        const item: ToolItem = {
+          kind: "tool",
+          id: block.id,
+          title: image ? `Viewed ${basename(image)}` : toolTitle(name, input),
+          category: toolCategory(name),
+          detail: toolDetail(name, input),
+          status: "running",
+          ...(image && { image }),
+        };
         this.#tools.set(block.id, item);
         this.#item(item);
       } else if ((block.type === "text" || block.type === "thinking") && !this.#streamedMessages.has(messageId)) {
@@ -486,10 +609,60 @@ export function toolTitle(name: string, input: Record<string, unknown>): string 
     case "Task":
     case "Agent":
       return `Asked a helper agent: ${firstLine(text(input.description), 60)}`;
+    case "ToolSearch":
+      return "Loaded tools";
+    case "Skill":
+      return `Used the ${text(input.skill) || "a"} skill`;
   }
   const mcp = name.match(/^mcp__(.+?)__(.+)$/);
   if (mcp) return `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`;
   return name;
+}
+
+function toolCategory(name: string): ToolCategory {
+  switch (name) {
+    case "Bash":
+    case "BashOutput":
+    case "KillShell":
+      return "command";
+    case "Read":
+      return "read";
+    case "Write":
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return "edit";
+    case "Glob":
+    case "Grep":
+      return "search";
+    case "WebFetch":
+    case "WebSearch":
+      return "web";
+    case "Task":
+    case "Agent":
+      return "agent";
+    case "TodoWrite":
+      return "todo";
+  }
+  return "tool";
+}
+
+/** The approval card's question. Starting the GPU machine says what it costs, whatever Claude's own wording. */
+function approvalTitle(name: string, input: Record<string, unknown>, claudes: string | undefined): string {
+  if (name === "mcp__rendr__gpu_start") return "Start the GPU machine? It costs money while it runs.";
+  if (claudes) return claudes;
+  const file = basename(text(input.file_path) || text(input.notebook_path) || text(input.path));
+  switch (toolCategory(name)) {
+    case "command":
+      return "Run this command?";
+    case "edit":
+      return `Change ${file}?`;
+    case "read":
+      return `Read ${file}?`;
+    case "web":
+      return name === "WebFetch" ? `Open ${text(input.url)}?` : "Search the web?";
+  }
+  return `Allow ${toolTitle(name, input)}?`;
 }
 
 function toolDetail(name: string, input: Record<string, unknown>): string {

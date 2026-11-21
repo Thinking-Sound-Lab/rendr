@@ -1,9 +1,10 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 
 import type { ApprovalMode, ChatAttachment, ProviderId, ProviderStatus } from "../../../../shared/api.ts";
-import { ArrowUpIcon, CloseIcon, FileIcon, PlusIcon, StopIcon } from "../icons.tsx";
+import { ArrowUpIcon, CloseIcon, FileIcon, PlusIcon, QueueIcon, SteerIcon, StopIcon } from "../icons.tsx";
 import { ApprovalMenu } from "./ApprovalMenu.tsx";
 import { ModelMenu } from "./ModelMenu.tsx";
+import { QueuedMessages, type QueuedAction } from "./QueuedMessages.tsx";
 import { UsageMeter } from "./UsageMeter.tsx";
 
 export interface ModelChoice {
@@ -17,16 +18,49 @@ export interface ModelChoice {
   approvals?: ApprovalMode;
 }
 
+/**
+ * What a message sent while the agent works does: joins the reply under way (steer), or waits for it to end
+ * (queue). The other one is a ⌘ away (after T3 Code's follow-up behavior).
+ */
+export type FollowUp = "steer" | "queue";
+
+/** "send" when the agent isn't working. */
+export type SendMode = "send" | FollowUp;
+
+/** A message waiting for the agent's reply to end. */
+export interface QueuedMessage {
+  id: string;
+  text: string;
+  attachments: ChatAttachment[];
+}
+
+/** Text and files put back in the composer: a queued message to edit, or the queue when the agent is stopped. */
+export interface Restore {
+  /** New for each restore. */
+  id: number;
+  text: string;
+  attachments: ChatAttachment[];
+}
+
 interface Props {
   providers: ProviderStatus[] | null;
   choice: ModelChoice | null;
   /** The account the chat runs with, for its usage limits. */
   account: string | undefined;
   running: boolean;
+  followUp: FollowUp;
+  queued: QueuedMessage[];
+  restore: Restore | null;
   onChoose(choice: ModelChoice): void;
-  onSend(text: string, attachments: ChatAttachment[]): void;
+  onSend(text: string, attachments: ChatAttachment[], mode: SendMode): void;
+  onQueued(action: QueuedAction, id: string): void;
+  /** `restore` is in the box, so it isn't put there again when the composer moves. */
+  onRestored(): void;
   onStop(): void;
 }
+
+const isMac = navigator.platform.startsWith("Mac");
+const KEY = isMac ? "⌘" : "Ctrl";
 
 /** The most files one message takes; the main process checks the same. */
 const MAX_FILES = 20;
@@ -41,11 +75,14 @@ function fileName(path: string): string {
   return path.split("/").pop() || path;
 }
 
-export function Composer({ providers, choice, account, running, onChoose, onSend, onStop }: Props) {
+export function Composer(props: Props) {
+  const { providers, choice, account, running, followUp, queued, restore, onChoose, onSend, onQueued, onRestored, onStop } = props;
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [dragging, setDragging] = useState(false);
-  const canSend = (Boolean(text.trim()) || drafts.length > 0) && Boolean(choice) && !running;
+  const hasContent = Boolean(text.trim()) || drafts.length > 0;
+  const canSend = hasContent && Boolean(choice);
+  const other: FollowUp = followUp === "steer" ? "queue" : "steer";
 
   function add(next: Draft[]) {
     setDrafts((now) => [...now, ...next].slice(0, MAX_FILES));
@@ -99,9 +136,24 @@ export function Composer({ providers, choice, account, running, onChoose, onSend
     };
   }, []);
 
-  function send() {
+  // Put back in the box: what's already typed stays, above it.
+  useEffect(() => {
+    if (!restore) return;
+    setText((now) => (now.trim() ? `${now.trimEnd()}\n\n${restore.text}` : restore.text));
+    add(
+      restore.attachments.map((attachment) => ({
+        key: crypto.randomUUID(),
+        name: "path" in attachment ? fileName(attachment.path) : attachment.name,
+        attachment,
+      })),
+    );
+    onRestored();
+  }, [restore]);
+
+  /** `alternate`: ⌘ was held, so a message sent while the agent works does the other follow-up. */
+  function send(alternate: boolean) {
     if (!canSend) return;
-    onSend(text.trim(), drafts.map((draft) => draft.attachment));
+    onSend(text.trim(), drafts.map((draft) => draft.attachment), !running ? "send" : alternate ? other : followUp);
     setText("");
     setDrafts([]);
   }
@@ -109,12 +161,16 @@ export function Composer({ providers, choice, account, running, onChoose, onSend
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      send();
+      send(event.metaKey || event.ctrlKey);
     }
   }
 
+  const followUpLabel = followUp === "steer" ? "Send into the reply under way" : "Queue for when the reply ends";
+  const followUpHint = `${followUpLabel} (${KEY}-click or ${KEY}↩ to ${other})`;
+
   return (
     <div className="composer">
+      {queued.length > 0 && <QueuedMessages queued={queued} onAction={onQueued} />}
       <div className={dragging ? "composer-box composer-dragging" : "composer-box"}>
         {drafts.length > 0 && (
           <div className="composer-files">
@@ -141,7 +197,15 @@ export function Composer({ providers, choice, account, running, onChoose, onSend
           <textarea
             className="composer-input"
             rows={1}
-            placeholder={choice ? "Describe a scene, or ask for changes…" : "Waiting for Claude and Codex…"}
+            placeholder={
+              !choice
+                ? "Waiting for Claude and Codex…"
+                : running
+                  ? followUp === "steer"
+                    ? `Add to what the agent's doing (${KEY}↩ to queue)…`
+                    : `Queue a message for when it's done (${KEY}↩ to steer)…`
+                  : "Describe a scene, or ask for changes…"
+            }
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
@@ -153,13 +217,22 @@ export function Composer({ providers, choice, account, running, onChoose, onSend
             }}
             autoFocus
           />
-          {running ? (
+          {running && (
             <button type="button" className="send stop" onClick={onStop} title="Stop" aria-label="Stop">
               <StopIcon />
             </button>
-          ) : (
-            <button type="button" className="send" onClick={send} disabled={!canSend} title="Send" aria-label="Send">
-              <ArrowUpIcon />
+          )}
+          {/* While the agent works, typing a message brings back a send button that steers or queues it. */}
+          {(!running || hasContent) && (
+            <button
+              type="button"
+              className="send"
+              onClick={(event) => send(event.metaKey || event.ctrlKey)}
+              disabled={!canSend}
+              title={running ? followUpHint : "Send"}
+              aria-label={running ? followUpLabel : "Send"}
+            >
+              {!running ? <ArrowUpIcon /> : followUp === "steer" ? <SteerIcon /> : <QueueIcon />}
             </button>
           )}
         </div>

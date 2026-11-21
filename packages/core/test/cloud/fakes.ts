@@ -14,6 +14,8 @@ import {
   type JobMachineSnapshot,
   type JobStorage,
   type MachineSnapshot,
+  type MeasuredTimes,
+  type RenderTimes,
   type Placement,
   type RenderLaunch,
   type RenderMachines,
@@ -203,6 +205,19 @@ export class FakeJobMachines implements JobMachines {
   async remove(id: string): Promise<void> {
     this.removed.push(id);
     this.machines = this.machines.filter((machine) => machine.id !== id);
+  }
+}
+
+/** Measured frame times, in memory. */
+export class FakeTimes implements RenderTimes {
+  saved = new Map<string, MeasuredTimes>();
+
+  get(key: string): MeasuredTimes | undefined {
+    return this.saved.get(key);
+  }
+
+  record(key: string, times: MeasuredTimes): void {
+    this.saved.set(key, times);
   }
 }
 

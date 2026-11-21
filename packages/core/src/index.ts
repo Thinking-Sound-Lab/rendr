@@ -14,8 +14,18 @@ export { frameCount, outputSize, type ExternalFile, type SceneReport, type Simul
 export { listUploadFiles, uploadRoots, type UploadRoots } from "./scene/uploads.ts";
 
 // Render planning
-export { estimateRender, GUESSED_SECONDS_PER_FRAME, type Estimate } from "./render/estimate.ts";
-export { formatJobProgress, formatRenderPlan } from "./render/format.ts";
+export {
+  estimateRange,
+  estimateRender,
+  guessFrameTimes,
+  measureFrameTimes,
+  TEST_FRAMES,
+  type Estimate,
+  type FrameTimes,
+  type MachineTimes,
+} from "./render/estimate.ts";
+export { formatEstimate, formatJobProgress, formatRenderPlan } from "./render/format.ts";
+export { knownFrameTimes, RENDER_TIMES_FILE, renderTimesKey, RenderTimesFile, type MeasuredTimes, type RenderTimes } from "./render/times.ts";
 export { jobScript, type JobScriptOptions } from "./render/job-script.ts";
 export {
   RenderJobs,

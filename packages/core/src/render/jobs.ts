@@ -12,8 +12,9 @@ import { launchInAnyZone } from "../cloud/zones.ts";
 import type { SceneCheck } from "../scene/check-file.ts";
 import type { VideoOutput } from "../scene/report.ts";
 import { listUploadFiles, uploadRoots } from "../scene/uploads.ts";
-import { estimateRender, GUESSED_SECONDS_PER_FRAME, type Estimate } from "./estimate.ts";
+import { estimateRange, estimateRender, measureFrameTimes, TEST_FRAMES, type Estimate, type FrameTimes, type MachineTimes } from "./estimate.ts";
 import { jobScript } from "./job-script.ts";
+import { knownFrameTimes, renderTimesKey, type RenderTimes } from "./times.ts";
 
 export interface FrameRange {
   start: number;
@@ -36,6 +37,11 @@ export interface RenderRequest {
   machines?: number;
   /** Where frames, or the video, are downloaded. Defaults to renders/<scene file name>/ beside the scene. */
   outDir?: string;
+  /**
+   * Time the scene instead: render TEST_FRAMES frames spread across the range on one machine, as frames, into
+   * a test/ folder. Later estimates for the scene use the times it measures.
+   */
+  test?: boolean;
 }
 
 export interface RenderPlan {
@@ -48,13 +54,22 @@ export interface RenderPlan {
   machineType: MachineType;
   gpu: string;
   usdPerHour: number;
+  /** How long frames take: measured by an earlier render of the scene, or a guessed range. */
+  times: FrameTimes;
+  /** At the slow end of the times; `estimateLow` is at the fast end, the same when they're measured. */
   estimate: Estimate;
+  estimateLow: Estimate;
+  /** What timing the scene first would cost (a test); null for a test, or when the times are measured. */
+  testCostUsd: number | null;
+  test: boolean;
   outDir: string;
   /** The scene saves a video: machines render PNG frames, and the last one to finish joins them into it. */
   video: VideoOutput | null;
   /** Files that go up beside the packed scene, relative to its folder. */
   uploads: string[];
   notes: string[];
+  /** Where the times this render measures are remembered. */
+  timesKey: string;
 }
 
 /** What rendr keeps about a job, in its folder in storage (job.json). */
@@ -71,6 +86,9 @@ export interface JobRecord {
   outDir: string;
   /** The job makes a video from its frames. Missing in jobs from before rendr made videos. */
   video?: boolean;
+  /** Where the times it measures are remembered (see RenderTimes). Missing in jobs from before rendr timed frames. */
+  timesKey?: string;
+  test?: boolean;
 }
 
 export type ChunkState = "starting" | "rendering" | "done" | "failed";
@@ -78,6 +96,9 @@ export type VideoState = "waiting" | "encoding" | "done" | "failed";
 
 export interface JobProgress {
   id: string;
+  file: string;
+  /** A test, timing the scene. */
+  test: boolean;
   /** Every chunk has finished, well or not, and so has the video if the job makes one. */
   done: boolean;
   /** Done and everything worked: the video is downloaded, or, without one, every frame is. */
@@ -101,6 +122,7 @@ export interface RenderJobsDeps {
   storage: JobStorage;
   alarm: IdleAlarm;
   packer: ScenePacker;
+  times: RenderTimes;
 }
 
 export interface RenderJobsOptions {
@@ -117,9 +139,10 @@ const LISTING_GRACE_MS = 3 * 60_000;
 
 /**
  * Renders a scene on GPU machines started from rendr's image: packs and uploads the scene, starts one
- * machine per chunk of frames, and downloads frames as they arrive. For a scene that saves a video, the
- * last machine to finish joins the frames into it, and only the video is downloaded. Machines delete
- * themselves when done.
+ * machine per chunk of frames (or as many as AWS has free, which share the frames), and downloads frames as
+ * they arrive. For a scene that saves a video, the last machine to finish joins the frames into it, and only
+ * the video is downloaded. Machines delete themselves when done, and record how long their frames took, so
+ * the next estimate for the scene is measured.
  */
 export class RenderJobs {
   #deps: RenderJobsDeps;
@@ -148,13 +171,23 @@ export class RenderJobs {
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) {
       throw new CloudError("scene-not-ready", `Frames ${start}–${end} aren't a range rendr can render.`);
     }
-    const frameCount = Math.floor((end - start) / step) + 1;
+    const notes: string[] = [];
+    const test = request.test === true;
+    let frames: FrameRange = { start, end, step };
+    let frameCount = Math.floor((end - start) / step) + 1;
+    if (test) {
+      // Frames from across the range: the busy parts of a scene count as much as the quiet ones.
+      const gap = Math.max(1, Math.floor((frameCount - 1) / (TEST_FRAMES - 1)));
+      frameCount = Math.min(TEST_FRAMES, frameCount);
+      frames = { start, end: start + (frameCount - 1) * gap * step, step: gap * step };
+      notes.push(`A test: ${frameCount} frames from ${start}–${end}, on one machine, to time them. Later estimates for this scene use what it measures.`);
+    }
 
     const { machineType, vcpuQuota } = this.#options;
     const spec = MACHINES[machineType];
     const maxMachines = Math.floor(vcpuQuota / spec.vcpus);
-    const notes: string[] = [];
-    let machines = request.machines ?? estimateRender({ frames: frameCount, secondsPerFrame: GUESSED_SECONDS_PER_FRAME, machine: machineType, vcpuQuota }).machines;
+    const times = knownFrameTimes(this.#deps.times, report, machineType);
+    let machines = test ? 1 : (request.machines ?? estimateRange({ frames: frameCount, machine: machineType, vcpuQuota, times }).high.machines);
     if (!Number.isInteger(machines) || machines < 1 || machines > maxMachines) {
       throw new CloudError("quota", `Your AWS quota allows 1 to ${maxMachines} ${machineType} machines at once, not ${machines}.`);
     }
@@ -163,27 +196,39 @@ export class RenderJobs {
       notes.push("The scene has an unbaked simulation, so one machine renders every frame and the motion matches.");
     }
     machines = Math.min(machines, frameCount);
+    const { low, high } = estimateRange({ frames: frameCount, machine: machineType, vcpuQuota, machines, times });
+    const timeFirst = test || times.measured ? null : estimateRender({ frames: Math.min(TEST_FRAMES, frameCount), secondsPerFrame: times.high, startupMinutes: times.startupMinutes, machine: machineType, vcpuQuota, machines: 1 });
 
     const folder = dirname(file);
+    const renders = join(folder, "renders", basename(file, extname(file)));
     return {
       file,
       scene: report.scene,
       engine: report.engine,
-      frames: { start, end, step },
+      frames,
       frameCount,
-      chunks: splitFrames(start, step, frameCount, machines),
+      chunks: splitFrames(frames.start, frames.step, frameCount, machines),
       machineType,
       gpu: spec.gpu,
       usdPerHour: spec.onDemandUsdPerHour,
-      estimate: estimateRender({ frames: frameCount, secondsPerFrame: GUESSED_SECONDS_PER_FRAME, machine: machineType, vcpuQuota, machines }),
-      outDir: resolve(request.outDir ?? join(folder, "renders", basename(file, extname(file)))),
-      video: report.video,
+      times,
+      estimate: high,
+      estimateLow: low,
+      testCostUsd: timeFirst?.costUsd ?? null,
+      test,
+      outDir: resolve(request.outDir ?? (test ? join(renders, "test") : renders)),
+      // A test only times frames.
+      video: test ? null : report.video,
       uploads: listUploadFiles(folder, uploadRoots(report).inside),
       notes,
+      timesKey: renderTimesKey(report, machineType),
     };
   }
 
-  /** Pack and upload the scene, then start the machines. Returns the job's id. */
+  /**
+   * Pack and upload the scene, then start the machines. If AWS has fewer free than planned, the ones it gives
+   * share the frames: slower, but about the same cost. Returns the job's id.
+   */
   async start(plan: RenderPlan, onProgress: (message: string) => void = () => {}): Promise<string> {
     const { images, network, storage, machines, alarm, packer } = this.#deps;
     const { machineType, idleStopMinutes } = this.#options;
@@ -225,25 +270,29 @@ export class RenderJobs {
       chunks: plan.chunks.map((chunk) => ({ ...chunk })),
       outDir: plan.outDir,
       video,
+      timesKey: plan.timesKey,
+      test: plan.test,
     };
     // Saved after each machine starts, so if rendr itself is stopped part way, the job can still be followed or cancelled.
     const save = () => storage.write(`${folder}/job.json`, JSON.stringify(record, null, 2));
     await save();
+    const planned = record.chunks.length;
     const started: string[] = [];
     try {
       for (const [index, chunk] of record.chunks.entries()) {
-        const startupScript = jobScript({
-          jobUrl: `${address}/${folder}`,
-          chunk: index,
-          chunks: record.chunks.length,
-          start: chunk.start,
-          end: chunk.end,
-          frames: plan.frames,
-          video,
-        });
-        const machineId = await launchInAnyZone(placements, machineType, (placement) =>
-          machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId: id, startupScript }),
-        );
+        // Machine n renders chunk n of chunks.json, written below once rendr knows how many machines it has.
+        const startupScript = jobScript({ jobUrl: `${address}/${folder}`, chunk: index, video });
+        let machineId: string;
+        try {
+          machineId = await launchInAnyZone(placements, machineType, (placement) =>
+            machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId: id, startupScript }),
+          );
+        } catch (error) {
+          // AWS is out of these machines, or of quota for more: the ones it gave share the frames.
+          const short = error instanceof CloudError && (error.code === "no-capacity" || error.code === "quota");
+          if (short && started.length > 0) break;
+          throw error;
+        }
         chunk.machineId = machineId;
         await save();
         try {
@@ -254,10 +303,18 @@ export class RenderJobs {
           throw error;
         }
         started.push(machineId);
-        onProgress(`Started ${machineId} for frames ${chunk.start}–${chunk.end}`);
+        onProgress(`Started ${machineId} (${started.length} of ${planned})`);
       }
+      if (started.length < planned) {
+        record.chunks = splitFrames(plan.frames.start, plan.frames.step, plan.frameCount, started.length).map((chunk, index) => ({ ...chunk, machineId: started[index] }));
+        await save();
+        const who = started.length === 1 ? "that machine renders" : `those ${started.length} share`;
+        onProgress(`AWS had only ${started.length} of the ${planned} ${machineType} machines free, so ${who} all ${plan.frameCount} frames. It takes longer, for about the same cost.`);
+      }
+      const shares = record.chunks.map((chunk) => [chunk.start, chunk.end]);
+      await storage.write(`${folder}/chunks.json`, JSON.stringify({ ...plan.frames, chunks: shares }));
     } catch (error) {
-      // Without all its machines the job can't finish or make its video, so the ones running would only cost money.
+      // Without its frames to render, or its backstops, a machine would only cost money.
       for (const machineId of started) {
         await machines.remove(machineId);
         await alarm.remove(machineId);
@@ -292,6 +349,7 @@ export class RenderJobs {
       if (progress.done) {
         // The machines delete themselves; their backstop alarms are rendr's to delete.
         for (const chunk of job.chunks) if (chunk.machineId) await this.#deps.alarm.remove(chunk.machineId);
+        await this.#learnTimes(job).catch(() => {});
         return progress;
       }
       if (this.#clock.now() >= deadline) return progress;
@@ -308,6 +366,15 @@ export class RenderJobs {
       await this.#deps.alarm.remove(machine.id);
     }
     return machines.map((machine) => machine.id);
+  }
+
+  /** Remembers how long the job's frames took, from what its machines recorded, for the next estimate. */
+  async #learnTimes(job: JobRecord): Promise<void> {
+    const { storage, times } = this.#deps;
+    if (!job.timesKey || times.get(job.timesKey)?.jobId === job.id) return;
+    const recorded = await Promise.all(job.chunks.map((_, index) => storage.read(`jobs/${job.id}/chunks/${index}.times`)));
+    const measured = measureFrameTimes(recorded.flatMap(machineTimes));
+    if (measured) times.record(job.timesKey, { ...measured, jobId: job.id, measuredAt: new Date(this.#clock.now()).toISOString() });
   }
 
   async #job(id: string): Promise<JobRecord> {
@@ -369,6 +436,8 @@ export class RenderJobs {
     const done = chunksDone && (!video || video.state === "done" || video.state === "failed");
     return {
       id: job.id,
+      file: job.file,
+      test: job.test === true,
       done,
       ok: done && chunksOk && (video ? video.state === "done" : frames.length >= job.frameCount),
       frameCount: job.frameCount,
@@ -407,6 +476,18 @@ export function splitFrames(start: number, step: number, frames: number, machine
     first += count * step;
   }
   return chunks;
+}
+
+/** A machine's chunks/<n>.times, if it holds what render-job.sh writes. */
+function machineTimes(text: string | undefined): MachineTimes[] {
+  const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+  try {
+    const value = JSON.parse(text ?? "null") as Record<string, unknown> | null;
+    if (!value || !isTime(value.started) || !Array.isArray(value.frames)) return [];
+    return [{ booted: isTime(value.booted) ? value.booted : null, started: value.started, frames: value.frames.filter(isTime).sort((a, b) => a - b) }];
+  } catch {
+    return [];
+  }
 }
 
 /** "failed <reason>" → the reason. */

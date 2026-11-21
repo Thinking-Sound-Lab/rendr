@@ -21,14 +21,22 @@ rendr check path/to/scene.blend --json   # issues, scene facts, cost and time es
 ## Render on cloud GPUs
 
 ```bash
-rendr render scene.blend                     # check it, show the plan and a rough cost. Starts nothing. Free
+rendr render scene.blend                     # check it, show the plan and its cost. Starts nothing. Free
+rendr render scene.blend --test --yes --no-wait   # time 4 of its frames on one machine (a few minutes, under $1)
 rendr render scene.blend --yes --no-wait     # start rendering; prints the job id
 rendr job <id>                               # download what's ready, show each machine's progress
 rendr job <id> --cancel                      # delete the job's machines
 ```
 
 Frames download to `renders/<scene name>/` beside the .blend (`--out` to change). Machines delete themselves
-when their frames are done. `--frames 1-120` and `--machines 2` override the defaults.
+when their frames are done. `--frames 1-120` and `--machines 2` override the defaults. If AWS has fewer
+machines free than planned, the render starts on the ones it has, which share the frames.
+
+The plan's cost is a guessed range until a render of the scene has timed its frames ("nothing has timed this
+scene yet"); after that it's one measured figure. Times hold for the same file and settings (engine, resolution,
+samples): change them and the cost is a guess again. Before a long render of an untimed scene, offer the
+test. Once `rendr job <id>` says it's done, `rendr render scene.blend` shows the measured cost. Don't make up
+your own estimate.
 
 If the scene saves a video (Output › Media Type: Video), the last machine to finish joins the frames into
 it with the scene's own encoding settings and sound, and only the video downloads; if that fails, the
@@ -50,8 +58,8 @@ rendr gpu remove --yes      # delete the image and any machine
 
 ## Rules
 
-- `rendr render --yes`, `rendr gpu start` and `rendr gpu setup --yes` cost money. Ask the user before running
-  any of them, and say the cost the plan shows. Without --yes, `rendr render` and `rendr gpu setup` are free,
+- `rendr render --yes` (with or without `--test`), `rendr gpu start` and `rendr gpu setup --yes` cost money.
+  Ask the user before running any of them, and say the cost the plan shows, and whether it's measured or a guess. Without --yes, `rendr render` and `rendr gpu setup` are free,
   and so are `rendr check`, `rendr job`, `rendr gpu status` and `rendr gpu stop`.
 - Run `rendr check` first and fix what it reports before rendering. A render takes longer than a shell
   command may run: use `--no-wait`, then `rendr job <id>` every few minutes until it says done.

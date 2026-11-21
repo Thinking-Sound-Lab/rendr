@@ -48,15 +48,11 @@ test("the boot log parser reports failures and unfinished setups", () => {
   assert.equal(parseBootLog("rendr-setup: Installing").done, false);
 });
 
-const JOB = { chunk: 1, chunks: 2, start: 126, end: 250, frames: { start: 1, end: 250, step: 1 }, video: true };
+const JOB = { chunk: 1, video: true };
 
-test("the render job script gets its chunk and the job's frames, fits in EC2 user data and parses as bash", () => {
+test("the render job script gets its chunk (its frames come from chunks.json), fits in EC2 user data and parses as bash", () => {
   const script = jobScript({ ...JOB, jobUrl: "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com/jobs/20261118-100000-a1b2" });
   assert.match(script, /^CHUNK="1"$/m);
-  assert.match(script, /^CHUNKS="2"$/m);
-  assert.match(script, /^FRAME_START="126"$/m);
-  assert.match(script, /^FRAME_END="250"$/m);
-  assert.match(script, /^JOB_START="1"$/m);
   assert.match(script, /^VIDEO="1"$/m);
   assert.doesNotMatch(script, /\{\{\w+\}\}/);
   assert.ok(Buffer.byteLength(script) <= 16 * 1024);

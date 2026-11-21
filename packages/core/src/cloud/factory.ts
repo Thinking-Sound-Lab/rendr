@@ -7,6 +7,7 @@ import { STSClient } from "@aws-sdk/client-sts";
 import { LocalBlenderPacker } from "../blender/pack.ts";
 import { loadConfig, type RendrConfig } from "../config.ts";
 import { RenderJobs } from "../render/jobs.ts";
+import { RenderTimesFile } from "../render/times.ts";
 import { DeepLearningImage } from "./aws/deep-learning-image.ts";
 import { DefaultVpc } from "./aws/default-vpc.ts";
 import { Ec2Images } from "./aws/ec2-images.ts";
@@ -65,6 +66,7 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
         storage: new S3JobStorage(new S3Client(options), new STSClient(options), settings),
         alarm,
         packer: new LocalBlenderPacker(),
+        times: new RenderTimesFile(),
       },
       { machineType: config.machine, vcpuQuota: config.vcpuQuota, idleStopMinutes: config.idleStopMinutes },
     ),

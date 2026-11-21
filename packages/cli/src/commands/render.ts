@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { checkSceneFile, createGpu, formatJobProgress, formatRenderPlan, loadConfig } from "@rendr/core";
+import { checkSceneFile, createGpu, formatJobProgress, formatRenderPlan, loadConfig, TEST_FRAMES } from "@rendr/core";
 
 export const RENDER_HELP = `rendr render: render a scene on cloud GPUs
 
@@ -11,11 +11,16 @@ Usage
 Machines start from rendr's GPU image (\`rendr gpu setup\`), each renders a run of frames, and each deletes
 itself when done. Frames download to renders/<scene name>/ beside the .blend. If the scene saves a video,
 the last machine to finish joins the frames into it, with the scene's encoding settings and sound, and
-only the video downloads.
+only the video downloads. If AWS has fewer machines free than planned, the ones it has share the frames.
+
+The cost is a guessed range until a render of the scene has timed its frames; after that, the estimate is
+measured. --test times it first, for a few minutes of one machine.
 
 Options
   --frames <start>-<end>   Render these frames instead of the scene's range
   --machines <n>           Split the frames across this many machines (default: rendr picks)
+  --test                   Time the scene: render ${TEST_FRAMES} frames from across the range on one machine,
+                           into renders/<scene name>/test/. Later estimates for the scene use what it measures
   --out <folder>           Download here instead
   --no-wait                Return once the machines have started; follow with \`rendr job <id>\`
   --json                   Print the result as JSON (progress messages go to stderr)
@@ -38,6 +43,7 @@ export async function renderCommand(argv: string[]): Promise<number> {
     options: {
       frames: { type: "string" },
       machines: { type: "string" },
+      test: { type: "boolean", default: false },
       out: { type: "string" },
       wait: { type: "boolean", default: true },
       json: { type: "boolean", default: false },
@@ -67,7 +73,7 @@ export async function renderCommand(argv: string[]): Promise<number> {
     process.stdout.write(`${check.summary}\n`);
     return 1;
   }
-  const plan = jobs.plan({ check, frames, machines, outDir: values.out });
+  const plan = jobs.plan({ check, frames, machines, outDir: values.out, test: values.test });
   if (!values.yes) {
     process.stdout.write(
       values.json ? `${JSON.stringify(plan, null, 2)}\n` : `${formatRenderPlan(plan)}\n\nNothing has been started. Add --yes to render.\n`,

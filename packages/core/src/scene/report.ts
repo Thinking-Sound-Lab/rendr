@@ -71,7 +71,7 @@ export function frameCount(report: SceneReport): number {
   return Math.floor((report.frameEnd - report.frameStart) / report.frameStep) + 1;
 }
 
-export function outputSize(report: SceneReport): { x: number; y: number } {
+export function outputSize(report: Pick<SceneReport, "resolution">): { x: number; y: number } {
   const scale = report.resolution.percentage / 100;
   return { x: Math.round(report.resolution.x * scale), y: Math.round(report.resolution.y * scale) };
 }

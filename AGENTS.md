@@ -14,7 +14,12 @@ local Mac.
     JSON described by `SceneReport` in `src/scene/report.ts`; change both together.
   - `cloud/render-job.sh` runs on each render job machine; the storage layout at its top is a contract
     with `src/render/jobs.ts`. `test/render/render-job.test.ts` runs its programs as machines on this computer,
-    against a stand-in for the bucket; extend it before spending on AWS.
+    against a stand-in for the bucket; extend it before spending on AWS. A job starts as many of its machines as
+    AWS has free, then writes `chunks.json`, splitting the frames among the ones it got; machines wait for it.
+  - Estimates use frame times measured by an earlier render of the same scene and settings: each machine records
+    when it wrote each frame (`chunks/<n>.times`), and `RenderJobs.follow` keeps them in `~/.rendr/render-times.json`
+    (`render/times.ts`). Until then an estimate is a range guessed from the engine and frame size, and
+    `rendr render --test` times the scene with a few frames on one machine.
   - `cloud/bootstrap.sh` runs once on the machine that becomes the GPU image. Its `{{VALUES}}` and console markers are a
     contract with `src/cloud/bootstrap.ts`; change both together. EC2 caps it at 16 KB.
   - `src/cloud` is cloud-neutral: services (`gpu-service.ts`, `setup.ts`) depend only on the interfaces

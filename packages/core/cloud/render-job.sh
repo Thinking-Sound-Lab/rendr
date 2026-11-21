@@ -6,8 +6,13 @@
 # deletes it. The file layout under JOB_URL is a contract with src/render/jobs.ts:
 #   scene/manifest.json      {"blend": "<file name>", "files": [{"key": "scene/files/0", "path": "<relative path>"}]}
 #   scene/scene.blend        the packed scene; files listed in the manifest go next to it
+#   chunks.json              {"start", "end", "step", "chunks": [[first, last], ...]}: the job's frames and each
+#                            machine's share, put once rendr has started every machine AWS would give it, so
+#                            machines wait for it (after downloading the scene)
 #   frames/<frame file>      written here as each frame finishes
 #   chunks/<chunk>.status    "rendering", then "done" or "failed <reason>"
+#   chunks/<chunk>.times     {"booted", "started", "rendering", "frames": [...]}: when the machine booted, began
+#                            the job, started Blender and wrote each frame, in seconds since 1970
 #   chunks/<chunk>.log       the end of Blender's output
 #   chunks/<chunk>.machine.log  this script's own log, uploaded as the machine switches off
 # With VIDEO=1 the scene saves a video, so machines render PNG frames and the last one to finish joins
@@ -22,12 +27,6 @@ set -uo pipefail
 
 JOB_URL="{{JOB_URL}}"
 CHUNK="{{CHUNK}}"
-CHUNKS="{{CHUNKS}}"
-FRAME_START="{{FRAME_START}}"
-FRAME_END="{{FRAME_END}}"
-FRAME_STEP="{{FRAME_STEP}}"
-JOB_START="{{JOB_START}}"
-JOB_END="{{JOB_END}}"
 VIDEO="{{VIDEO}}"
 
 # The idle timer would switch the machine off while files download, before Blender starts.
@@ -47,9 +46,20 @@ import traceback
 import urllib.error
 import urllib.request
 
-job_url, chunk, chunks, start, end, step, job_start, job_end, video = sys.argv[1:10]
+job_url, chunk, video = sys.argv[1:4]
 WORK, FRAMES, VIDEO_DIR = "/scratch/job", "/scratch/frames", "/scratch/video"
-blend = None
+blend = job = None
+
+
+def booted():
+    try:
+        with open("/proc/uptime") as file:
+            return time.time() - float(file.read().split()[0])
+    except OSError:
+        return None
+
+
+times = {"booted": booted(), "started": time.time()}
 
 
 def call(method, key, data=None, into=None):
@@ -107,7 +117,7 @@ def blender(log_key, *args):
     """Runs /opt/rendr-blender.py. Returns None if it worked, or why it didn't."""
     command = [
         "blender", "-b", "--factory-startup", "-noaudio", "--disable-autoexec", blend,
-        "--python-exit-code", "3", "--python", "/opt/rendr-blender.py", "--", *args,
+        "--python-exit-code", "3", "--python", "/opt/rendr-blender.py", "--", *map(str, args),
     ]
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=WORK)
     lines = result.stdout.splitlines()
@@ -118,9 +128,19 @@ def blender(log_key, *args):
     return reasons[-1] if reasons else f"Blender stopped with code {result.returncode}; see {log_key}"
 
 
+def frames_to_render():
+    """The job's frames and each machine's, once rendr has started every machine it could."""
+    for _ in range(180):
+        text = stored("chunks.json")
+        if text is not None:
+            return json.loads(text)
+        time.sleep(5)
+    return None
+
+
 def render_chunk():
     """Returns True if every frame of this chunk rendered."""
-    global blend
+    global blend, job
     report("rendering")
     if not gpu_working():
         report("failed this machine's GPU isn't working (nvidia-smi found none), so nothing was rendered")
@@ -131,14 +151,26 @@ def render_chunk():
     for entry in manifest["files"]:
         call("GET", entry["key"], into=place(entry["path"]))
 
+    job = frames_to_render()
+    if job is None:
+        report("failed rendr never said which frames to render, so nothing was rendered")
+        return False
+    first, last = job["chunks"][int(chunk)]
     os.makedirs(FRAMES, exist_ok=True)
-    failure = blender(f"chunks/{chunk}.log", "render", FRAMES, job_url, start, end, step)
+    times["rendering"] = time.time()
+    failure = blender(f"chunks/{chunk}.log", "render", FRAMES, job_url, first, last, job["step"])
+    try:
+        # How long frames took, so rendr's next estimate for this scene is measured, not guessed.
+        times["frames"] = sorted(os.path.getmtime(os.path.join(FRAMES, name)) for name in os.listdir(FRAMES))
+        call("PUT", f"chunks/{chunk}.times", json.dumps(times).encode())
+    except Exception:
+        traceback.print_exc()
     report(f"failed {failure}" if failure else "done")
     return failure is None
 
 
 def make_video():
-    finished = all(stored(f"chunks/{index}.status") == "done" for index in range(int(chunks)))
+    finished = all(stored(f"chunks/{index}.status") == "done" for index in range(len(job["chunks"])))
     if not finished or stored("video.status") is not None:
         return
     # Machines that finish together all get here. Each claims, gives the others time to, and the lowest goes ahead.
@@ -149,7 +181,7 @@ def make_video():
     call("PUT", "video.status", b"encoding")
     try:
         os.makedirs(VIDEO_DIR, exist_ok=True)
-        failure = blender("video.log", "encode", FRAMES, job_url, job_start, job_end, step, VIDEO_DIR)
+        failure = blender("video.log", "encode", FRAMES, job_url, job["start"], job["end"], job["step"], VIDEO_DIR)
         for name in [] if failure else os.listdir(VIDEO_DIR):
             with open(os.path.join(VIDEO_DIR, name), "rb") as file:
                 call("PUT", f"video/{name}", file.read())
@@ -310,6 +342,6 @@ else:
     encode(rest[0])
 PYTHON
 
-python3 /opt/rendr-job.py "$JOB_URL" "$CHUNK" "$CHUNKS" "$FRAME_START" "$FRAME_END" "$FRAME_STEP" "$JOB_START" "$JOB_END" "$VIDEO" >/var/log/rendr-job.log 2>&1
+python3 /opt/rendr-job.py "$JOB_URL" "$CHUNK" "$VIDEO" >/var/log/rendr-job.log 2>&1
 curl -s --retry 3 -T /var/log/rendr-job.log "$JOB_URL/chunks/$CHUNK.machine.log"
 shutdown -h now

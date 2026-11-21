@@ -95,11 +95,14 @@ after(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-test("two machines render their frames, and the last to finish makes the scene's video", { skip }, async () => {
+test("two machines wait for their frames, render them, and the last to finish makes the scene's video", { skip }, async () => {
   const gpu = "GPU 0: NVIDIA RTX PRO 6000 (UUID: GPU-1)";
   const machines = [machine("m0", gpu), machine("m1", gpu)];
-  // Chunk, chunks, its frames, step, the job's frames, video.
-  const codes = await Promise.all([run(machines[0]!, ["0", "2", "1", "3", "1", "1", "6", "1"]), run(machines[1]!, ["1", "2", "4", "6", "1", "1", "6", "1"])]);
+  // Chunk, video. rendr says which frames each renders once it has started them all.
+  const running = Promise.all([run(machines[0]!, ["0", "1"]), run(machines[1]!, ["1", "1"])]);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  writeFileSync(join(dir, "store", "job", "chunks.json"), JSON.stringify({ start: 1, end: 6, step: 1, chunks: [[1, 3], [4, 6]] }));
+  const codes = await running;
 
   assert.deepEqual(codes, [0, 0]);
   assert.deepEqual([stored("chunks/0.status"), stored("chunks/1.status"), stored("video.status")], ["done", "done", "done"]);
@@ -108,10 +111,14 @@ test("two machines render their frames, and the last to finish makes the scene's
   assert.equal(stored("video/shot-0001-0006.mp4").slice(4, 8), "ftyp");
   assert.equal(machines.filter((one) => existsSync(join(one.root, "scratch", "video"))).length, 1, "one machine made the video");
   for (const one of machines) assert.equal(readFileSync(join(one.root, "job.log"), "utf8"), "", "no errors on either machine");
+  // When each frame was written, for rendr's next estimate.
+  const times = JSON.parse(stored("chunks/1.times"));
+  assert.equal(times.frames.length, 3);
+  assert.ok(times.started <= times.rendering && times.rendering <= times.frames[0], JSON.stringify(times));
 });
 
 test("a machine without a working GPU renders nothing and says why", { skip }, async () => {
-  assert.equal(await run(machine("m2", ""), ["2", "3", "7", "8", "1", "1", "8", "0"]), 0);
+  assert.equal(await run(machine("m2", ""), ["2", "0"]), 0);
   assert.match(stored("chunks/2.status"), /^failed this machine's GPU isn't working/);
   assert.equal(existsSync(join(dir, "m2", "scratch", "job")), false);
 });

@@ -1,7 +1,8 @@
 import { basename } from "node:path";
 
 import { MACHINES, type MachineType } from "../cloud/catalog.ts";
-import type { Estimate } from "../render/estimate.ts";
+import { TEST_FRAMES, type Estimate, type FrameTimes } from "../render/estimate.ts";
+import { formatEstimate } from "../render/format.ts";
 import type { Issue, Severity } from "./checks.ts";
 import { frameCount, outputSize, type SceneReport } from "./report.ts";
 
@@ -21,13 +22,15 @@ function duration(seconds: number): string {
 export interface FormatInput {
   report: SceneReport;
   issues: Issue[];
-  estimate: Estimate;
+  /** At the fast and slow ends of the frame times. */
+  low: Estimate;
+  high: Estimate;
+  times: FrameTimes;
   machine: MachineType;
-  secondsPerFrame: number;
 }
 
 /** Plain-text summary shared by the CLI and the MCP tools. */
-export function formatCheck({ report, issues, estimate, machine, secondsPerFrame }: FormatInput): string {
+export function formatCheck({ report, issues, low, high, times, machine }: FormatInput): string {
   const frames = frameCount(report);
   const size = outputSize(report);
   const engine = ENGINE_NAMES[report.engine] ?? report.engine;
@@ -51,8 +54,9 @@ export function formatCheck({ report, issues, estimate, machine, secondsPerFrame
   const gpu = MACHINES[machine];
   lines.push(
     "",
-    `Cloud estimate (assumes ${secondsPerFrame} s per frame until a test run measures it)`,
-    `  ${estimate.machines} × ${gpu.instanceType} (${gpu.gpu}) · ${estimate.gpuHours.toFixed(2)} GPU-hours · ~$${estimate.costUsd.toFixed(2)} · ~${Math.ceil(estimate.wallMinutes)} min`,
+    `Cloud estimate on ${high.machines} × ${gpu.instanceType} (${gpu.gpu})`,
+    `  ${formatEstimate(low, high, times, `${engine} at ${size.x}×${size.y}`)}`,
   );
+  if (!times.measured) lines.push(`  To know, time ${TEST_FRAMES} of its frames first: rendr render "${report.file}" --test --yes`);
   return lines.join("\n");
 }

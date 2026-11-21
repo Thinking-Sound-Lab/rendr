@@ -4,9 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CloudError, formatJobProgress, formatRenderPlan, RenderJobs, splitFrames, type GpuImage, type SceneCheck, type SceneReport } from "@rendr/core";
+import {
+  CloudError,
+  formatJobProgress,
+  formatRenderPlan,
+  guessFrameTimes,
+  RenderJobs,
+  renderTimesKey,
+  splitFrames,
+  type GpuImage,
+  type SceneCheck,
+  type SceneReport,
+} from "@rendr/core";
 
-import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakePacker, FakeStorage } from "../cloud/fakes.ts";
+import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakePacker, FakeStorage, FakeTimes } from "../cloud/fakes.ts";
 
 const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
 const MP4 = { container: "MPEG4", codec: "H264", audioCodec: "AAC" };
@@ -43,7 +54,8 @@ function check(folder: string, overrides: Partial<SceneReport> = {}, readyToRend
     notes: [],
     ...overrides,
   };
-  return { report, issues: [], estimate: { machines: 1, gpuHours: 0, costUsd: 0, wallMinutes: 0 }, readyToRender, summary: "" };
+  const estimate = { machines: 1, gpuHours: 0, costUsd: 0, wallMinutes: 0 };
+  return { report, issues: [], times: guessFrameTimes(report), estimate, estimateLow: estimate, readyToRender, summary: "" };
 }
 
 function world() {
@@ -56,11 +68,12 @@ function world() {
   const storage = new FakeStorage();
   const alarm = new FakeAlarm();
   const packer = new FakePacker();
+  const times = new FakeTimes();
   const jobs = new RenderJobs(
-    { machines, images, network, storage, alarm, packer },
+    { machines, images, network, storage, alarm, packer, times },
     { machineType: "g7e.2xlarge", vcpuQuota: 32, idleStopMinutes: 15, pollMs: 1000, clock },
   );
-  return { clock, machines, images, storage, alarm, packer, jobs };
+  return { clock, machines, images, storage, alarm, packer, times, jobs };
 }
 
 test("splitFrames gives each machine a contiguous run, as even as possible", () => {
@@ -83,12 +96,53 @@ test("plan splits the frames, picks where they go, and lists what Blender can't 
 
   const plan = world().jobs.plan({ check: check(folder, { simulations: [sim], outputFormat: "FFMPEG", video: MP4 }) });
   assert.equal(plan.frameCount, 250);
-  // About 100 frames per machine.
-  assert.deepEqual(plan.chunks.map((chunk) => [chunk.start, chunk.end]), [[1, 84], [85, 167], [168, 250]]);
+  // Untimed Cycles frames might take 30 s each: two hours of rendering, so as many machines as the quota allows.
+  assert.deepEqual(plan.chunks.map((chunk) => [chunk.start, chunk.end]), [[1, 63], [64, 126], [127, 188], [189, 250]]);
   assert.equal(plan.outDir, join(folder, "renders", "shot"));
   assert.deepEqual(plan.uploads, ["blendcache_shot/cloth_000001_00.bphys"]);
   assert.deepEqual(plan.video, MP4);
   assert.match(formatRenderPlan(plan), /Video {5}MPEG4 \(H264, AAC sound\), joined from PNG frames/);
+});
+
+test("plan gives a guessed range until the scene is timed, then the measured cost", () => {
+  const folder = sceneFolder();
+  const { jobs, times } = world();
+  const guessed = jobs.plan({ check: check(folder) });
+  assert.deepEqual([guessed.times.low, guessed.times.high, guessed.times.measured], [5, 30, undefined]);
+  assert.ok(guessed.estimateLow.costUsd < guessed.estimate.costUsd);
+  assert.ok(guessed.testCostUsd !== null && guessed.testCostUsd < 1);
+  const text = formatRenderPlan(guessed);
+  assert.match(text, /Cost \$\d+\.\d\d–\$\d+\.\d\d and \d+–\d+ min if frames take 5–30 s, a guess for Cycles on RTX PRO 6000 Blackwell/);
+  assert.match(text, /time 4 of its frames on one machine \(about \$0\.\d\d\): rendr render ".*shot\.blend" --test --yes/);
+
+  const report = check(folder).report;
+  times.record(renderTimesKey(report, "g7e.2xlarge"), { secondsPerFrame: 8, startupMinutes: 4, frames: 4, jobId: "20261122-100000-abcd", measuredAt: "2026-11-22T10:10:00.000Z" });
+  const measured = jobs.plan({ check: check(folder) });
+  assert.equal(measured.times.measured?.jobId, "20261122-100000-abcd");
+  assert.equal(measured.estimate.costUsd, measured.estimateLow.costUsd);
+  // 250 frames × 8 s is 33 minutes of rendering: 4 machines, each starting for 4 minutes.
+  assert.equal(measured.chunks.length, 4);
+  assert.equal(measured.estimate.wallMinutes, 4 + (250 * 8) / 60 / 4);
+  assert.equal(measured.testCostUsd, null);
+  assert.match(formatRenderPlan(measured), /Cost about \$\d+\.\d\d and 13 min: frames take 8 s, as render 20261122-100000-abcd measured on 2026-11-22\./);
+
+  // Other settings, or another machine type, render at another speed.
+  assert.equal(jobs.plan({ check: check(folder, { samples: 256 }) }).times.measured, undefined);
+});
+
+test("a test plan renders a few frames from across the range on one machine, without the video", () => {
+  const folder = sceneFolder();
+  const plan = world().jobs.plan({ check: check(folder, { frameEnd: 475, outputFormat: "FFMPEG", video: MP4 }), machines: 3, test: true });
+  assert.deepEqual(plan.frames, { start: 1, end: 475, step: 158 });
+  assert.equal(plan.frameCount, 4);
+  assert.deepEqual(plan.chunks, [{ start: 1, end: 475, frames: 4 }]);
+  assert.equal(plan.video, null);
+  assert.equal(plan.outDir, join(folder, "renders", "shot", "test"));
+  assert.equal(plan.testCostUsd, null);
+  assert.match(plan.notes[0] ?? "", /^A test: 4 frames from 1–475/);
+
+  const short = world().jobs.plan({ check: check(folder, { frameEnd: 3 }), test: true });
+  assert.deepEqual([short.frames, short.frameCount], [{ start: 1, end: 3, step: 1 }, 3]);
 });
 
 test("plan renders an unbaked simulation on one machine, and honours --frames and --machines", () => {
@@ -122,28 +176,56 @@ test("start packs and uploads the scene, then starts one machine per chunk with 
   assert.deepEqual(JSON.parse((await storage.read(`jobs/${id}/scene/manifest.json`))!), { blend: "shot.blend", files: [] });
   assert.equal(machines.launched.length, 2);
   assert.match(machines.launched[1]!.startupScript, /^JOB_URL="https:\/\/rendr-1-us-east-1\.s3\.us-east-1\.amazonaws\.com\/jobs\/[0-9a-f-]+"$/m);
-  assert.match(machines.launched[1]!.startupScript, /^FRAME_START="126"$/m);
-  assert.match(machines.launched[1]!.startupScript, /^CHUNKS="2"$/m);
-  assert.match(machines.launched[1]!.startupScript, /^JOB_END="250"$/m);
+  assert.match(machines.launched[1]!.startupScript, /^CHUNK="1"$/m);
   assert.match(machines.launched[1]!.startupScript, /^VIDEO="0"$/m);
+  // The machines learn their frames once every machine has started.
+  assert.deepEqual(JSON.parse((await storage.read(`jobs/${id}/chunks.json`))!), { start: 1, end: 250, step: 1, chunks: [[1, 125], [126, 250]] });
   assert.deepEqual(alarm.ensured.map(([, minutes, then]) => [minutes, then]), [[30, "remove"], [30, "remove"]]);
   const record = JSON.parse((await storage.read(`jobs/${id}/job.json`))!);
   assert.deepEqual(record.chunks.map((chunk: { machineId: string }) => chunk.machineId), ["i-job-1", "i-job-2"]);
 });
 
-test("when AWS runs out of machines part way, start deletes the ones it started", async () => {
+test("when AWS runs out of machines part way, the ones it gave share the frames", async () => {
   const folder = sceneFolder();
-  const { alarm, jobs, machines } = world();
-  machines.free = 1;
+  const { jobs, machines, storage } = world();
+  machines.free = 2;
   const messages: string[] = [];
 
-  await assert.rejects(
-    jobs.start(jobs.plan({ check: check(folder), machines: 2 }), (message) => messages.push(message)),
-    (error: CloudError) => error.code === "no-capacity",
+  const id = await jobs.start(jobs.plan({ check: check(folder), machines: 4 }), (message) => messages.push(message));
+  assert.deepEqual(machines.removed, []);
+  assert.deepEqual(JSON.parse((await storage.read(`jobs/${id}/chunks.json`))!).chunks, [[1, 125], [126, 250]]);
+  const record = JSON.parse((await storage.read(`jobs/${id}/job.json`))!);
+  assert.deepEqual(
+    record.chunks.map((chunk: { start: number; end: number; machineId: string }) => [chunk.start, chunk.end, chunk.machineId]),
+    [[1, 125, "i-job-1"], [126, 250, "i-job-2"]],
   );
-  assert.deepEqual(machines.removed, ["i-job-1"]);
+  assert.equal(messages.at(-1), "AWS had only 2 of the 4 g7e.2xlarge machines free, so those 2 share all 250 frames. It takes longer, for about the same cost.");
+  assert.deepEqual((await jobs.follow(id)).chunks.map((chunk) => chunk.state), ["starting", "starting"]);
+});
+
+test("when AWS has no machines free, start fails and leaves nothing running", async () => {
+  const folder = sceneFolder();
+  const { jobs, machines } = world();
+  machines.free = 0;
+  await assert.rejects(jobs.start(jobs.plan({ check: check(folder), machines: 2 })), (error: CloudError) => error.code === "no-capacity");
+  assert.deepEqual(machines.machines, []);
+});
+
+test("when a machine can't get its backstop alarm, start deletes every machine it started", async () => {
+  const folder = sceneFolder();
+  const { alarm, jobs, machines, storage } = world();
+  const messages: string[] = [];
+  const start = jobs.start(jobs.plan({ check: check(folder), machines: 2 }), (message) => {
+    messages.push(message);
+    // The second machine's alarm fails.
+    if (message.startsWith("Started")) alarm.fail = true;
+  });
+
+  await assert.rejects(start, /not allowed to create alarms/);
+  assert.deepEqual(machines.removed, ["i-job-2", "i-job-1"]);
   assert.deepEqual(alarm.removed, ["i-job-1"]);
   assert.equal(messages.at(-1), "Deleted the machine already started, so nothing is left running.");
+  assert.equal([...storage.files.keys()].some((key) => key.endsWith("/chunks.json")), false, "no machine was told to render");
 });
 
 test("start refuses without a ready GPU image", async () => {
@@ -189,6 +271,29 @@ test("follow reports a chunk whose machine vanished without finishing", async ()
   assert.equal(progress.done, true);
   assert.equal(progress.ok, false);
   assert.match(progress.chunks[0]?.failure ?? "", /switched off/);
+});
+
+test("a finished job remembers how long its frames took, so the next plan for the scene is measured", async () => {
+  const folder = sceneFolder();
+  const { clock, jobs, machines, storage, times } = world();
+  const id = await jobs.start(jobs.plan({ check: check(folder), frames: { start: 1, end: 6 }, machines: 2 }));
+  // Each machine booted 100 s before its first frame and then wrote one every 8 s (the first taking 70 s more).
+  const boot = 1_800_000_000;
+  for (const chunk of [0, 1]) {
+    const frames = [boot + 178, boot + 186, boot + 194];
+    await storage.write(`jobs/${id}/chunks/${chunk}.times`, JSON.stringify({ booted: boot, started: boot + 20, rendering: boot + 100, frames }));
+    await storage.write(`jobs/${id}/chunks/${chunk}.status`, "done");
+  }
+  await storage.write(`jobs/${id}/chunks/1.times`, "not json");
+  for (const frame of [1, 2, 3, 4, 5, 6]) await storage.write(`jobs/${id}/frames/000${frame}.png`, "frame");
+  machines.machines = [];
+  clock.time += 60_000;
+
+  assert.equal((await jobs.follow(id)).ok, true);
+  const key = renderTimesKey(check(folder).report, "g7e.2xlarge");
+  // Startup: 178 s to the first frame, less its own 8 s, plus half a minute AWS bills unseen.
+  assert.deepEqual(times.get(key), { secondsPerFrame: 8, startupMinutes: 3.3, frames: 3, jobId: id, measuredAt: "2026-11-18T10:01:00.000Z" });
+  assert.match(formatRenderPlan(jobs.plan({ check: check(folder) })), /frames take 8 s, as render .* measured on 2026-11-18/);
 });
 
 test("follow passes on a machine's own failure", async () => {

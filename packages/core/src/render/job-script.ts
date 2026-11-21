@@ -5,14 +5,11 @@ import { startupScript, wholeNumber } from "../cloud/startup-script.ts";
 export interface JobScriptOptions {
   /** Address of the job's folder in storage, as the machine reaches it. */
   jobUrl: string;
-  /** This machine's chunk, and how many the job has. */
+  /**
+   * This machine's chunk. Its frames come from the job's chunks.json, which rendr writes once it knows how many
+   * machines AWS gave it.
+   */
   chunk: number;
-  chunks: number;
-  /** This chunk's first and last frame. */
-  start: number;
-  end: number;
-  /** The whole job's frames, which its video covers. */
-  frames: { start: number; end: number; step: number };
   /** Join every frame into the scene's video once all chunks are done. */
   video: boolean;
 }
@@ -26,12 +23,6 @@ export function jobScript(options: JobScriptOptions): string {
   return startupScript("render-job.sh", {
     JOB_URL: options.jobUrl,
     CHUNK: wholeNumber(options.chunk, "chunk", 0),
-    CHUNKS: wholeNumber(options.chunks, "chunk count"),
-    FRAME_START: wholeNumber(options.start, "start frame", 0),
-    FRAME_END: wholeNumber(options.end, "end frame", 0),
-    FRAME_STEP: wholeNumber(options.frames.step, "frame step"),
-    JOB_START: wholeNumber(options.frames.start, "job start frame", 0),
-    JOB_END: wholeNumber(options.frames.end, "job end frame", 0),
     VIDEO: options.video ? "1" : "0",
   });
 }

@@ -221,10 +221,16 @@ export class FakeTimes implements RenderTimes {
   }
 }
 
-/** Storage in memory. Uploads read the local file, downloads write one. */
+/** Storage in memory. Uploads read the local file, downloads write one. Each write is a second after the last. */
 export class FakeStorage implements JobStorage {
   files = new Map<string, Buffer>();
+  modified = new Map<string, Date>();
   routes: string[] = [];
+  #writes = 0;
+
+  #wrote(key: string): void {
+    this.modified.set(key, new Date(Date.parse("2026-11-18T10:00:00Z") + ++this.#writes * 1000));
+  }
 
   async prepare(routeId: string): Promise<string> {
     this.routes.push(routeId);
@@ -233,21 +239,40 @@ export class FakeStorage implements JobStorage {
 
   async upload(key: string, file: string): Promise<void> {
     this.files.set(key, readFileSync(file));
+    this.#wrote(key);
   }
 
   async write(key: string, text: string): Promise<void> {
     this.files.set(key, Buffer.from(text));
+    this.#wrote(key);
   }
 
   async read(key: string): Promise<string | undefined> {
     return this.files.get(key)?.toString("utf8");
   }
 
-  async list(prefix: string): Promise<StoredFile[]> {
-    return [...this.files].filter(([key]) => key.startsWith(prefix)).map(([key, data]) => ({ key, size: data.length }));
+  /** A file's version is its contents, so any write that changes it changes the version. */
+  async readVersioned(key: string): Promise<{ text: string; version: string; modified?: Date } | undefined> {
+    const text = await this.read(key);
+    if (text === undefined) return undefined;
+    const modified = this.modified.get(key);
+    return modified ? { text, version: text, modified } : { text, version: text };
   }
 
-  async download(key: string, file: string): Promise<void> {
+  /** No await between the check and the write: like storage's own, they are one step. */
+  async writeIf(key: string, text: string, version: string | undefined): Promise<boolean> {
+    if (this.files.get(key)?.toString("utf8") !== version) return false;
+    this.files.set(key, Buffer.from(text));
+    this.#wrote(key);
+    return true;
+  }
+
+  async list(prefix: string): Promise<StoredFile[]> {
+    return [...this.files].filter(([key]) => key.startsWith(prefix)).map(([key, data]) => ({ key, size: data.length, modified: this.modified.get(key)! }));
+  }
+
+  async download(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+    options.signal?.throwIfAborted();
     writeFileSync(file, this.files.get(key)!);
   }
 }

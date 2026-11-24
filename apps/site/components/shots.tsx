@@ -141,7 +141,7 @@ function ExecShot({ id }: { id: string }) {
         scene.blend
       </text>
       <text x="944" y="25" textAnchor="end" fill="#8d8d93" fontFamily="Geist Mono Variable, ui-monospace, monospace" fontSize="12">
-        cpu · headless
+        gpu · headless
       </text>
       <rect x="0" y="40" width="56" height="500" fill="#0c0c0e" />
       <line x1="56" y1="40" x2="56" y2="540" stroke="#242428" />
@@ -208,7 +208,7 @@ function JobsShot({ id }: { id: string }) {
           <rect width="320" height="540" />
         </clipPath>
         <g clipPath={`url(#${id}-pane)`}>
-          <rect width="320" height="540" fill="url(#${id}-pool)" />
+          <rect width="320" height="540" fill={`url(#${id}-pool)`} />
           <g transform="translate(-148, 54) scale(0.54)">
             <DeskSet id={id} mode="lit" />
           </g>
@@ -338,7 +338,7 @@ function FarmShot({ id }: { id: string }) {
           <rect x="400" width="560" height="540" />
         </clipPath>
         <g clipPath={`url(#${id}-farm)`}>
-          <rect x="400" width="560" height="540" fill="url(#${id}-pool)" />
+          <rect x="400" width="560" height="540" fill={`url(#${id}-pool)`} />
           <g transform="translate(250, 20) scale(0.7)">
             <DeskSet id={id} mode="lit" />
           </g>

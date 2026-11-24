@@ -1,11 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { formatGpuTask, type GpuTasks } from "@rendr/core";
+import { formatGpuTask, formatGpuTaskCancel, GPU_TASKS_ON_IMAGE, waitLeft, type GpuTasks } from "@rendr/core";
 
 import { failure, text } from "./result.ts";
 
-const WAIT_MS = 90_000;
 
 export interface TaskToolOptions {
   /** Offer the tools that start a GPU machine. Leave them off when the client can't ask the user first. */
@@ -13,11 +12,11 @@ export interface TaskToolOptions {
 }
 
 /**
- * Model runs and LoRA training on the GPU image. The image does not include the runner or the trainer yet:
- * the machine records the job and shuts down. Starting one still costs money.
+ * Model runs and LoRA training on the GPU image. The tools that start one are offered only once the image has
+ * the program to run (GPU_TASKS_ON_IMAGE); today it has neither, so agents get only status and cancel.
  */
 export function registerTaskTools(server: McpServer, tasks: () => GpuTasks, options: TaskToolOptions): void {
-  const status = (kind: "model" | "lora", command: string) => {
+  for (const [kind, command] of [["model", "model_run"], ["lora", "lora_train"]] as const) {
     server.registerTool(
       `${kind}_status`,
       {
@@ -34,58 +33,78 @@ export function registerTaskTools(server: McpServer, tasks: () => GpuTasks, opti
         }
       },
     );
-  };
-  status("model", "model_run");
-  status("lora", "lora_train");
+    server.registerTool(
+      `${kind}_cancel`,
+      {
+        title: `Stop a ${kind} job`,
+        description: `Stop a ${kind} job: delete its GPU machine and mark the job cancelled. Free, and it stops spending.`,
+        inputSchema: { id: z.string().describe(`Job id from ${command}`) },
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      },
+      async ({ id }) => {
+        try {
+          return text(formatGpuTaskCancel(await tasks().cancel(id)));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+  }
   if (!options.allowStart) return;
+  // The user's configured GPU, whose price the plan and gpu_status show.
+  const rate = "the GPU machine's price, which gpu_status shows";
 
-  server.registerTool(
-    "model_run",
-    {
-      title: "Run an open source model on the GPU",
-      description:
-        "Record a model run and start a machine from rendr's GPU image. The image has no PyTorch and no model runner " +
-        "yet (/opt/rendr/model-runner), so the machine reports that and shuts itself off. The boot still costs a few " +
-        "minutes of GPU time: confirm with the user and tell them nothing will be generated.",
-      inputSchema: {
-        model: z.string().describe("Model id the runner would load"),
-        prompt: z.string().describe("Prompt"),
+  if (GPU_TASKS_ON_IMAGE.includes("model")) {
+    server.registerTool(
+      "model_run",
+      {
+        title: "Run an open source model on the GPU",
+        description:
+          `Record a model run and start a GPU machine from rendr's image to run it. It's billed by the hour while on (${rate}), ` +
+          "so confirm with the user first.",
+        inputSchema: {
+          model: z.string().describe("Model id the runner loads"),
+          prompt: z.string().describe("Prompt"),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    },
-    async ({ model, prompt }) => {
-      try {
-        const gpu = tasks();
-        const id = await gpu.startModel({ model, prompt });
-        return text(formatGpuTask(await gpu.follow(id, { waitMs: WAIT_MS })));
-      } catch (error) {
-        return failure(error);
-      }
-    },
-  );
+      async ({ model, prompt }) => {
+        const began = Date.now();
+        try {
+          const gpu = tasks();
+          const id = await gpu.startModel({ model, prompt });
+          return text(formatGpuTask(await gpu.follow(id, { waitMs: waitLeft(began) })));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+  }
 
-  server.registerTool(
-    "lora_train",
-    {
-      title: "Start a LoRA training job on the GPU",
-      description:
-        "Record a LoRA train and start a machine from rendr's GPU image. The image has no PyTorch and no trainer yet " +
-        "(/opt/rendr/lora-train), so the machine reports that and shuts itself off. The dataset is not uploaded. The " +
-        "boot still costs a few minutes of GPU time: confirm with the user and tell them nothing will be trained.",
-      inputSchema: {
-        name: z.string().describe("Name for the LoRA"),
-        data: z.string().describe("Local dataset folder or file, or an https address. It is not uploaded"),
+  if (GPU_TASKS_ON_IMAGE.includes("lora")) {
+    server.registerTool(
+      "lora_train",
+      {
+        title: "Start a LoRA training job on the GPU",
+        description:
+          `Record a LoRA train and start a GPU machine from rendr's image to train it. The dataset is not uploaded. It's billed ` +
+          `by the hour while on (${rate}), so confirm with the user first.`,
+        inputSchema: {
+          name: z.string().describe("Name for the LoRA"),
+          data: z.string().describe("Local dataset folder or file, or an https address. It is not uploaded"),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    },
-    async ({ name, data }) => {
-      try {
-        const gpu = tasks();
-        const id = await gpu.startLora({ name, data });
-        return text(formatGpuTask(await gpu.follow(id, { waitMs: WAIT_MS })));
-      } catch (error) {
-        return failure(error);
-      }
-    },
-  );
+      async ({ name, data }) => {
+        const began = Date.now();
+        try {
+          const gpu = tasks();
+          const id = await gpu.startLora({ name, data });
+          return text(formatGpuTask(await gpu.follow(id, { waitMs: waitLeft(began) })));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+  }
 }

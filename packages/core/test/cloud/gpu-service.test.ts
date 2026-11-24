@@ -63,7 +63,7 @@ test("start tries the next zone when one has no free machines", async () => {
 test("start says when no zone has free machines", async () => {
   const { machines, service } = world();
   machines.full = new Set(["subnet-a", "subnet-b"]);
-  await assert.rejects(service.start(), (error: CloudError) => error.code === "no-capacity");
+  await assert.rejects(service.start(), (error: CloudError) => error.code === "no-capacity" && /Other GPUs rendr can use here:\n  g6e\.xlarge/.test(error.message));
 });
 
 test("start leaves a running machine alone", async () => {

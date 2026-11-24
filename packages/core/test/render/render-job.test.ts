@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { blenderScriptsDir, findBlender, runBlenderScript } from "@rendr/core";
+import { blenderScriptsDir, findBlender, jobScript, runBlenderScript } from "@rendr/core";
 
 /* Runs cloud/render-job.sh's programs as machines on this computer, against a stand-in for the job's bucket. */
 
@@ -52,7 +52,7 @@ function machine(name: string, gpu: string): { root: string; env: NodeJS.Process
   const root = join(dir, name);
   const bin = join(root, "bin");
   for (const folder of ["opt", "scratch", "bin"]) mkdirSync(join(root, folder), { recursive: true });
-  const script = readFileSync(join(blenderScriptsDir(), "..", "cloud", "render-job.sh"), "utf8");
+  const script = jobScript({ jobUrl: "https://rendr-1.s3.us-east-1.amazonaws.com/jobs/job", chunk: 0, video: true });
   for (const [, file, body] of script.matchAll(/cat > \/opt\/(rendr-[a-z]+\.py) <<'PYTHON'\n([\s\S]*?)\nPYTHON\n/g)) {
     writeFileSync(join(root, "opt", file!), body!.replaceAll("/scratch", join(root, "scratch")).replaceAll("/opt/", `${join(root, "opt")}/`));
   }
@@ -86,6 +86,7 @@ before(async () => {
   mkdirSync(join(dir, "store", "job", "scene"), { recursive: true });
   copyFileSync(scene, join(dir, "store", "job", "scene", "scene.blend"));
   writeFileSync(join(dir, "store", "job", "scene", "manifest.json"), JSON.stringify({ blend: "shot.blend", files: [] }));
+  copyFileSync(join(blenderScriptsDir(), "..", "cloud", "render-blender.py"), join(dir, "store", "job", "render-blender.py"));
   store = standInStore(join(dir, "store"));
   await new Promise<void>((resolve) => store.listen(0, "127.0.0.1", resolve));
   jobUrl = `http://127.0.0.1:${(store.address() as AddressInfo).port}/job`;

@@ -98,6 +98,8 @@ export interface JobMachines {
 export interface StoredFile {
   key: string;
   size: number;
+  /** When it was last written, if storage says. */
+  modified?: Date;
 }
 
 /** Where render jobs keep their files: scenes going up, frames coming back. Keys are "/"-separated paths. */
@@ -111,8 +113,20 @@ export interface JobStorage {
   write(key: string, text: string): Promise<void>;
   /** Undefined when there's no such file. */
   read(key: string): Promise<string | undefined>;
+  /** The file's text, the version `writeIf` checks against, and when it was written. Undefined when there's no such file. */
+  readVersioned(key: string): Promise<{ text: string; version: string; modified?: Date } | undefined>;
+  /**
+   * Writes the file only if it is still at `version` or, when `version` is undefined, only if it doesn't exist.
+   * The check and the write are one step in storage. Returns false, having written nothing, when another write
+   * got there first.
+   */
+  writeIf(key: string, text: string, version: string | undefined): Promise<boolean>;
   list(prefix: string): Promise<StoredFile[]>;
-  download(key: string, file: string): Promise<void>;
+  /**
+   * Downloads key to file. Until it's complete it's file + ".part"; a download stopped by `signal` leaves that, and the
+   * next download of the same key to the same file carries on from it (starting again if the file changed since).
+   */
+  download(key: string, file: string, options?: { signal?: AbortSignal }): Promise<void>;
 }
 
 /** The backstop alarm acts this long after the machine's own idle timer should have. */

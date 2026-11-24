@@ -13,6 +13,7 @@ export type CloudErrorCode =
   | "scene-not-ready"
   | "no-such-job"
   | "no-such-project"
+  | "download-failed"
   | "invalid";
 
 /**
@@ -27,4 +28,14 @@ export class CloudError extends Error {
     this.name = "CloudError";
     this.code = code;
   }
+}
+
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** `error` with `note` after its message, keeping its code when it's a CloudError. */
+export function withNote(error: unknown, note: string): Error {
+  const message = `${errorText(error)} ${note}`;
+  return error instanceof CloudError ? new CloudError(error.code, message) : new Error(message, { cause: error });
 }

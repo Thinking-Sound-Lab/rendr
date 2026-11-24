@@ -79,7 +79,11 @@ export function formatJobProgress(progress: JobProgress): string {
     const failure = chunk.failure ? `: ${chunk.failure}` : "";
     lines.push(`  ${index + 1}. frames ${chunk.start}–${chunk.end}  ${chunk.state}${failure}`);
   }
-  if (video) lines.push(`  Video  ${[VIDEO_STATES[video.state], video.file ?? video.failure].filter(Boolean).join(" ")}`);
+  if (video) {
+    const state = video.state === "done" && !video.file ? "made, downloading" : [VIDEO_STATES[video.state], video.file ?? video.failure].filter(Boolean).join(" ");
+    lines.push(`  Video  ${state}`);
+  }
+  if (progress.downloadsPending) lines.push("More is ready to download than this call had time for.");
   if (!progress.done) {
     lines.push(`${plural(progress.machinesOn, "machine")} on. Check again with \`rendr job ${progress.id}\`, or follow it with \`rendr job ${progress.id} --wait\`.`);
   } else if (progress.ok) {

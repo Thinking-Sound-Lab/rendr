@@ -2,6 +2,8 @@ import { parseArgs } from "node:util";
 
 import { createGpu, formatGpuStatus, formatSetupPlan, formatSetupResult, loadConfig, type Gpu, type GpuStatus } from "@rendr/core";
 
+import { machineOption } from "../machine.ts";
+
 export const GPU_HELP = `rendr gpu: the cloud GPU
 
 rendr keeps one saved image with Blender installed. Starting the GPU makes a fresh machine from it,
@@ -10,6 +12,8 @@ and switching it off deletes the machine, so only the image is kept (and paid fo
 Usage
   rendr gpu status              Whether it's on, what this run has cost, how far setup has got
   rendr gpu start [--no-wait]   Start a GPU machine (billed by the hour) and wait until it's running
+                 [--machine <type>]   of this type instead of the configured one. If AWS has none free,
+                                      rendr lists the others to pick
   rendr gpu stop [--no-wait]    Switch it off (deletes the machine; the image stays)
   rendr gpu setup               Show what setup would create and what it costs. Creates nothing
   rendr gpu setup --yes         Make the image. Takes about 25 minutes; --no-wait returns at once
@@ -55,6 +59,7 @@ export async function gpuCommand(argv: string[]): Promise<number> {
       json: { type: "boolean", default: false },
       wait: { type: "boolean", default: true },
       yes: { type: "boolean", short: "y", default: false },
+      machine: { type: "string" },
       profile: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -65,8 +70,11 @@ export async function gpuCommand(argv: string[]): Promise<number> {
     return action || values.help ? 0 : 2;
   }
 
+  const machine = machineOption(values.machine);
+  if (machine === null) return 2;
   const config = loadConfig();
   if (values.profile) config.awsProfile = values.profile;
+  if (machine) config.machine = machine;
   const gpu = createGpu(config);
   const waitMs = values.wait ? WAIT_MS : 0;
 

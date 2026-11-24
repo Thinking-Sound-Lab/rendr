@@ -1,3 +1,4 @@
+import { DEFAULT_GPU, dollars } from "./prices";
 import { Shot } from "./shots";
 
 const steps = [
@@ -30,7 +31,7 @@ export function Hero() {
           see the cli
         </a>
         <p className="rate">
-          <b>$3.3631</b>
+          <b>{dollars(DEFAULT_GPU.onDemandUsdPerHour)}</b>
           <span>an hour for the default GPU</span>
         </p>
       </div>

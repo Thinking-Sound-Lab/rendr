@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, renameSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -100,14 +100,36 @@ export class S3JobStorage implements JobStorage {
   }
 
   async read(key: string): Promise<string | undefined> {
+    return (await this.readVersioned(key))?.text;
+  }
+
+  async readVersioned(key: string): Promise<{ text: string; version: string; modified?: Date } | undefined> {
     const { bucket, owner } = await this.#bucket();
     try {
       const result = await this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner }));
-      return await result.Body?.transformToString("utf8");
+      const text = (await result.Body?.transformToString("utf8")) ?? "";
+      return { text, version: result.ETag ?? "", ...(result.LastModified ? { modified: result.LastModified } : {}) };
     } catch (error) {
       const name = (error as { name?: string }).name;
       if (name === "NoSuchKey" || name === "NoSuchBucket") return undefined;
       throw explainAwsError(error, this.#settings, "read from S3");
+    }
+  }
+
+  /** S3's conditional write: If-Match on the ETag, or If-None-Match for a file that mustn't exist yet. */
+  async writeIf(key: string, text: string, version: string | undefined): Promise<boolean> {
+    const { bucket, owner } = await this.#bucket();
+    const condition = version === undefined ? { IfNoneMatch: "*" } : { IfMatch: version };
+    try {
+      await this.#s3.send(
+        new PutObjectCommand({ Bucket: bucket, Key: key, Body: text, ContentType: "text/plain; charset=utf-8", ExpectedBucketOwner: owner, ...condition }),
+      );
+      return true;
+    } catch (error) {
+      // 412: the file changed (or exists). 409: another conditional write to it was under way at the same time.
+      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status === 412 || status === 409) return false;
+      throw explainAwsError(error, this.#settings, "upload to S3");
     }
   }
 
@@ -119,21 +141,41 @@ export class S3JobStorage implements JobStorage {
       const page = await call(this.#settings, "list S3 files", () =>
         this.#s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token, ExpectedBucketOwner: owner })),
       );
-      for (const object of page.Contents ?? []) if (object.Key) files.push({ key: object.Key, size: object.Size ?? 0 });
+      for (const object of page.Contents ?? []) {
+        if (object.Key) files.push({ key: object.Key, size: object.Size ?? 0, ...(object.LastModified ? { modified: object.LastModified } : {}) });
+      }
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token);
     return files;
   }
 
-  async download(key: string, file: string): Promise<void> {
+  async download(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
     const { bucket, owner } = await this.#bucket();
-    const result = await call(this.#settings, "download from S3", () =>
-      this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner })),
-    );
-    // Written beside the target, then renamed, so a half-downloaded frame never looks finished.
+    // Written beside the target, then renamed, so a half-downloaded frame never looks finished. The ETag beside it
+    // says which version of the file it holds the start of, so a stopped download carries on only on the same one.
     const partial = `${file}.part`;
-    await pipeline(result.Body as Readable, createWriteStream(partial));
+    const version = `${file}.part.etag`;
+    const from = existsSync(partial) && existsSync(version) ? statSync(partial).size : 0;
+    const resume = from > 0 ? { Range: `bytes=${from}-`, IfMatch: readFileSync(version, "utf8") } : {};
+    let result;
+    try {
+      result = await call(this.#settings, "download from S3", () =>
+        this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner, ...resume }), { abortSignal: options.signal }),
+      );
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      // 412: the file changed since the part was downloaded. 416: the part is already all of it, or more.
+      if (from > 0 && (status === 412 || status === 416)) {
+        rmSync(partial, { force: true });
+        rmSync(version, { force: true });
+        return this.download(key, file, options);
+      }
+      throw error;
+    }
+    if (from === 0) writeFileSync(version, result.ETag ?? "");
+    await pipeline(result.Body as Readable, createWriteStream(partial, { flags: from > 0 ? "a" : "w" }), { signal: options.signal });
     renameSync(partial, file);
+    rmSync(version, { force: true });
   }
 
   async #create(bucket: string): Promise<void> {

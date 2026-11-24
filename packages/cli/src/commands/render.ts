@@ -2,6 +2,8 @@ import { parseArgs } from "node:util";
 
 import { checkSceneFile, createGpu, formatJobProgress, formatRenderPlan, loadConfig, TEST_FRAMES } from "@rendr/core";
 
+import { machineOption } from "../machine.ts";
+
 export const RENDER_HELP = `rendr render: render a scene on cloud GPUs
 
 Usage
@@ -19,6 +21,8 @@ measured. --test times it first, for a few minutes of one machine.
 Options
   --frames <start>-<end>   Render these frames instead of the scene's range
   --machines <n>           Split the frames across this many machines (default: rendr picks)
+  --machine <type>         Render on this GPU type instead of the configured one (g7e.2xlarge, g6e.xlarge,
+                           g6.xlarge, g5.xlarge). If AWS has none free, rendr lists the others to pick
   --test                   Time the scene: render ${TEST_FRAMES} frames from across the range on one machine,
                            into renders/<scene name>/test/. Later estimates for the scene use what it measures
   --out <folder>           Download here instead
@@ -43,6 +47,7 @@ export async function renderCommand(argv: string[]): Promise<number> {
     options: {
       frames: { type: "string" },
       machines: { type: "string" },
+      machine: { type: "string" },
       test: { type: "boolean", default: false },
       out: { type: "string" },
       wait: { type: "boolean", default: true },
@@ -64,8 +69,11 @@ export async function renderCommand(argv: string[]): Promise<number> {
     return 2;
   }
 
+  const machine = machineOption(values.machine);
+  if (machine === null) return 2;
   const config = loadConfig();
   if (values.profile) config.awsProfile = values.profile;
+  if (machine) config.machine = machine;
   const { jobs } = createGpu(config);
   progress("Checking the scene…");
   const check = await checkSceneFile(file, config);

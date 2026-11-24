@@ -183,6 +183,7 @@ test("start packs and uploads the scene, then starts one machine per chunk with 
   assert.deepEqual(alarm.ensured.map(([, minutes, then]) => [minutes, then]), [[30, "remove"], [30, "remove"]]);
   const record = JSON.parse((await storage.read(`jobs/${id}/job.json`))!);
   assert.deepEqual(record.chunks.map((chunk: { machineId: string }) => chunk.machineId), ["i-job-1", "i-job-2"]);
+  assert.match((await storage.read(`jobs/${id}/render-blender.py`)) ?? "", /def render_frames\(/, "the machines' Blender side is in storage");
 });
 
 test("when AWS runs out of machines part way, the ones it gave share the frames", async () => {
@@ -223,7 +224,8 @@ test("when a machine can't get its backstop alarm, start deletes every machine i
 
   await assert.rejects(start, /not allowed to create alarms/);
   assert.deepEqual(machines.removed, ["i-job-2", "i-job-1"]);
-  assert.deepEqual(alarm.removed, ["i-job-1"]);
+  // i-job-2's alarm may be half made, so it is deleted with its machine; i-job-1's with the job.
+  assert.deepEqual(alarm.removed, ["i-job-2", "i-job-1"]);
   assert.equal(messages.at(-1), "Deleted the machine already started, so nothing is left running.");
   assert.equal([...storage.files.keys()].some((key) => key.endsWith("/chunks.json")), false, "no machine was told to render");
 });
@@ -270,7 +272,7 @@ test("follow reports a chunk whose machine vanished without finishing", async ()
   const progress = await jobs.follow(id);
   assert.equal(progress.done, true);
   assert.equal(progress.ok, false);
-  assert.match(progress.chunks[0]?.failure ?? "", /switched off/);
+  assert.match(progress.chunks[0]?.failure ?? "", /switched itself off/);
 });
 
 test("a finished job remembers how long its frames took, so the next plan for the scene is measured", async () => {
@@ -372,4 +374,25 @@ test("cancel deletes the job's machines and their alarms", async () => {
   assert.deepEqual(machines.removed, ["i-job-1", "i-job-2"]);
   assert.deepEqual(alarm.removed, ["i-job-1", "i-job-2"]);
   await assert.rejects(jobs.cancel("no-such-job"), (error: CloudError) => error.code === "no-such-job");
+});
+
+test("follow downloads for a minute at most, and isn't done until the frames are all here", async () => {
+  const folder = sceneFolder();
+  const { clock, jobs, machines, storage } = world();
+  const id = await jobs.start(jobs.plan({ check: check(folder), frames: { start: 1, end: 10 }, machines: 1 }));
+  for (let frame = 1; frame <= 10; frame++) await storage.write(`jobs/${id}/frames/${String(frame).padStart(4, "0")}.png`, `frame ${frame}`);
+  await storage.write(`jobs/${id}/chunks/0.status`, "done");
+  machines.machines = [];
+  // Each download takes a minute and a second.
+  const download = storage.download.bind(storage);
+  storage.download = async (key: string, file: string) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    clock.time += 61_000;
+    return download(key, file);
+  };
+  const first = await jobs.follow(id);
+  assert.deepEqual([first.done, first.downloadsPending, first.framesDownloaded], [false, true, 8]);
+  assert.match(formatJobProgress(first), /More is ready to download/);
+  const second = await jobs.follow(id);
+  assert.deepEqual([second.done, second.ok, second.downloadsPending, second.framesDownloaded], [true, true, false, 10]);
 });

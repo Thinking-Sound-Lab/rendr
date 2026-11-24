@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
-import { createGpu } from "@rendr/core";
+import { createGpu, loadConfig } from "@rendr/core";
 
 import { registerGpuTools } from "./tools/gpu.ts";
 import { registerProjectTools } from "./tools/project.ts";
@@ -22,7 +22,7 @@ if (process.argv.includes("--help")) {
 const server = new McpServer({ name: "rendr", version: "0.0.0" });
 const allowStart = !process.argv.includes("--no-gpu-start");
 registerSceneTools(server);
-registerGpuTools(server, () => createGpu().service, { allowStart });
+registerGpuTools(server, (machine) => createGpu(machine ? { ...loadConfig(), machine } : loadConfig()).service, { allowStart });
 registerProjectTools(server, () => createGpu().projects, { allowStart });
 registerTaskTools(server, () => createGpu().tasks, { allowStart });
 

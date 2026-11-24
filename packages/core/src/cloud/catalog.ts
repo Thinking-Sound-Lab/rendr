@@ -22,21 +22,24 @@ export const MACHINES = {
     vcpus: 4,
     onDemandUsdPerHour: 1.861,
   },
+  // Smaller and cheaper, for when AWS has none of the above free. Prices from the AWS Pricing API on 2026-11-24.
+  "g6.xlarge": {
+    instanceType: "g6.xlarge",
+    gpu: "L4",
+    gpuMemoryGb: 24,
+    vcpus: 4,
+    onDemandUsdPerHour: 0.8048,
+  },
+  "g5.xlarge": {
+    instanceType: "g5.xlarge",
+    gpu: "A10G",
+    gpuMemoryGb: 24,
+    vcpus: 4,
+    onDemandUsdPerHour: 1.006,
+  },
 } as const satisfies Record<string, Machine>;
 
 export type MachineType = keyof typeof MACHINES;
-
-/**
- * Where a cloud project builds its scene. A small CPU machine, booted from rendr's GPU image so Blender
- * is already there. The image is a GPU AMI; booting it on this type is untested against AWS (tests never
- * call it). A separate CPU image is not built. Price is the published Linux on-demand rate in us-east-1.
- */
-export const SCENE_MACHINE = {
-  instanceType: "t3.large",
-  vcpus: 2,
-  memoryGb: 8,
-  onDemandUsdPerHour: 0.0832,
-} as const;
 
 /** Price of keeping rendr's image in us-east-1 (EBS snapshot, standard tier), per GB-month of disk space it uses. */
 export const SNAPSHOT_USD_PER_GB_MONTH = 0.05;

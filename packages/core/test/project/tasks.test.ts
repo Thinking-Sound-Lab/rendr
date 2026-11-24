@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CloudError, formatGpuTask, formatGpuTaskPlan, GPU_TASK_PROGRAMS, GpuTasks, type GpuImage } from "@rendr/core";
+import { CloudError, formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, GPU_TASK_PROGRAMS, GpuTasks, type GpuImage, type GpuTaskKind } from "@rendr/core";
 
 import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeStorage } from "../cloud/fakes.ts";
 
 const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
 
-function world() {
+/** By default the image runs both tasks, so the tests reach the machine. rendr's image today runs neither. */
+function world(onImage: readonly GpuTaskKind[] = ["model", "lora"]) {
   const clock = new FakeClock();
   const machines = new FakeJobMachines();
   const images = new FakeImages();
@@ -21,17 +22,29 @@ function world() {
   const alarm = new FakeAlarm();
   const tasks = new GpuTasks(
     { machines, images, network, storage, alarm },
-    { machineType: "g7e.2xlarge", idleStopMinutes: 15, pollMs: 1000, clock },
+    { machineType: "g7e.2xlarge", idleStopMinutes: 15, onImage, pollMs: 1000, clock },
   );
   return { clock, machines, images, storage, alarm, tasks };
 }
 
-test("a model plan names the missing runner and starts nothing", () => {
-  const { machines, tasks } = world();
+test("while the image has no runner, the plan says so and starting is refused before anything is created", async () => {
+  const { machines, storage, tasks } = world([]);
   const plan = tasks.planModel({ model: "org/model", prompt: "a red cube" });
   assert.equal(plan.program, GPU_TASK_PROGRAMS.model);
   assert.equal(plan.machineType, "g7e.2xlarge");
-  assert.match(formatGpuTaskPlan(plan), /does not include \/opt\/rendr\/model-runner yet/);
+  assert.equal(plan.offered, false);
+  assert.match(formatGpuTaskPlan(plan), /doesn't include \/opt\/rendr\/model-runner yet/);
+  assert.match(formatGpuTaskPlan(plan), /--yes is refused/);
+  await assert.rejects(tasks.startModel({ model: "org/model", prompt: "a red cube" }), (error: CloudError) => error.code === "not-offered" && /no model runner/.test(error.message));
+  await assert.rejects(tasks.startLora({ name: "style", data: "https://example.com/set.zip" }), (error: CloudError) => error.code === "not-offered");
+  assert.equal(machines.launched.length, 0);
+  assert.equal(storage.files.size, 0);
+});
+
+test("a plan for a task the image can run says what it starts", () => {
+  const { machines, tasks } = world();
+  const plan = tasks.planModel({ model: "org/model", prompt: "a red cube" });
+  assert.equal(plan.offered, true);
   assert.match(formatGpuTaskPlan(plan), /Nothing has been started/);
   assert.equal(machines.launched.length, 0);
 });
@@ -109,4 +122,62 @@ test("a missing dataset, a missing image, and a failed alarm start no lasting ma
   assert.deepEqual(machines.machines, []);
   assert.deepEqual(machines.removed, ["i-job-1"]);
   await assert.rejects(tasks.follow("nope"), (error: CloudError) => error.code === "no-such-job");
+});
+
+test("cancel deletes the task's machine and marks it failed, and a finished task is left alone", async () => {
+  const { alarm, machines, storage, tasks } = world();
+  const id = await tasks.startModel({ model: "org/model", prompt: "hi" });
+  const cancel = await tasks.cancel(id);
+  assert.deepEqual(cancel.machines, ["i-job-1"]);
+  assert.equal(cancel.alreadyDone, false);
+  assert.deepEqual(machines.machines, []);
+  assert.ok(alarm.removed.includes("i-job-1"));
+  assert.equal(await storage.read(`jobs/tasks/${id}/status`), "failed cancelled");
+  assert.match(formatGpuTaskCancel(cancel), /cancelled/);
+  const after = await tasks.follow(id);
+  assert.equal(after.done, true);
+  assert.equal(after.failure, "cancelled");
+
+  const finished = await tasks.startModel({ model: "org/model", prompt: "hi" });
+  await storage.write(`jobs/tasks/${finished}/status`, "done");
+  machines.machines = [];
+  assert.equal((await tasks.cancel(finished)).alreadyDone, true);
+  assert.equal(await storage.read(`jobs/tasks/${finished}/status`), "done");
+});
+
+test("a status written just before the machine went is seen, because the machines are listed first", async () => {
+  const { machines, storage, tasks, clock } = world();
+  const id = await tasks.startModel({ model: "org/model", prompt: "hi" });
+  clock.time += 10 * 60_000;
+  // The machine writes "done" and switches off between rendr's two requests.
+  const list = machines.list.bind(machines);
+  machines.list = async (jobId?: string) => {
+    const listed = await list(jobId);
+    await storage.write(`jobs/tasks/${id}/status`, "done");
+    machines.machines = [];
+    return listed.filter(() => false);
+  };
+  const done = await tasks.follow(id);
+  assert.equal(done.ok, true, done.failure);
+});
+
+test("a task record that names another job is refused", async () => {
+  const { storage, tasks } = world();
+  const id = await tasks.startModel({ model: "org/model", prompt: "hi" });
+  const record = JSON.parse((await storage.read(`jobs/tasks/${id}/task.json`))!);
+  await storage.write(`jobs/tasks/${id}/task.json`, JSON.stringify({ ...record, id: "../../elsewhere" }));
+  await assert.rejects(tasks.follow(id), (error: CloudError) => error.code === "no-such-job");
+});
+
+test("cancel doesn't replace a status the task's machine wrote as it was being deleted", async () => {
+  const { machines, storage, tasks } = world();
+  const id = await tasks.startModel({ model: "org/model", prompt: "hi" });
+  const remove = machines.remove.bind(machines);
+  machines.remove = async (machineId: string) => {
+    await storage.write(`jobs/tasks/${id}/status`, "done");
+    return remove(machineId);
+  };
+  const cancel = await tasks.cancel(id);
+  assert.equal(cancel.alreadyDone, true);
+  assert.equal(await storage.read(`jobs/tasks/${id}/status`), "done");
 });

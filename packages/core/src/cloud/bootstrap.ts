@@ -14,7 +14,7 @@ import { startupScript, wholeNumber } from "./startup-script.ts";
 
 /** Published copies of the programs bootstrap.sh installs at /opt/rendr/model-runner and /opt/rendr/lora-train. */
 export const GPU_TASK_SOURCES = {
-  commit: "0000000000000000000000000000000000000000",
+  commit: "60e4b2de546c3772e4c4ba9f3f6ebb8ab2d2eead",
   modelRunnerSha256: "736733c85b6618826bc0ea4be7cb60af2a25637d118049aa92a2ee6231c9c1f6",
   loraTrainSha256: "6c34257a1dff929a3c62734c40a597d001dfcd8f4c5c1ed5b89010af56508d7c",
 } as const;

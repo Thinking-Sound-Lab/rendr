@@ -1,7 +1,7 @@
 const cells = [
-  { kicker: "about", figure: "$0.80–$1", caption: "an hour · 24 GB GPU" },
-  { kicker: "about", figure: "$2", caption: "an hour · 48 GB GPU" },
-  { kicker: "farms", figure: "2–5×", caption: "above the AWS price" },
+  { kicker: "g6e.xlarge", figure: "$1.861", caption: "an hour · L40S, 45 GB" },
+  { kicker: "default", figure: "$3.3631", caption: "an hour · RTX PRO 6000, 96 GB" },
+  { kicker: "the image", figure: "$0.05", caption: "per GB-month, kept between renders" },
 ] as const;
 
 export function Prices() {
@@ -18,7 +18,7 @@ export function Prices() {
         ))}
       </div>
       <p className="fine">
-        You pay AWS on-demand for the hours a machine is up. Scene building stays on a cheap CPU. A farm is cheaper only on a huge final render sold off idle GPUs.
+        You pay AWS on-demand in us-east-1 for the hours a machine is up. The default machine is a g7e.2xlarge. The image stays between renders and is billed for the disk it uses. Scene building stays on a cheap CPU, and the machine deletes itself when the job ends.
       </p>
     </section>
   );

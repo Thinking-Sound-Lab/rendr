@@ -29,13 +29,13 @@ export function Features() {
   return (
     <section className="features" id="product" aria-label="What rendr does">
       <Feature shot="exec" title="no blender of its own.">
-        <code>rendr blender exec</code> runs Python inside headless Blender on a cheap CPU machine. The .blend lives in your S3.
+        <code>rendr project init</code> starts the scene in your account. <code>rendr project exec</code> runs Python inside headless Blender on a cheap CPU machine. The .blend lives in your S3.
       </Feature>
       <Feature shot="preview" flip title="one frame comes back.">
-        <code>rendr blender preview</code> returns a single frame. The agent looks, changes the scene, and asks again.
+        <code>rendr project preview</code> returns a single frame. The agent looks, changes the scene, and asks again.
       </Feature>
       <Feature shot="jobs" title="one image. three jobs.">
-        The same GPU and the same machine image render the scene, run an open-source model, and train a LoRA. Scene building stays on the cheap CPU.
+        The same GPU and the same machine image do three jobs. <code>rendr render</code> renders the scene, <code>rendr model run</code> runs an open-source model, and <code>rendr lora train</code> trains a LoRA. Scene building stays on the cheap CPU.
       </Feature>
       <Feature shot="account" flip title="it deletes itself.">
         A cloud coding agent, ChatGPT, or Cursor drives the CLI. The machine, the bucket, and the bill stay in your AWS account, and the machine deletes itself when the job ends.

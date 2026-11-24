@@ -1,6 +1,13 @@
 import { CopyButton } from "./copy-button";
 
-const commands = ["rendr blender exec", "rendr blender preview", "rendr render"] as const;
+const commands = [
+  "rendr project init",
+  "rendr project exec",
+  "rendr project preview",
+  "rendr model run",
+  "rendr lora train",
+  "rendr render",
+] as const;
 
 const agents = ["a cloud coding agent", "ChatGPT", "Cursor"] as const;
 
@@ -11,7 +18,7 @@ export function WaysIn() {
       <div className="ways-grid">
         <div className="panel">
           <h3>cli</h3>
-          <p className="note">Build on the CPU. Look at one frame. Render on the GPU.</p>
+          <p className="note">Build the scene in the cloud. One frame back. Then the same GPU image.</p>
           <div className="terminal">
             {commands.map((command) => (
               <div className="row" key={command}>

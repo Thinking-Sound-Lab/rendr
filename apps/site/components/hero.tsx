@@ -30,8 +30,8 @@ export function Hero() {
           see the cli
         </a>
         <p className="rate">
-          <b>$0.80–$1</b>
-          <span>an hour for a 24 GB GPU</span>
+          <b>$3.3631</b>
+          <span>an hour for the default GPU</span>
         </p>
       </div>
     </section>

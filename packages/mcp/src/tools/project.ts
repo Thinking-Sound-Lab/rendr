@@ -3,17 +3,10 @@ import { isAbsolute } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { formatProjectCancel, formatProjectRun, formatProjectStop, type CloudProjects } from "@rendr/core";
+import { formatProjectCancel, formatProjectRun, formatProjectStop, waitLeft, type CloudProjects } from "@rendr/core";
 
 import { failure, text } from "./result.ts";
 
-/** Long enough to catch a fast step, short enough that the client's own timeout doesn't win. */
-const WAIT_MS = 90_000;
-
-/** What's left of a tool call's wait, counted from when the call began, so starting the machine comes out of it. */
-function waitLeft(began: number): number {
-  return Math.max(0, WAIT_MS - (Date.now() - began));
-}
 
 /** Every step runs on the project's GPU machine, so each says what keeps it on and billed. */
 const MACHINE =

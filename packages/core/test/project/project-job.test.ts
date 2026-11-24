@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -31,20 +32,27 @@ let projectUrl = "";
 let worker: ChildProcess | undefined;
 let exited: Promise<number | null>;
 
-/** The bucket as machines see it: they can't list, so a missing file is 403. */
+/** S3's ETag for a file put in one part: its MD5, quoted. */
+function etag(data: Buffer): string {
+  return `"${createHash("md5").update(data).digest("hex")}"`;
+}
+
+/** The bucket as machines see it: they can't list, so a missing file is 403. It has S3's ETags and 304s. */
 function standIn(root: string): Server {
   return createServer((request, response) => {
     const file = join(root, decodeURIComponent(request.url!));
     if (request.method === "GET") {
       if (!existsSync(file)) return void response.writeHead(403).end();
-      return void response.end(readFileSync(file));
+      const data = readFileSync(file);
+      if (request.headers["if-none-match"] === etag(data)) return void response.writeHead(304).end();
+      return void response.writeHead(200, { ETag: etag(data) }).end(data);
     }
     const body: Buffer[] = [];
     request.on("data", (part: Buffer) => body.push(part));
     request.on("end", () => {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, Buffer.concat(body));
-      response.end();
+      response.writeHead(200, { ETag: etag(Buffer.concat(body)) }).end();
     });
   });
 }
@@ -92,8 +100,9 @@ before(async () => {
   mkdirSync(join(root, "bin"), { recursive: true });
   writeFileSync(join(root, "bin", "blender"), `#!/bin/sh\nPATH="${process.env.PATH}" exec "${findBlender()}" "$@"\n`);
   chmodSync(join(root, "bin", "blender"), 0o755);
-  const script = projectScript({ projectUrl: "https://rendr-1.s3.us-east-1.amazonaws.com/projects/p-20261118-100000-aaaa" });
-  const program = script.match(/cat > \/opt\/rendr-project\.py <<'PYTHON'\n([\s\S]*?)\nPYTHON\n/)![1]!;
+  // What the machine's startup script downloads and runs.
+  assert.match(projectScript({ projectUrl: "https://rendr-1.s3.us-east-1.amazonaws.com/projects/p-20261118-100000-aaaa" }), /machine\/project-machine\.py/);
+  const program = readFileSync(join(blenderScriptsDir(), "..", "cloud", "project-machine.py"), "utf8");
   const local = program.replaceAll("/scratch", join(root, "scratch")).replaceAll("/run/rendr-busy", join(root, "busy")).replaceAll("/var/log/", join(root, "log-"));
   writeFileSync(join(root, "rendr-project.py"), local);
   worker = spawn("python3", ["-I", join(root, "rendr-project.py"), projectUrl], {
@@ -149,6 +158,20 @@ test("one machine does a project's steps in turn: init, exec, preview and render
   assert.equal(await finished("r-5"), "done");
   assert.deepEqual(JSON.parse(readFileSync(project("runs/r-5/render.json"), "utf8")), { video: false, start: 1, end: 2, step: 1 });
   assert.equal(readdirSync(project("runs/r-5/frames")).length, 2);
+  assert.equal(existsSync(join(dir, "machine", "scratch", "project", "runs", "r-5")), false, "uploaded frames leave the machine's disk");
+});
+
+test("a script that saves the scene and then fails doesn't change the scene the next step opens", { skip }, async () => {
+  put(
+    "runs/r-12/script.py",
+    "import bpy\nbpy.context.scene.collection.objects.link(bpy.data.objects.new('Leak', None))\nbpy.ops.wm.save_mainfile()\nraise RuntimeError('half done')\n",
+  );
+  hand("r-12", "exec");
+  assert.match(await finished("r-12"), /^failed/);
+  put("runs/r-13/script.py", "import bpy\nprint('RENDR_LEAK', 'Leak' in bpy.data.objects)\n");
+  hand("r-13", "exec");
+  assert.equal(await finished("r-13"), "done");
+  assert.match(readFileSync(project("runs/r-13/stdout"), "utf8"), /RENDR_LEAK False/);
 });
 
 test("the machine leaves other machines' runs alone, and a run cancelled before it starts isn't run", { skip }, async () => {

@@ -22,7 +22,7 @@ function world() {
   const alarm = new FakeAlarm();
   const projects = new CloudProjects(
     { machines, images, network, storage, alarm },
-    { machineType: "g7e.2xlarge", idleStopMinutes: 15, pollMs: 1000, cancelWaitMs: 4000, clock },
+    { machineType: "g7e.2xlarge", idleStopMinutes: 15, maxRunHours: 6, pollMs: 1000, cancelWaitMs: 4000, clock },
   );
   return { clock, machines, images, network, storage, alarm, projects };
 }
@@ -421,4 +421,157 @@ test("a wait ends when it says, not a poll later", async () => {
   const run = await w.projects.follow(projectId, { waitMs: 2_500 });
   assert.equal(run.done, false);
   assert.equal(w.clock.now() - started, 2_500);
+});
+
+test("a machine of another type than rendr is set to use is replaced, and status prices the machine that's on", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  w.machines.machines[0]!.type = "g6e.xlarge";
+  assert.equal((await w.projects.follow(projectId)).usdPerHour, MACHINES["g6e.xlarge"].onDemandUsdPerHour, "the price of the machine that's on");
+  const progress: string[] = [];
+  const exec = await w.projects.exec(projectId, "import bpy\n", (message) => progress.push(message));
+  assert.deepEqual(w.machines.removed, ["i-job-1"]);
+  assert.equal(runRecord(w, projectId, exec.runId).machineId, "i-job-2");
+  assert.equal(w.machines.launched[1]!.machineType, "g7e.2xlarge");
+  assert.match(progress.join("\n"), /Switched off i-job-1, .* it's a g6e\.xlarge and rendr is set to use a g7e\.2xlarge/);
+});
+
+test("a step goes to a machine only if it has time left before its max-hours shutdown, and a render needs half of it", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  w.machines.machines[0]!.startedAt = new Date(w.clock.now() - 2.5 * 3_600_000);
+  await w.projects.exec(projectId, "import bpy\n");
+  assert.equal(w.machines.launched.length, 1, "3.5 hours left is plenty for an exec");
+  await finish(w, projectId, JSON.parse((await w.storage.read(`projects/${projectId}/project.json`))!).latestRun);
+
+  const render = await w.projects.render(projectId, undefined, () => {});
+  assert.equal(w.machines.launched.length, 1, "and for a render, which needs 3");
+  await finish(w, projectId, render.runId);
+  w.machines.machines[0]!.startedAt = new Date(w.clock.now() - 3.5 * 3_600_000);
+  const progress: string[] = [];
+  await w.projects.render(projectId, undefined, (message) => progress.push(message));
+  assert.equal(w.machines.launched.length, 2, "2.5 hours left isn't enough for a render");
+  assert.match(progress.join("\n"), /switches itself off in 150 minutes, when it has been on 6 hours/);
+});
+
+test("a machine about to switch itself off for having nothing to do isn't handed a step", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  w.clock.time += 14 * 60_000;
+  await w.projects.preview(projectId);
+  assert.deepEqual(w.machines.removed, ["i-job-1"]);
+  assert.equal(w.machines.launched.length, 2);
+});
+
+test("a machine still running a step isn't replaced: the step is refused instead", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  await w.projects.exec(projectId, "import bpy\n");
+  w.machines.machines[0]!.type = "g6e.xlarge";
+  await assert.rejects(w.projects.preview(projectId), (error: CloudError) => error.code === "busy");
+  assert.deepEqual(w.machines.removed, []);
+});
+
+test("a run whose machine the cloud lists as switching off has failed at once", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  await w.projects.preview(projectId);
+  w.machines.machines[0]!.state = "stopping";
+  const run = await w.projects.follow(projectId);
+  assert.equal(run.done, true);
+  assert.match(run.failure ?? "", /switched itself off/);
+});
+
+test("a run that finishes while cancel waits was not cancelled, and cancel never replaces a status the machine wrote", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const first = await w.projects.render(projectId);
+  const read = w.storage.read.bind(w.storage);
+  w.storage.read = async (key: string) => {
+    if (w.storage.files.has(`projects/${projectId}/runs/${first.runId}/cancel`) && key.endsWith(`${first.runId}/status`)) await finish(w, projectId, first.runId);
+    return read(key);
+  };
+  assert.equal((await w.projects.cancel(projectId)).alreadyDone, true);
+  w.storage.read = read;
+
+  // The machine writes "done" as it's being deleted.
+  const second = await w.projects.exec(projectId, "import bpy\n");
+  const remove = w.machines.remove.bind(w.machines);
+  w.machines.remove = async (id: string) => {
+    await finish(w, projectId, second.runId);
+    return remove(id);
+  };
+  const cancel = await w.projects.cancel(projectId);
+  assert.equal(cancel.alreadyDone, true);
+  assert.equal(await w.storage.read(`projects/${projectId}/runs/${second.runId}/status`), "done");
+});
+
+test("cancel deletes the machine rendr was still starting for the run", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const { runId } = await w.projects.preview(projectId);
+  // As if cancel read the run before rendr named its machine.
+  const runKey = `projects/${projectId}/runs/${runId}/run.json`;
+  const named = w.storage.files.get(runKey)!;
+  const unnamed = JSON.stringify({ ...JSON.parse(named.toString()), machineId: undefined });
+  let reads = 0;
+  const read = w.storage.read.bind(w.storage);
+  w.storage.read = async (key: string) => (key === runKey && reads++ === 0 ? unnamed : read(key));
+  const cancel = await w.projects.cancel(projectId);
+  assert.deepEqual(cancel.machines, ["i-job-1"]);
+  assert.deepEqual(w.machines.machines, []);
+});
+
+test("stop keeps the reason of a run that had already failed, and reports only machines it switched off", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const { runId } = await w.projects.preview(projectId);
+  w.machines.machines[0]!.state = "stopping";
+  const stop = await w.projects.stop(projectId);
+  assert.deepEqual(stop, { projectId, machines: [] });
+  assert.equal(await w.storage.read(`projects/${projectId}/runs/${runId}/status`), undefined);
+  assert.match((await w.projects.follow(projectId)).failure ?? "", /switched itself off/);
+});
+
+test("status downloads for a minute at most, and the next status gets the rest", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const { runId } = await w.projects.render(projectId);
+  const run = `projects/${projectId}/runs/${runId}`;
+  await w.storage.write(`${run}/render.json`, JSON.stringify({ start: 1, end: 10, step: 1, video: false }));
+  for (let frame = 1; frame <= 10; frame++) await w.storage.write(`${run}/frames/${String(frame).padStart(4, "0")}.png`, `F${frame}`);
+  await finish(w, projectId, runId);
+  // Each download takes a minute and a second.
+  const download = w.storage.download.bind(w.storage);
+  w.storage.download = async (key: string, file: string) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    w.clock.time += 61_000;
+    return download(key, file);
+  };
+  const out = folder();
+  const first = await w.projects.follow(projectId, { out });
+  assert.equal(first.done, true);
+  assert.equal(first.render?.downloadsPending, true);
+  assert.equal(first.render?.framesDownloaded, 8, "the downloads started before the minute was up");
+  assert.match(formatProjectRun(first), /run `rendr project status .*` again for the rest/);
+  const second = await w.projects.follow(projectId, { out });
+  assert.equal(second.render?.downloadsPending, false);
+  assert.equal(readdirSync(out).length, 10);
+});
+
+test("frames rendered again are downloaded again, even at the same size", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const first = await w.projects.render(projectId, { start: 1, end: 1 });
+  await w.storage.write(`projects/${projectId}/runs/${first.runId}/frames/0001.png`, "OLD!");
+  await finish(w, projectId, first.runId);
+  const out = folder();
+  await w.projects.follow(projectId, { out });
+  assert.equal(readFileSync(join(out, "0001.png"), "utf8"), "OLD!");
+
+  const second = await w.projects.render(projectId, { start: 1, end: 1 });
+  await w.storage.write(`projects/${projectId}/runs/${second.runId}/frames/0001.png`, "NEW!");
+  await finish(w, projectId, second.runId);
+  await w.projects.follow(projectId, { out });
+  assert.equal(readFileSync(join(out, "0001.png"), "utf8"), "NEW!");
 });

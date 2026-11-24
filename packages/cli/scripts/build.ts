@@ -30,6 +30,7 @@ const RUNTIME_FILES = [
   "cloud/render-job.sh",
   "cloud/render-blender.py",
   "cloud/project-job.sh",
+  "cloud/project-machine.py",
   "cloud/gpu-task.sh",
 ];
 

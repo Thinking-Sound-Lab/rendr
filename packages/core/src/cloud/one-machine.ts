@@ -96,16 +96,23 @@ export interface MachineOutcome {
   failure?: string;
 }
 
+/** Whether a status a machine wrote is its last: "done" or "failed <reason>". */
+export function isFinished(status: string | undefined): boolean {
+  const text = status?.trim();
+  return text === "done" || Boolean(text?.startsWith("failed"));
+}
+
 /**
  * Where one machine's work is, from the status it writes ("done" or "failed <reason>") and whether the cloud
  * still lists it. List the machines before reading the status: a machine writes its last status before it
- * switches off, so a list that no longer has it was made after that write, and the read then sees it.
+ * switches off, so a list that no longer has it was made after that write, and the read then sees it. `gone` is
+ * true when the cloud lists the machine as switching off: then there's no waiting for it to be listed.
  */
-export function machineOutcome(input: { status: string | undefined; machineId: string | undefined; on: boolean; age: number }): MachineOutcome {
+export function machineOutcome(input: { status: string | undefined; machineId: string | undefined; on: boolean; age: number; gone?: boolean }): MachineOutcome {
   const status = input.status?.trim();
   if (status === "done") return { done: true, ok: true };
   if (status?.startsWith("failed")) return { done: true, ok: false, failure: status.slice("failed".length).trim() || "unknown error" };
-  if (input.on || input.age < LISTING_GRACE_MS) return { done: false, ok: false };
+  if (input.on || (!input.gone && input.age < LISTING_GRACE_MS)) return { done: false, ok: false };
   if (!input.machineId) return { done: true, ok: false, failure: "its machine never started" };
   return { done: true, ok: false, failure: "its machine switched itself off before it finished" };
 }
@@ -115,6 +122,14 @@ export function newId(clock: Clock, prefix?: string): string {
   const stamp = new Date(clock.now()).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   const id = `${stamp}-${randomBytes(2).toString("hex")}`;
   return prefix ? `${prefix}-${id}` : id;
+}
+
+/** How long a command an agent runs may wait for work in the cloud: agents' shell tools give up at about two minutes. */
+export const AGENT_WAIT_MS = 90_000;
+
+/** What's left of an agent's wait that began at `began` (Date.now() time), so the work before the wait comes out of it. */
+export function waitLeft(began: number, now = Date.now()): number {
+  return Math.max(0, AGENT_WAIT_MS - (now - began));
 }
 
 /** Waits one poll, but never past `deadline`. Returns false, without waiting, once the deadline has passed. */

@@ -1,16 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { formatGpuTask, formatGpuTaskCancel, GPU_TASKS_ON_IMAGE, type GpuTasks } from "@rendr/core";
+import { formatGpuTask, formatGpuTaskCancel, GPU_TASKS_ON_IMAGE, waitLeft, type GpuTasks } from "@rendr/core";
 
 import { failure, text } from "./result.ts";
 
-const WAIT_MS = 90_000;
-
-/** What's left of a tool call's wait, counted from when the call began, so starting the machine comes out of it. */
-function waitLeft(began: number): number {
-  return Math.max(0, WAIT_MS - (Date.now() - began));
-}
 
 export interface TaskToolOptions {
   /** Offer the tools that start a GPU machine. Leave them off when the client can't ask the user first. */

@@ -183,6 +183,7 @@ test("start packs and uploads the scene, then starts one machine per chunk with 
   assert.deepEqual(alarm.ensured.map(([, minutes, then]) => [minutes, then]), [[30, "remove"], [30, "remove"]]);
   const record = JSON.parse((await storage.read(`jobs/${id}/job.json`))!);
   assert.deepEqual(record.chunks.map((chunk: { machineId: string }) => chunk.machineId), ["i-job-1", "i-job-2"]);
+  assert.match((await storage.read(`jobs/${id}/render-blender.py`)) ?? "", /def render_frames\(/, "the machines' Blender side is in storage");
 });
 
 test("when AWS runs out of machines part way, the ones it gave share the frames", async () => {

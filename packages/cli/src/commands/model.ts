@@ -2,6 +2,8 @@ import { parseArgs } from "node:util";
 
 import { createGpu, formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, loadConfig } from "@rendr/core";
 
+import { commandWaitLeft } from "../wait.ts";
+
 export const MODEL_HELP = `rendr model: run an open source model on rendr's GPU image
 
 The image does not include PyTorch or a model runner (/opt/rendr/model-runner) yet, so --yes is refused
@@ -24,15 +26,6 @@ Options
 Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 wrong usage
 `;
 
-/** Agents' shell tools usually stop a command after two minutes, so a wait ends before that. */
-const WAIT_MS = 90_000;
-/** Counted from here, so the work before a wait comes out of it. */
-const STARTED = Date.now();
-
-/** What's left of the command's wait. */
-function waitLeft(): number {
-  return Math.max(0, WAIT_MS - (Date.now() - STARTED));
-}
 
 function progress(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -81,7 +74,7 @@ export async function modelCommand(argv: string[]): Promise<number> {
       report(values.json, cancel, formatGpuTaskCancel(cancel));
       return 0;
     }
-    const task = await tasks.follow(id, { waitMs: values.wait ? waitLeft() : 0 });
+    const task = await tasks.follow(id, { waitMs: values.wait ? commandWaitLeft() : 0 });
     report(values.json, task, formatGpuTask(task));
     return task.done && !task.ok ? 1 : 0;
   }
@@ -95,7 +88,7 @@ export async function modelCommand(argv: string[]): Promise<number> {
     return 0;
   }
   const job = await tasks.startModel({ model: values.model, prompt: values.prompt }, progress);
-  const task = await tasks.follow(job, { waitMs: values.wait === false ? 0 : waitLeft() });
+  const task = await tasks.follow(job, { waitMs: values.wait === false ? 0 : commandWaitLeft() });
   report(values.json, task, formatGpuTask(task));
   return task.done && !task.ok ? 1 : 0;
 }

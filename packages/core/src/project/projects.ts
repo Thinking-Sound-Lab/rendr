@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { MACHINES, type MachineType } from "../cloud/catalog.ts";
+import { MACHINES, machineSpec, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
+import { downloadFiles } from "../cloud/downloads.ts";
 import { CloudError, errorText, withNote } from "../cloud/errors.ts";
 import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobMachineSnapshot, JobStorage, StoredFile } from "../cloud/machine.ts";
-import { launchTarget, machineOutcome, newId, startMachine, waitUntil, type LaunchTarget } from "../cloud/one-machine.ts";
+import { isFinished, launchTarget, machineOutcome, newId, startMachine, waitUntil, type LaunchTarget } from "../cloud/one-machine.ts";
 import { cloudFile } from "../cloud/startup-script.ts";
 import { projectScript, type ProjectAction } from "./scripts.ts";
 
@@ -65,6 +66,8 @@ export interface ProjectRender {
   framesRendered: number;
   framesTotal?: number;
   framesDownloaded: number;
+  /** Frames rendered but not downloaded yet, because this call ran out of time. The next status gets them. */
+  downloadsPending: boolean;
   outDir: string;
   /** True when the scene saves a video, which is made from the frames once they're all rendered. */
   video: boolean;
@@ -128,6 +131,8 @@ export interface CloudProjectsOptions {
   machineType: MachineType;
   /** The machine switches itself off after this many minutes without a step. */
   idleStopMinutes: number;
+  /** …and once it has been on this many hours, whatever it's doing. */
+  maxRunHours: number;
   pollMs?: number;
   /** How long `cancel` waits for the machine to stop the run before deleting the machine. */
   cancelWaitMs?: number;
@@ -136,6 +141,12 @@ export interface CloudProjectsOptions {
 
 const DEFAULT_POLL_MS = 10_000;
 const CANCEL_POLL_MS = 2_000;
+/** However short the wait, a status call downloads for this long: a preview, or a render's next frames. */
+const DOWNLOAD_BUDGET_MS = 60_000;
+/** A step other than a render goes to a machine only if it has this long before its max-hours shutdown. */
+const MIN_TIME_LEFT_MS = 30 * 60_000;
+/** A machine idle for this much less than its idle limit is about to switch itself off: a step isn't handed to it. */
+const IDLE_MARGIN_MS = 2 * 60_000;
 const DEFAULT_CANCEL_WAIT_MS = 30_000;
 const MAX_SCRIPT_CHARS = 1_000_000;
 const MAX_FRAME = 1_000_000;
@@ -151,6 +162,8 @@ interface RunOutcome {
   ok: boolean;
   failure?: string;
   machinesOn: number;
+  /** The type of a project machine that's on, if one is. */
+  machineType?: string;
   sceneReady: boolean;
   stdout?: string;
 }
@@ -189,7 +202,9 @@ export class CloudProjects {
     if (action === "render") {
       notes.push(
         "It renders the scene's frames (or the ones named) on the GPU, uploading each as it's written, and makes the scene's video from them if it saves one. " +
-          "`rendr project status` downloads them. Render a few frames first to see how long one takes.",
+          "`rendr project status` downloads them. Render a few frames first to see how long one takes. A render runs on a machine that " +
+          `has at least ${this.#options.maxRunHours / 2} of its ${this.#options.maxRunHours} hours left, and stops when the machine has been on ` +
+          `${this.#options.maxRunHours} hours: \`rendr render\` splits a longer one across machines.`,
       );
     }
     return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, idleStopMinutes: idle, notes };
@@ -256,10 +271,16 @@ export class CloudProjects {
   async follow(projectId: string, options: { runId?: string; waitMs?: number; out?: string } = {}): Promise<ProjectRun> {
     const project = await this.#project(projectId);
     const run = await this.#run(projectId, this.#runIdOf(project, options.runId));
-    const deadline = this.#clock.now() + (options.waitMs ?? 0);
+    const began = this.#clock.now();
+    const deadline = began + (options.waitMs ?? 0);
+    // Downloads stop with the wait too, so a call returns in time however many frames there are.
+    const downloadBy = Math.max(deadline, began + DOWNLOAD_BUDGET_MS);
     for (;;) {
-      const result = await this.#check(project, run, options.out);
-      if (result.done || !(await waitUntil(this.#clock, deadline, this.#pollMs))) return result;
+      const result = await this.#check(project, run, options.out, downloadBy);
+      const pending = result.render?.downloadsPending === true;
+      if (result.done && !pending) return result;
+      if (pending && this.#clock.now() < deadline) continue;
+      if (!(await waitUntil(this.#clock, deadline, this.#pollMs))) return result;
     }
   }
 
@@ -270,34 +291,34 @@ export class CloudProjects {
   async cancel(projectId: string, runId?: string): Promise<ProjectCancel> {
     const { storage } = this.#deps;
     const project = await this.#project(projectId);
-    const run = await this.#run(projectId, this.#runIdOf(project, runId));
+    let run = await this.#run(projectId, this.#runIdOf(project, runId));
     const status = () => storage.read(this.#runKey(projectId, run.id, "status"));
     const result: ProjectCancel = { projectId, runId: run.id, action: run.action, machines: [], alreadyDone: false };
-    if (finished(await status())) return { ...result, alreadyDone: true };
+    if (isFinished(await status())) return { ...result, alreadyDone: true };
 
     await storage.write(this.#runKey(projectId, run.id, "cancel"), "cancel");
     const deadline = this.#clock.now() + (this.#options.cancelWaitMs ?? DEFAULT_CANCEL_WAIT_MS);
     do {
-      if (finished(await status())) return result;
+      const text = await status();
+      // The machine marks it cancelled; any other last status means it finished first.
+      if (isFinished(text)) return { ...result, alreadyDone: text!.trim() !== "failed cancelled" };
     } while (await waitUntil(this.#clock, deadline, CANCEL_POLL_MS));
 
-    // The machine didn't stop the run (it hadn't started it, or it's stuck): delete it.
-    const machines = run.machineId ? await this.#deleteMachines(projectId, (machine) => machine.id === run.machineId) : [];
-    await this.#fail(run, "cancelled");
-    return { ...result, machines };
+    // The machine didn't stop the run: it hadn't started it, or it's stuck. Delete it. Read the run again first, in
+    // case rendr has named its machine since; if it still hasn't, the project's machine is the one being started for it.
+    run = await this.#run(projectId, run.id);
+    const machines = await this.#deleteMachines(projectId, (machine) => !run.machineId || machine.id === run.machineId);
+    return { ...result, machines, alreadyDone: !(await this.#markCancelled(run)) };
   }
 
   /** Switch the project's GPU machine off now, cancelling a run that's still going. The scene is kept. */
   async stop(projectId: string): Promise<ProjectStop> {
     const project = await this.#project(projectId);
+    // Whether the latest run is still going, asked before its machine goes: a run that already failed keeps its reason.
+    const latest = project.latestRun ? await this.#run(projectId, project.latestRun) : undefined;
+    const going = latest ? !(await this.#outcome(projectId, latest)).done : false;
     const result: ProjectStop = { projectId, machines: await this.#deleteMachines(projectId, () => true) };
-    if (project.latestRun) {
-      const run = await this.#run(projectId, project.latestRun);
-      if (!finished(await this.#deps.storage.read(this.#runKey(projectId, run.id, "status")))) {
-        await this.#fail(run, "cancelled");
-        result.cancelledRun = run.id;
-      }
-    }
+    if (latest && going && (await this.#markCancelled(latest))) result.cancelledRun = latest.id;
     return result;
   }
 
@@ -318,7 +339,13 @@ export class CloudProjects {
     extra: { files?: Record<string, string>; frame?: number; frames?: FrameSpan },
     onProgress: (message: string) => void,
   ): Promise<{ projectId: string; runId: string }> {
-    const [on] = await this.#liveMachines(projectId);
+    let [on] = await this.#liveMachines(projectId);
+    const why = on && (await this.#replaceReason(projectId, on, action));
+    if (on && why) {
+      await this.#deleteMachines(projectId, (machine) => machine.id === on!.id);
+      onProgress(`Switched off ${on.id}, the project's machine, since ${why}`);
+      on = undefined;
+    }
     // Checked before the run is recorded, so a missing image or firewall leaves nothing behind.
     const target = on ? undefined : await this.#target();
     const run = this.#newRun(projectId, action);
@@ -329,6 +356,35 @@ export class CloudProjects {
     if (on) onProgress(`Using ${on.id}, the project's GPU machine, which is already on`);
     else await this.#launch(projectId, run, target!, onProgress);
     return { projectId, runId: run.id };
+  }
+
+  /**
+   * Why `machine` shouldn't take an `action` step, so rendr switches it off and starts another, or undefined if it
+   * can. Only for a machine whose last run has finished: one still running keeps its machine, and the step is refused.
+   */
+  async #replaceReason(projectId: string, machine: JobMachineSnapshot, action: ProjectAction): Promise<string | undefined> {
+    const { storage } = this.#deps;
+    const project = await this.#project(projectId);
+    if (!project.latestRun) return undefined;
+    const statusKey = this.#runKey(projectId, project.latestRun, "status");
+    const status = (await storage.list(statusKey)).find((file) => file.key === statusKey);
+    if (!status || !isFinished(await storage.read(statusKey))) return undefined;
+
+    const wanted = MACHINES[this.#options.machineType].instanceType;
+    if (machine.type !== wanted) return `it's a ${machine.type} and rendr is set to use a ${wanted}`;
+    const now = this.#clock.now();
+    const maxMs = this.#options.maxRunHours * 3_600_000;
+    if (machine.startedAt) {
+      const left = maxMs - (now - machine.startedAt.getTime());
+      if (left < (action === "render" ? maxMs / 2 : MIN_TIME_LEFT_MS)) {
+        return `it switches itself off in ${Math.max(0, Math.round(left / 60_000))} minutes, when it has been on ${this.#options.maxRunHours} hours`;
+      }
+    }
+    // Idle since its last run finished, as far as rendr can tell.
+    if (status.modified && now - status.modified.getTime() > this.#options.idleStopMinutes * 60_000 - IDLE_MARGIN_MS) {
+      return "it's about to switch itself off for having nothing to do";
+    }
+    return undefined;
   }
 
   /**
@@ -376,7 +432,9 @@ export class CloudProjects {
     onProgress(`Starting the project's GPU machine, a ${spec.instanceType}`);
     let machineId: string;
     try {
-      // Its Blender side for previews and renders, shared with render machines: too big to go in its script.
+      // Its program, and the Blender side of previews and renders it shares with render machines. EC2 caps a
+      // startup script at 16 KB, so the machine downloads them.
+      await storage.write(`projects/${projectId}/machine/project-machine.py`, cloudFile("project-machine.py"));
       await storage.write(`projects/${projectId}/machine/render-blender.py`, cloudFile("render-blender.py"));
       machineId = await startMachine(this.#deps, {
         target,
@@ -411,12 +469,12 @@ export class CloudProjects {
 
   /** The project's machines that are on, or starting: the ones a step can be handed to. */
   async #liveMachines(projectId: string): Promise<JobMachineSnapshot[]> {
-    return (await this.#deps.machines.list(projectId)).filter((machine) => machine.state === "starting" || machine.state === "running");
+    return (await this.#deps.machines.list(projectId)).filter(isLive);
   }
 
   async #deleteMachines(projectId: string, which: (machine: JobMachineSnapshot) => boolean): Promise<string[]> {
     const { machines, alarm } = this.#deps;
-    const doomed = (await machines.list(projectId)).filter(which);
+    const doomed = (await this.#liveMachines(projectId)).filter(which);
     for (const machine of doomed) {
       await machines.remove(machine.id);
       await alarm.remove(machine.id);
@@ -428,6 +486,21 @@ export class CloudProjects {
     await this.#deps.storage.write(this.#runKey(run.projectId, run.id, "status"), `failed ${reason.replace(/\s+/g, " ")}`).catch(() => {});
   }
 
+  /**
+   * Marks the run cancelled unless it has finished. Written only if the status hasn't changed since it was read, so
+   * a last status the machine writes meanwhile isn't replaced. Returns false if the run had finished.
+   */
+  async #markCancelled(run: RunRecord): Promise<boolean> {
+    const { storage } = this.#deps;
+    const key = this.#runKey(run.projectId, run.id, "status");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const current = await storage.readVersioned(key);
+      if (isFinished(current?.text)) return false;
+      if (await storage.writeIf(key, "failed cancelled", current?.version)) return true;
+    }
+    return false;
+  }
+
   /** Whether scene.blend is in storage. A list, not a download: the file can be larger than this process should hold. */
   async #sceneExists(projectId: string): Promise<boolean> {
     const key = `projects/${projectId}/scene.blend`;
@@ -435,7 +508,7 @@ export class CloudProjects {
     return files.some((file) => file.key === key);
   }
 
-  async #check(project: ProjectRecord, run: RunRecord, out?: string): Promise<ProjectRun> {
+  async #check(project: ProjectRecord, run: RunRecord, out: string | undefined, downloadBy: number): Promise<ProjectRun> {
     const outcome = await this.#outcome(project.id, run);
     let ok = outcome.ok;
     let failure = outcome.failure;
@@ -443,11 +516,11 @@ export class CloudProjects {
     let render: ProjectRender | undefined;
     if (outcome.done && ok && run.action === "preview") {
       const target = out ?? join(homedir(), ".rendr", "projects", project.id, `${run.id}.png`);
-      if (await this.#downloadPreview(project.id, run.id, target)) image = target;
+      if (await this.#downloadPreview(project.id, run.id, target, downloadBy)) image = target;
       else [ok, failure] = [false, "the preview is missing from storage"];
     }
     if (run.action === "render") {
-      render = await this.#followRender(project.id, run.id, outcome.done, out ?? join(homedir(), ".rendr", "projects", project.id, run.id));
+      render = await this.#followRender(project.id, run.id, outcome.done, out ?? join(homedir(), ".rendr", "projects", project.id, run.id), downloadBy);
     }
     const result: ProjectRun = {
       projectId: project.id,
@@ -459,7 +532,8 @@ export class CloudProjects {
       sceneKey: `projects/${project.id}/scene.blend`,
       sceneReady: outcome.sceneReady,
       machinesOn: outcome.machinesOn,
-      usdPerHour: MACHINES[this.#options.machineType].onDemandUsdPerHour,
+      // The machine that's on, which may not be the configured type until the next step replaces it.
+      usdPerHour: machineSpec(outcome.machineType ?? "")?.onDemandUsdPerHour ?? MACHINES[this.#options.machineType].onDemandUsdPerHour,
       idleStopMinutes: this.#options.idleStopMinutes,
     };
     if (outcome.stdout !== undefined) result.stdout = outcome.stdout.slice(-32_000);
@@ -470,11 +544,11 @@ export class CloudProjects {
   }
 
   /** False when the machine saved no preview. Skips the download when `target` already has it. */
-  async #downloadPreview(projectId: string, runId: string, target: string): Promise<boolean> {
+  async #downloadPreview(projectId: string, runId: string, target: string, downloadBy: number): Promise<boolean> {
     const key = this.#runKey(projectId, runId, "preview.png");
     const file = (await this.#deps.storage.list(key)).find((stored) => stored.key === key);
     if (!file) return false;
-    await this.#download(projectId, runId, file, target);
+    await this.#download(projectId, runId, [file], () => target, downloadBy);
     return true;
   }
 
@@ -482,42 +556,43 @@ export class CloudProjects {
    * A render's frames, downloaded as they arrive. For a scene that saves a video, only the video downloads, once
    * it's made; if making it failed, the frames do.
    */
-  async #followRender(projectId: string, runId: string, done: boolean, outDir: string): Promise<ProjectRender> {
+  async #followRender(projectId: string, runId: string, done: boolean, outDir: string, downloadBy: number): Promise<ProjectRender> {
     const { storage } = this.#deps;
     const info = parseRender(await storage.read(this.#runKey(projectId, runId, "render.json")));
     const frames = await storage.list(this.#runKey(projectId, runId, "frames/"));
     const videoStatus = info.video ? (await storage.read(this.#runKey(projectId, runId, "video.status")))?.trim() : undefined;
-    const render: ProjectRender = { ...info.span, framesRendered: frames.length, framesDownloaded: 0, outDir, video: info.video };
+    const render: ProjectRender = { ...info.span, framesRendered: frames.length, framesDownloaded: 0, downloadsPending: false, outDir, video: info.video };
     if (info.span) render.framesTotal = Math.floor((info.span.end - info.span.start) / info.span.step) + 1;
     if (videoStatus?.startsWith("failed")) render.videoFailure = videoStatus.slice("failed".length).trim() || "unknown error";
     else if (done && info.video && videoStatus !== "done") render.videoFailure = "the machine didn't make it";
 
     if (videoStatus === "done") {
-      for (const file of await storage.list(this.#runKey(projectId, runId, "video/"))) {
-        render.videoFile = join(outDir, basename(file.key));
-        await this.#download(projectId, runId, file, render.videoFile);
-      }
-      if (!render.videoFile) render.videoFailure = "the video is missing from storage";
+      const [file] = await storage.list(this.#runKey(projectId, runId, "video/"));
+      if (file) {
+        const { complete } = await this.#download(projectId, runId, [file], () => join(outDir, basename(file.key)), downloadBy);
+        if (complete) render.videoFile = join(outDir, basename(file.key));
+        else render.downloadsPending = true;
+      } else render.videoFailure = "the video is missing from storage";
     }
     if (!info.video || render.videoFailure) {
-      for (const file of frames) await this.#download(projectId, runId, file, join(outDir, basename(file.key)));
-      render.framesDownloaded = frames.length;
+      const { inPlace, complete } = await this.#download(projectId, runId, frames, (file) => join(outDir, basename(file.key)), downloadBy);
+      render.framesDownloaded = inPlace;
+      render.downloadsPending = !complete;
     }
     return render;
   }
 
-  /** Downloads `file` to `target` unless it's already there. A local failure says so, instead of failing the run. */
-  async #download(projectId: string, runId: string, file: StoredFile, target: string): Promise<void> {
-    if (existsSync(target) && statSync(target).size === file.size) return;
-    try {
-      mkdirSync(dirname(target), { recursive: true });
-      await this.#deps.storage.download(file.key, target);
-    } catch (error) {
-      throw new CloudError(
-        "download-failed",
-        `The machine finished ${basename(file.key)}, but rendr couldn't save it to ${target}: ${errorText(error)} Run \`rendr project status ${projectId} --run ${runId}\` again to retry the download; there's no need to run the step again.`,
-      );
-    }
+  /** Downloads what isn't here yet, until `downloadBy`. A local failure says so, instead of failing the run. */
+  #download(projectId: string, runId: string, files: StoredFile[], targetOf: (file: StoredFile) => string, downloadBy: number) {
+    return downloadFiles(this.#deps.storage, files, targetOf, {
+      clock: this.#clock,
+      deadline: downloadBy,
+      failure: (file, target, error) =>
+        new CloudError(
+          "download-failed",
+          `The machine finished ${basename(file.key)}, but rendr couldn't save it to ${target}: ${errorText(error)} Run \`rendr project status ${projectId} --run ${runId}\` again to retry the download; there's no need to run the step again.`,
+        ),
+    });
   }
 
   async #outcome(projectId: string, run: RunRecord): Promise<RunOutcome> {
@@ -525,15 +600,20 @@ export class CloudProjects {
     const sceneKey = `projects/${projectId}/scene.blend`;
     // A machine writes its stdout and scene, then its status, and may then switch off. These read in the other
     // order, so whatever an earlier read saw, the later ones see what the machine wrote before it.
-    const live = await this.#liveMachines(projectId);
+    const listed = await this.#deps.machines.list(projectId);
+    const live = listed.filter(isLive);
+    // A machine the cloud lists as switching off won't start or finish anything: no need to wait for it to go.
+    const gone = run.machineId !== undefined && listed.some((machine) => machine.id === run.machineId && !isLive(machine));
     const statusText = await storage.read(this.#runKey(projectId, run.id, "status"));
-    const [stdout, listed] = await Promise.all([storage.read(this.#runKey(projectId, run.id, "stdout")), storage.list(sceneKey)]);
-    const sceneReady = listed.some((file) => file.key === sceneKey);
+    const [stdout, scenes] = await Promise.all([storage.read(this.#runKey(projectId, run.id, "stdout")), storage.list(sceneKey)]);
+    const sceneReady = scenes.some((file) => file.key === sceneKey);
     const on = run.machineId ? live.some((machine) => machine.id === run.machineId) : live.length > 0;
     const age = this.#clock.now() - Date.parse(run.createdAt);
-    let { done, ok, failure } = machineOutcome({ status: statusText, machineId: run.machineId, on, age });
+    let { done, ok, failure } = machineOutcome({ status: statusText, machineId: run.machineId, on, age, gone });
     if (done && ok && (run.action === "init" || run.action === "exec") && !sceneReady) [ok, failure] = [false, "the scene is missing from storage"];
-    return { done, ok, failure, machinesOn: live.length, sceneReady, stdout };
+    const outcome: RunOutcome = { done, ok, failure, machinesOn: live.length, sceneReady, stdout };
+    if (live[0]) outcome.machineType = live[0].type;
+    return outcome;
   }
 
   async #project(id: string): Promise<ProjectRecord> {
@@ -602,9 +682,9 @@ function isFrame(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value <= MAX_FRAME;
 }
 
-function finished(status: string | undefined): boolean {
-  const text = status?.trim();
-  return text === "done" || Boolean(text?.startsWith("failed"));
+/** On, or starting: a machine a step can be handed to. */
+function isLive(machine: JobMachineSnapshot): boolean {
+  return machine.state === "starting" || machine.state === "running";
 }
 
 /** runs/<run>/render.json, as the machine writes it. Anything else counts as not written yet. */

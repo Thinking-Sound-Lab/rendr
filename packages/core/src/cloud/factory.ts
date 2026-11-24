@@ -80,7 +80,7 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
     ),
     projects: new CloudProjects(
       { machines: jobMachines, images, network, storage, alarm },
-      { machineType: config.machine, idleStopMinutes: config.idleStopMinutes },
+      { machineType: config.machine, idleStopMinutes: config.idleStopMinutes, maxRunHours: config.maxRunHours },
     ),
     tasks: new GpuTasks(
       { machines: jobMachines, images, network, storage, alarm },

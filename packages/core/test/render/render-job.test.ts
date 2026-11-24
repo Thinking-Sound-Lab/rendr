@@ -86,6 +86,7 @@ before(async () => {
   mkdirSync(join(dir, "store", "job", "scene"), { recursive: true });
   copyFileSync(scene, join(dir, "store", "job", "scene", "scene.blend"));
   writeFileSync(join(dir, "store", "job", "scene", "manifest.json"), JSON.stringify({ blend: "shot.blend", files: [] }));
+  copyFileSync(join(blenderScriptsDir(), "..", "cloud", "render-blender.py"), join(dir, "store", "job", "render-blender.py"));
   store = standInStore(join(dir, "store"));
   await new Promise<void>((resolve) => store.listen(0, "127.0.0.1", resolve));
   jobUrl = `http://127.0.0.1:${(store.address() as AddressInfo).port}/job`;

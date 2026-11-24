@@ -37,6 +37,7 @@ function renderLines(run: ProjectRun): string[] {
   else if (render.video && !render.videoFailure) lines.push(run.done ? "" : "The video is made once every frame is rendered, and downloads then.");
   if (render.videoFailure) lines.push(`The video wasn't made (${render.videoFailure}), so the frames download instead.`);
   if (render.framesDownloaded > 0) lines.push(`${render.framesDownloaded} frames in ${render.outDir}`);
+  if (render.downloadsPending) lines.push(`More is ready to download: run \`rendr project status ${run.projectId}\` again for the rest.`);
   return lines.filter(Boolean);
 }
 

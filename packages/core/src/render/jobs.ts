@@ -6,6 +6,8 @@ import type { ScenePacker } from "../blender/pack.ts";
 import { MACHINES, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
 import { CloudError } from "../cloud/errors.ts";
+import { downloadFiles } from "../cloud/downloads.ts";
+import { cloudFile } from "../cloud/startup-script.ts";
 import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobStorage } from "../cloud/machine.ts";
 import { launchTarget, machineOutcome, newId, startMachine, waitUntil } from "../cloud/one-machine.ts";
 import type { SceneCheck } from "../scene/check-file.ts";
@@ -248,6 +250,8 @@ export class RenderJobs {
     if (files.length) onProgress(`Uploading ${files.length} file${files.length === 1 ? "" : "s"} Blender can't pack`);
     for (const { key, path } of files) await storage.upload(`${folder}/${key}`, join(dirname(plan.file), path));
     await storage.write(`${folder}/scene/manifest.json`, JSON.stringify({ blend: basename(plan.file), files }));
+    // The machines' Blender side, shared with project machines. Too big to go in their startup script.
+    await storage.write(`${folder}/render-blender.py`, cloudFile("render-blender.py"));
 
     const video = plan.video !== null;
     const record: JobRecord = {
@@ -404,12 +408,7 @@ export class RenderJobs {
 
     // Without the video, the frames are what the user gets.
     const downloadFrames = !job.video || video?.state === "failed";
-    if (downloadFrames) {
-      for (const frame of frames) {
-        const target = join(outDir, basename(frame.key));
-        if (!existsSync(target) || statSync(target).size !== frame.size) await storage.download(frame.key, target);
-      }
-    }
+    if (downloadFrames) await downloadFiles(storage, frames, (frame) => join(outDir, basename(frame.key)));
 
     const done = chunksDone && (!video || video.state === "done" || video.state === "failed");
     return {
@@ -433,7 +432,7 @@ export class RenderJobs {
     const [file] = await this.#deps.storage.list(`${folder}/video/`);
     if (!file) return undefined;
     const target = join(outDir, basename(file.key));
-    if (!existsSync(target) || statSync(target).size !== file.size) await this.#deps.storage.download(file.key, target);
+    await downloadFiles(this.#deps.storage, [file], () => target);
     return target;
   }
 

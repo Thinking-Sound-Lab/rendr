@@ -6,6 +6,7 @@
 # deletes it. The file layout under JOB_URL is a contract with src/render/jobs.ts:
 #   scene/manifest.json      {"blend": "<file name>", "files": [{"key": "scene/files/0", "path": "<relative path>"}]}
 #   scene/scene.blend        the packed scene; files listed in the manifest go next to it
+#   render-blender.py        cloud/render-blender.py, the Blender side of rendering
 #   chunks.json              {"start", "end", "step", "chunks": [[first, last], ...]}: the job's frames and each
 #                            machine's share, put once rendr has started every machine AWS would give it, so
 #                            machines wait for it (after downloading the scene)
@@ -145,6 +146,8 @@ def render_chunk():
     if not gpu_working():
         report("failed this machine's GPU isn't working (nvidia-smi found none), so nothing was rendered")
         return False
+    # The Blender side, shared with project machines, is in storage: EC2 caps this script at 16 KB.
+    call("GET", "render-blender.py", into="/opt/rendr-blender.py")
     manifest = json.loads(call("GET", "scene/manifest.json"))
     blend = place(manifest["blend"])
     call("GET", "scene/scene.blend", into=blend)
@@ -206,10 +209,6 @@ if rendered and video == "1":
     except Exception:
         # rendr sees every chunk done and no video, and reports it; this machine's log says why.
         traceback.print_exc()
-PYTHON
-
-cat > /opt/rendr-blender.py <<'PYTHON'
-{{RENDER_BLENDER}}
 PYTHON
 
 python3 /opt/rendr-job.py "$JOB_URL" "$CHUNK" "$VIDEO" >/var/log/rendr-job.log 2>&1

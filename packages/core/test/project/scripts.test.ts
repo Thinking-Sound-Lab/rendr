@@ -14,23 +14,23 @@ function pythonPrograms(script: string): string[] {
   return [...script.matchAll(/cat > \/opt\/(rendr-[a-z]+\.py) <<'PYTHON'\n([\s\S]*?)\nPYTHON\n/g)].map((match) => match[2]!);
 }
 
-test("the project script names its project, fits in EC2 user data, parses, and switches the machine off if it crashes", () => {
+/** A Python program from core's cloud/ folder compiles. */
+function compiles(name: string): string {
+  const source = readFileSync(join(blenderScriptsDir(), "..", "cloud", name), "utf8");
+  const dir = mkdtempSync(join(tmpdir(), "rendr-py-"));
+  writeFileSync(join(dir, name), source);
+  execFileSync("python3", ["-m", "py_compile", join(dir, name)]);
+  return source;
+}
+
+test("the project script downloads the machine's program, is small, parses, and switches the machine off if it ends", () => {
   const script = projectScript({ projectUrl: PROJECT });
   assert.match(script, new RegExp(`^PROJECT_URL="${PROJECT.replaceAll(".", "\\.")}"$`, "m"));
   assert.doesNotMatch(script, /\{\{\w+\}\}/);
-  // The scene goes up and down without being read into memory, and only this machine's runs are done.
-  assert.match(script, /shutil\.copyfileobj/);
-  assert.match(script, /owner == me/);
-  assert.match(script, /PREVIEW_SAMPLES = 128/);
+  assert.match(script, /"\$PROJECT_URL\/machine\/project-machine\.py"/);
   assert.match(script, /shutdown -h now\n?$/);
-  assert.ok(Buffer.byteLength(script) <= 16 * 1024);
+  assert.ok(Buffer.byteLength(script) <= 8 * 1024, "far from EC2's 16 KB, since the program isn't in it");
   execFileSync("bash", ["-n"], { input: script });
-  const programs = pythonPrograms(script);
-  assert.equal(programs.length, 1);
-  const dir = mkdtempSync(join(tmpdir(), "rendr-project-py-"));
-  const file = join(dir, "rendr-project.py");
-  writeFileSync(file, programs[0]!);
-  execFileSync("python3", ["-m", "py_compile", file]);
 });
 
 test("the project script refuses an address that could break it", () => {
@@ -38,15 +38,16 @@ test("the project script refuses an address that could break it", () => {
   assert.throws(() => projectScript({ projectUrl: "http://x.example/projects/p-20261118-100000-a1b2" }));
 });
 
-test("the Blender side that project and render machines share parses, and the render script carries it", () => {
-  const helper = readFileSync(join(blenderScriptsDir(), "..", "cloud", "render-blender.py"), "utf8");
-  const dir = mkdtempSync(join(tmpdir(), "rendr-helper-py-"));
-  const file = join(dir, "render-blender.py");
-  writeFileSync(file, helper);
-  execFileSync("python3", ["-m", "py_compile", file]);
+test("the programs machines download compile: the project machine's, and the Blender side it shares with render machines", () => {
+  const program = compiles("project-machine.py");
+  // The scene goes up and down without being read into memory, and only this machine's runs are done.
+  assert.match(program, /shutil\.copyfileobj/);
+  assert.match(program, /owner == me/);
+  assert.match(program, /PREVIEW_SAMPLES = 128/);
+  assert.match(compiles("render-blender.py"), /def still\(/);
   const script = jobScript({ jobUrl: "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com/jobs/20261118-100000-a1b2", chunk: 0, video: true });
-  assert.ok(script.includes(helper.trimEnd()));
-  assert.ok(Buffer.byteLength(script) <= 16 * 1024);
+  assert.match(script, /call\("GET", "render-blender\.py", into="\/opt\/rendr-blender\.py"\)/);
+  assert.ok(Buffer.byteLength(script) <= 12 * 1024, "well under EC2's 16 KB, since the Blender side isn't in it");
 });
 
 test("the GPU task script names the missing program, fits in EC2 user data, parses, and shuts the machine down", () => {

@@ -5,6 +5,8 @@ import { parseArgs } from "node:util";
 
 import { createGpu, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop, loadConfig, type FrameSpan, type ProjectAction } from "@rendr/core";
 
+import { commandWaitLeft } from "../wait.ts";
+
 export const PROJECT_HELP = `rendr project: one .blend in the cloud, built and rendered on one GPU machine
 
 A project is a single scene in rendr's storage. Blender runs on the project's GPU machine, booted from
@@ -46,15 +48,6 @@ Options
 Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 wrong usage
 `;
 
-/** Agents' shell tools usually stop a command after two minutes, so a wait ends before that. */
-const WAIT_MS = 90_000;
-/** Counted from here, so the work before a wait comes out of it. */
-const STARTED = Date.now();
-
-/** What's left of the command's wait. */
-function waitLeft(): number {
-  return Math.max(0, WAIT_MS - (Date.now() - STARTED));
-}
 
 function progress(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -128,7 +121,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
     return 0;
   }
   if (action === "status") {
-    const run = await projects.follow(id!, { runId: values.run, waitMs: wait ? waitLeft() : 0, out: values.out });
+    const run = await projects.follow(id!, { runId: values.run, waitMs: wait ? commandWaitLeft() : 0, out: values.out });
     report(values.json, run, formatProjectRun(run));
     return run.done && !run.ok ? 1 : 0;
   }
@@ -164,7 +157,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
   } else {
     started = await projects.render(id!, frames, progress);
   }
-  const run = await projects.follow(started.projectId, { runId: started.runId, waitMs: wait ? waitLeft() : 0, out: values.out });
+  const run = await projects.follow(started.projectId, { runId: started.runId, waitMs: wait ? commandWaitLeft() : 0, out: values.out });
   report(values.json, run, formatProjectRun(run));
   return run.done && !run.ok ? 1 : 0;
 }

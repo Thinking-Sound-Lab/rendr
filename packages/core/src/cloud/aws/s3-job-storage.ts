@@ -140,7 +140,9 @@ export class S3JobStorage implements JobStorage {
       const page = await call(this.#settings, "list S3 files", () =>
         this.#s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token, ExpectedBucketOwner: owner })),
       );
-      for (const object of page.Contents ?? []) if (object.Key) files.push({ key: object.Key, size: object.Size ?? 0 });
+      for (const object of page.Contents ?? []) {
+        if (object.Key) files.push({ key: object.Key, size: object.Size ?? 0, ...(object.LastModified ? { modified: object.LastModified } : {}) });
+      }
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token);
     return files;

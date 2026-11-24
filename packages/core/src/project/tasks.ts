@@ -5,7 +5,7 @@ import { MACHINES, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
 import { CloudError, errorText } from "../cloud/errors.ts";
 import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobStorage } from "../cloud/machine.ts";
-import { launchTarget, machineOutcome, newId, startMachine, waitUntil } from "../cloud/one-machine.ts";
+import { isFinished, launchTarget, machineOutcome, newId, startMachine, waitUntil } from "../cloud/one-machine.ts";
 import { taskScript, type GpuTaskKind } from "./scripts.ts";
 
 /**
@@ -158,8 +158,7 @@ export class GpuTasks {
       await alarm.remove(machine.id);
     }
     // Read after the machines are gone, so a status written just before is seen.
-    const status = (await storage.read(`jobs/tasks/${task.id}/status`))?.trim();
-    const alreadyDone = status === "done" || Boolean(status?.startsWith("failed"));
+    const alreadyDone = isFinished(await storage.read(`jobs/tasks/${task.id}/status`));
     if (!alreadyDone) await storage.write(`jobs/tasks/${task.id}/status`, "failed cancelled");
     if (task.machineId) await alarm.remove(task.machineId);
     return { id: task.id, kind: task.kind, machines: live.map((machine) => machine.id), alreadyDone };

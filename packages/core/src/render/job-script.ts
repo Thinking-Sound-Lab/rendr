@@ -1,4 +1,4 @@
-import { cloudFile, startupScript, wholeNumber } from "../cloud/startup-script.ts";
+import { startupScript, wholeNumber } from "../cloud/startup-script.ts";
 
 /* The values rendr fills into cloud/render-job.sh. Its file layout is described at the top of that script. */
 
@@ -24,7 +24,5 @@ export function jobScript(options: JobScriptOptions): string {
     JOB_URL: options.jobUrl,
     CHUNK: wholeNumber(options.chunk, "chunk", 0),
     VIDEO: options.video ? "1" : "0",
-    // The Blender side, shared with project machines, which download it instead (their script would pass 16 KB).
-    RENDER_BLENDER: cloudFile("render-blender.py").trimEnd(),
   });
 }

@@ -98,6 +98,8 @@ export interface JobMachines {
 export interface StoredFile {
   key: string;
   size: number;
+  /** When it was last written, if storage says. */
+  modified?: Date;
 }
 
 /** Where render jobs keep their files: scenes going up, frames coming back. Keys are "/"-separated paths. */

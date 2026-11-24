@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { createGpu, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop, loadConfig, type FrameSpan, type ProjectAction } from "@rendr/core";
 
+import { machineOption } from "../machine.ts";
 import { commandWaitLeft } from "../wait.ts";
 
 export const PROJECT_HELP = `rendr project: one .blend in the cloud, built and rendered on one GPU machine
@@ -37,6 +38,8 @@ Options
   --script <file>    Blender Python to run. bpy is available; the scene is saved afterwards
   --frame <n>        Preview this frame instead of the scene's current frame
   --frames <a>-<b>   Render these frames instead of the scene's range
+  --machine <type>   Run on this GPU type (g7e.2xlarge, g6e.xlarge, g6.xlarge, g5.xlarge). The project keeps it
+                     for its next steps. If AWS has no free machines of a type, rendr lists the others to pick
   --run <id>         Check or cancel this run instead of the latest
   --out <path>       The preview's file, the render's folder, or the scene's file
                      (default: ~/.rendr/projects/<id>/...)
@@ -67,6 +70,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
       script: { type: "string" },
       frame: { type: "string" },
       frames: { type: "string" },
+      machine: { type: "string" },
       run: { type: "string" },
       out: { type: "string" },
       wait: { type: "boolean" },
@@ -99,12 +103,14 @@ export async function projectCommand(argv: string[]): Promise<number> {
     process.stderr.write(`Use --frames <start>-<end>.\n\n${PROJECT_HELP}`);
     return 2;
   }
+  const machine = machineOption(values.machine);
+  if (machine === null) return 2;
   if ((action === "exec" || action === "preview" || action === "render" || action === "init") && !values.yes) {
     if (action === "exec" && !values.script) {
       process.stderr.write(`rendr project exec needs --script <file.py>.\n\n${PROJECT_HELP}`);
       return 2;
     }
-    const plan = createGpu(loadConfig()).projects.plan(action as ProjectAction);
+    const plan = createGpu(loadConfig()).projects.plan(action as ProjectAction, machine);
     report(values.json, plan, formatProjectPlan(plan));
     return 0;
   }
@@ -138,7 +144,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
 
   let started: { projectId: string; runId: string };
   if (action === "init") {
-    started = await projects.init(values.name, progress, id);
+    started = await projects.init(values.name, progress, id, machine);
   } else if (action === "exec") {
     if (!values.script) {
       process.stderr.write(`rendr project exec needs --script <file.py>.\n\n${PROJECT_HELP}`);
@@ -151,11 +157,11 @@ export async function projectCommand(argv: string[]): Promise<number> {
       process.stderr.write(`Can't read ${values.script}.\n`);
       return 1;
     }
-    started = await projects.exec(id!, script, progress);
+    started = await projects.exec(id!, script, progress, machine);
   } else if (action === "preview") {
-    started = await projects.preview(id!, frame, progress);
+    started = await projects.preview(id!, frame, progress, machine);
   } else {
-    started = await projects.render(id!, frames, progress);
+    started = await projects.render(id!, frames, progress, machine);
   }
   const run = await projects.follow(started.projectId, { runId: started.runId, waitMs: wait ? commandWaitLeft() : 0, out: values.out });
   report(values.json, run, formatProjectRun(run));

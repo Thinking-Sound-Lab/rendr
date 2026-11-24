@@ -1,5 +1,6 @@
 import { machineSpec } from "./catalog.ts";
 import { systemClock, type Clock } from "./clock.ts";
+import { withOtherMachines } from "./capacity.ts";
 import { CloudError } from "./errors.ts";
 import {
   ALARM_GRACE_MINUTES,
@@ -121,13 +122,19 @@ export class GpuService {
     }
 
     const placements = await network.placements(machineType);
-    const firewallId = await network.findFirewall(placements[0]!.networkId);
+    if (!placements[0]) {
+      throw await withOtherMachines(new CloudError("not-offered", `AWS doesn't offer ${machineType} here.`), network, machineType);
+    }
+    const firewallId = await network.findFirewall(placements[0].networkId);
     if (!firewallId) {
       throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
     }
-    const id = await launchInAnyZone(placements, machineType, (placement) =>
-      machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId }),
-    );
+    let id: string;
+    try {
+      id = await launchInAnyZone(placements, machineType, (placement) => machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId }));
+    } catch (error) {
+      throw await withOtherMachines(error, network, machineType);
+    }
     try {
       await alarm.ensure(id, idleStopMinutes + ALARM_GRACE_MINUTES, "remove");
     } catch (error) {

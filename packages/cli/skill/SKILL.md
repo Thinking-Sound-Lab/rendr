@@ -117,6 +117,10 @@ rendr gpu remove --yes      # delete the image and any machine
   `rendr job <id> --cancel`, `rendr model cancel`, `rendr lora cancel`) are free and stop spending.
 - Run `rendr project stop <id>` when the user is done with a project for now, rather than leave the machine on
   until its idle timer.
+- When rendr says AWS has no free machines of a GPU type (or doesn't offer it), it lists the other GPU types it can
+  use there, with their prices. Show the user that list and ask which to use, or whether to wait and try again; don't
+  pick for them. Then run the same command with `--machine <type>`. A project keeps the type it was given for its
+  next steps.
 - Never run Blender on this computer yourself. Build, preview and render a scene with `rendr project`. A `.blend`
   that's already on this computer renders with `rendr check` and `rendr render`, which open it in this computer's
   Blender, headless and with its scripts off, only to inspect and pack it.

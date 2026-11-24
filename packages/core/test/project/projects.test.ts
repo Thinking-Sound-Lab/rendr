@@ -433,7 +433,7 @@ test("a machine of another type than rendr is set to use is replaced, and status
   assert.deepEqual(w.machines.removed, ["i-job-1"]);
   assert.equal(runRecord(w, projectId, exec.runId).machineId, "i-job-2");
   assert.equal(w.machines.launched[1]!.machineType, "g7e.2xlarge");
-  assert.match(progress.join("\n"), /Switched off i-job-1, .* it's a g6e\.xlarge and rendr is set to use a g7e\.2xlarge/);
+  assert.match(progress.join("\n"), /Switched off i-job-1, .* it's a g6e\.xlarge and the project uses a g7e\.2xlarge/);
 });
 
 test("a step goes to a machine only if it has time left before its max-hours shutdown, and a render needs half of it", async () => {
@@ -668,4 +668,36 @@ test("stop deletes a stopped machine too, since its disk is still billed", async
   const stop = await w.projects.stop(projectId);
   assert.deepEqual(stop.machines, ["i-job-1"]);
   assert.deepEqual(w.machines.machines, []);
+});
+
+test("when AWS has none of the project's GPU free, rendr says so, lists the others, and runs on the one picked from then on", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  w.machines.machines = [];
+  w.machines.free = 0;
+  await assert.rejects(
+    w.projects.exec(projectId, "import bpy\n"),
+    (error: CloudError) =>
+      error.code === "no-capacity" &&
+      /no free g7e\.2xlarge .* so nothing was started or charged/.test(error.message) &&
+      error.message.includes("  g6.xlarge (L4, 24 GB, $0.80/hour)") &&
+      error.message.includes("  g6e.xlarge (L40S, 45 GB, $1.86/hour)") &&
+      !/^  g7e/m.test(error.message) &&
+      /--machine <type>/.test(error.message),
+  );
+  assert.doesNotMatch((await w.projects.follow(projectId)).failure ?? "", /\n/, "the run keeps a one-line reason");
+
+  w.machines.free = Infinity;
+  assert.equal(w.projects.plan("exec", "g6.xlarge").machineType, "g6.xlarge");
+  const exec = await w.projects.exec(projectId, "import bpy\n", () => {}, "g6.xlarge");
+  assert.equal(w.machines.launched.at(-1)!.machineType, "g6.xlarge");
+  assert.equal(runRecord(w, projectId, exec.runId).machineType, "g6.xlarge");
+  const project = JSON.parse((await w.storage.read(`projects/${projectId}/project.json`))!);
+  assert.deepEqual([project.machineType, project.usdPerHour], ["g6.xlarge", MACHINES["g6.xlarge"].onDemandUsdPerHour]);
+  await finish(w, projectId, exec.runId);
+
+  const launched = w.machines.launched.length;
+  await w.projects.preview(projectId);
+  assert.equal(w.machines.launched.length, launched, "the next step goes to the L4 that's on, not a new g7e");
+  assert.equal((await w.projects.follow(projectId)).usdPerHour, MACHINES["g6.xlarge"].onDemandUsdPerHour);
 });

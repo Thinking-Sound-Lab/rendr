@@ -49,6 +49,7 @@ export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
 export { AGENT_WAIT_MS, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
 export { alreadyDownloaded, downloadFiles } from "./cloud/downloads.ts";
+export { describeMachine, machineTypeNamed, withOtherMachines } from "./cloud/capacity.ts";
 export { createGpu, type Gpu } from "./cloud/factory.ts";
 export { formatGpuStatus, formatSetupPlan, formatSetupResult } from "./cloud/format.ts";
 export { GpuService, type GpuServiceDeps, type GpuServiceOptions, type GpuState, type GpuStatus } from "./cloud/gpu-service.ts";

@@ -42,6 +42,11 @@ local Mac.
  (`jobs/tasks/<id>/`, `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner` or
  `/opt/rendr/lora-train`, so `GPU_TASKS_ON_IMAGE` is empty and starting one is refused before anything is created
  (the MCP server leaves out `model_run` and `lora_train`).
+ - When AWS can't start the configured GPU type (none free in any zone, or not offered in the region), the error
+ says nothing was started and lists the other catalog types the region offers, with prices (`src/cloud/capacity.ts`,
+ used by projects, render jobs and `gpu start`). The user picks one: `--machine <type>` on `rendr project`, `rendr
+ render` and `rendr gpu start`, `machine` on the MCP tools. A project keeps the type it was last given (in
+ `project.json`), so its next steps don't swap it back.
  - `src/cloud/one-machine.ts` is what render jobs, projects and GPU tasks share: `launchTarget` (image, zones,
  firewall, storage, checked before anything is recorded), `startMachine` (a machine with its backstop alarm, or
  none), and `machineOutcome` (done or failed, from what a machine wrote). List the machines before reading a

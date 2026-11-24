@@ -1,6 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { formatGpuStatus, type GpuService, type GpuStatus } from "@rendr/core";
+import { z } from "zod";
+
+import { formatGpuStatus, MACHINES, type GpuService, type GpuStatus, type MachineType } from "@rendr/core";
 
 import { failure, text } from "./result.ts";
 
@@ -19,10 +21,10 @@ const START_WAIT_MS = 90_000;
  * Agents can check, start and stop the GPU machine. Creating and deleting it stays with people, through
  * the CLI or the app. `gpu` is called for each request, so config changes apply without a restart.
  */
-export function registerGpuTools(server: McpServer, gpu: () => GpuService, options: GpuToolOptions): void {
-  const run = async (action: (service: GpuService) => Promise<GpuStatus>) => {
+export function registerGpuTools(server: McpServer, gpu: (machine?: MachineType) => GpuService, options: GpuToolOptions): void {
+  const run = async (action: (service: GpuService) => Promise<GpuStatus>, machine?: MachineType) => {
     try {
-      return text(formatGpuStatus(await action(gpu())));
+      return text(formatGpuStatus(await action(gpu(machine))));
     } catch (error) {
       return failure(error);
     }
@@ -46,10 +48,17 @@ export function registerGpuTools(server: McpServer, gpu: () => GpuService, optio
         description:
           "Start rendr's cloud GPU machine so scenes can render there. It's billed by the hour while on (gpu_status " +
           "shows the price), so start it only when there's rendering to do, and call gpu_stop as soon as that's done. " +
-          "It also switches itself off after a few minutes without a render. Takes a few minutes.",
+          "It also switches itself off after a few minutes without a render. Takes a few minutes. If AWS has none of " +
+          "its type free, the error lists other GPU types: ask the user which to use, then call again with `machine`.",
+        inputSchema: {
+          machine: z
+            .enum(Object.keys(MACHINES) as [MachineType, ...MachineType[]])
+            .optional()
+            .describe("GPU type to start instead, only one the user picked from the list rendr gave when AWS had none free"),
+        },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       },
-      () => run((service) => service.start({ waitMs: START_WAIT_MS })),
+      ({ machine }) => run((service) => service.start({ waitMs: START_WAIT_MS }), machine),
     );
   }
 

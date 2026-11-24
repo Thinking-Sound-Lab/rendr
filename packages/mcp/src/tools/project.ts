@@ -3,16 +3,23 @@ import { isAbsolute } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { formatProjectCancel, formatProjectRun, formatProjectStop, waitLeft, type CloudProjects } from "@rendr/core";
+import { formatProjectCancel, formatProjectRun, formatProjectStop, MACHINES, waitLeft, type CloudProjects, type MachineType } from "@rendr/core";
 
 import { failure, text } from "./result.ts";
 
+
+/** A GPU type the agent may name, for when AWS has none of the configured type free and the user picked another. */
+const MACHINE_INPUT = z
+  .enum(Object.keys(MACHINES) as [MachineType, ...MachineType[]])
+  .optional()
+  .describe("GPU type to use instead, only one the user picked from the list rendr gave when AWS had none free. Omit otherwise");
 
 /** Every step runs on the project's GPU machine, so each says what keeps it on and billed. */
 const MACHINE =
   "It runs on the project's GPU machine, billed by the hour while it's on (project_status shows the price). The first step " +
   "starts it (a few minutes); it stays on for the next steps and switches itself off after its idle minutes, or project_stop " +
-  "switches it off now.";
+  "switches it off now. If AWS has no machines of its type free, the error lists other GPU types: ask the user which to " +
+  "use, then call again with `machine`.";
 
 export interface ProjectToolOptions {
   /** Offer the tools that start a machine. Leave them off when the client can't ask the user first. */
@@ -129,14 +136,15 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       inputSchema: {
         name: z.string().optional().describe("Project name. Default: Untitled"),
         projectId: z.string().optional().describe("An existing project with no scene, to make its scene again"),
+        machine: MACHINE_INPUT,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ name, projectId }) => {
+    async ({ name, projectId, machine }) => {
       const began = Date.now();
       try {
         const cloud = projects();
-        const started = await cloud.init(name, undefined, projectId);
+        const started = await cloud.init(name, undefined, projectId, machine);
         return text(formatProjectRun(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) })));
       } catch (error) {
         return failure(error);
@@ -156,14 +164,15 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       inputSchema: {
         projectId: z.string().describe("Project id"),
         script: z.string().describe("Blender Python. bpy is available. The scene is saved after it returns"),
+        machine: MACHINE_INPUT,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ projectId, script }) => {
+    async ({ projectId, script, machine }) => {
       const began = Date.now();
       try {
         const cloud = projects();
-        const started = await cloud.exec(projectId, script);
+        const started = await cloud.exec(projectId, script, undefined, machine);
         return text(formatProjectRun(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) })));
       } catch (error) {
         return failure(error);
@@ -183,14 +192,15 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       inputSchema: {
         projectId: z.string().describe("Project id"),
         frame: z.number().int().optional().describe("Frame to render. Omit for the scene's current frame"),
+        machine: MACHINE_INPUT,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ projectId, frame }) => {
+    async ({ projectId, frame, machine }) => {
       const began = Date.now();
       try {
         const cloud = projects();
-        const started = await cloud.preview(projectId, frame);
+        const started = await cloud.preview(projectId, frame, undefined, machine);
         return text(formatProjectRun(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) })));
       } catch (error) {
         return failure(error);
@@ -212,15 +222,16 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
         projectId: z.string().describe("Project id"),
         start: z.number().int().optional().describe("First frame. Omit, with end, for the scene's range"),
         end: z.number().int().optional().describe("Last frame"),
+        machine: MACHINE_INPUT,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ projectId, start, end }) => {
+    async ({ projectId, start, end, machine }) => {
       const began = Date.now();
       try {
         if ((start === undefined) !== (end === undefined)) throw new Error("Pass both start and end, or neither for the scene's range.");
         const cloud = projects();
-        const started = await cloud.render(projectId, start === undefined ? undefined : { start, end: end! });
+        const started = await cloud.render(projectId, start === undefined ? undefined : { start, end: end! }, undefined, machine);
         return text(formatProjectRun(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) })));
       } catch (error) {
         return failure(error);

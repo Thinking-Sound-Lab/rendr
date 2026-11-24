@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 
 import { MACHINES, machineSpec, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
+import { shortReason, withOtherMachines } from "../cloud/capacity.ts";
 import { downloadFiles } from "../cloud/downloads.ts";
 import { CloudError, errorText, withNote } from "../cloud/errors.ts";
 import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobMachineSnapshot, JobStorage, StoredFile } from "../cloud/machine.ts";
@@ -127,7 +128,7 @@ export interface CloudProjectsDeps {
 }
 
 export interface CloudProjectsOptions {
-  /** The GPU the project's machine has: the one renders use. */
+  /** The GPU a new project's machine has (rendr's configured one). A project keeps its own after that. */
   machineType: MachineType;
   /** The machine switches itself off after this many minutes without a step. */
   idleStopMinutes: number;
@@ -190,9 +191,9 @@ export class CloudProjects {
     this.#clock = options.clock ?? systemClock;
   }
 
-  /** What a step would cost. Starts nothing. */
-  plan(action: ProjectAction): ProjectPlan {
-    const spec = MACHINES[this.#options.machineType];
+  /** What a step would cost, on `machine` or rendr's configured type. Starts nothing. */
+  plan(action: ProjectAction, machine?: MachineType): ProjectPlan {
+    const spec = MACHINES[machine ?? this.#options.machineType];
     const idle = this.#options.idleStopMinutes;
     const notes = [
       `Runs on the project's GPU machine: one ${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour) from rendr's image. ` +
@@ -217,9 +218,10 @@ export class CloudProjects {
    * Create a project and have its machine save an empty scene. With `projectId`, make the scene of a project whose
    * init didn't save one, instead of creating another project.
    */
-  async init(name?: string, onProgress: (message: string) => void = () => {}, projectId?: string): Promise<{ projectId: string; runId: string }> {
-    if (projectId) return this.#step(projectId, "init", {}, onProgress);
-    const spec = MACHINES[this.#options.machineType];
+  async init(name?: string, onProgress: (message: string) => void = () => {}, projectId?: string, machine?: MachineType): Promise<{ projectId: string; runId: string }> {
+    if (projectId) return this.#step(projectId, "init", { machine }, onProgress);
+    const type = machine ?? this.#options.machineType;
+    const spec = MACHINES[type];
     const project: ProjectRecord = {
       id: newId(this.#clock, "p"),
       name: cleanName(name),
@@ -228,42 +230,42 @@ export class CloudProjects {
       machineType: spec.instanceType,
       usdPerHour: spec.onDemandUsdPerHour,
     };
-    const target = await this.#target();
-    const run = this.#newRun(project.id, "init");
+    const target = await this.#target(type);
+    const run = this.#newRun(project.id, "init", type);
     await this.#writeRun(run);
     project.latestRun = run.id;
     if (!(await this.#deps.storage.writeIf(this.#projectKey(project.id), JSON.stringify(project, null, 2), undefined))) {
       throw new CloudError("busy", "Another project got the same id at the same moment. Try again.");
     }
     try {
-      await this.#launch(project.id, run, target, onProgress);
+      await this.#launch(project.id, run, target, onProgress, type);
     } catch (error) {
-      throw withNote(error, `Project ${project.id} was created without a scene. Once that's fixed, make its scene with \`rendr project init ${project.id} --yes\`.`);
+      throw withNote(error, `Project ${project.id} was created without a scene: make it with \`rendr project init ${project.id} --yes\` once that's fixed.`);
     }
     return { projectId: project.id, runId: run.id };
   }
 
   /** Run `script` in headless Blender on the project's scene, then save it. */
-  async exec(projectId: string, script: string, onProgress: (message: string) => void = () => {}): Promise<{ projectId: string; runId: string }> {
+  async exec(projectId: string, script: string, onProgress: (message: string) => void = () => {}, machine?: MachineType): Promise<{ projectId: string; runId: string }> {
     if (script.trim() === "" || script.includes("\0") || script.length > MAX_SCRIPT_CHARS) {
       throw new CloudError("invalid", "The Blender script must be non-empty text of at most 1 MB, with no null bytes.");
     }
-    return this.#step(projectId, "exec", { files: { "script.py": script } }, onProgress);
+    return this.#step(projectId, "exec", { files: { "script.py": script }, machine }, onProgress);
   }
 
   /** Render one frame of the project's scene on the GPU and, once followed, download the PNG. */
-  async preview(projectId: string, frame?: number, onProgress: (message: string) => void = () => {}): Promise<{ projectId: string; runId: string }> {
+  async preview(projectId: string, frame?: number, onProgress: (message: string) => void = () => {}, machine?: MachineType): Promise<{ projectId: string; runId: string }> {
     if (frame !== undefined && !isFrame(frame)) throw new CloudError("invalid", `Frame ${frame} isn't a frame rendr can preview.`);
-    return this.#step(projectId, "preview", { frame }, onProgress);
+    return this.#step(projectId, "preview", { frame, machine }, onProgress);
   }
 
   /** Render the scene's frames, or `frames`, on the project's GPU machine. Followed, they download as they're written. */
-  async render(projectId: string, frames?: FrameSpan, onProgress: (message: string) => void = () => {}): Promise<{ projectId: string; runId: string }> {
+  async render(projectId: string, frames?: FrameSpan, onProgress: (message: string) => void = () => {}, machine?: MachineType): Promise<{ projectId: string; runId: string }> {
     const badStep = frames?.step !== undefined && (!Number.isInteger(frames.step) || frames.step < 1);
     if (frames && (!isFrame(frames.start) || !isFrame(frames.end) || frames.end < frames.start || badStep)) {
       throw new CloudError("invalid", `Frames ${frames.start}-${frames.end} aren't frames rendr can render. Name a start and an end from 0 up, start first.`);
     }
-    return this.#step(projectId, "render", { frames }, onProgress);
+    return this.#step(projectId, "render", { frames, machine }, onProgress);
   }
 
   /**
@@ -351,7 +353,7 @@ export class CloudProjects {
   async #step(
     projectId: string,
     action: ProjectAction,
-    extra: { files?: Record<string, string>; frame?: number; frames?: FrameSpan },
+    extra: { files?: Record<string, string>; frame?: number; frames?: FrameSpan; machine?: MachineType },
     onProgress: (message: string) => void,
   ): Promise<{ projectId: string; runId: string }> {
     const { storage } = this.#deps;
@@ -374,17 +376,20 @@ export class CloudProjects {
       throw new CloudError("scene-not-ready", `Project ${projectId} has no scene.${why} Make it with \`rendr project init ${projectId} --yes\`.`);
     }
 
+    // The project's machine type, unless this step names another; the project keeps the one named.
+    const type = extra.machine ?? this.#projectMachine(project);
     const [machine] = listed.filter(isLive);
-    const why = machine && (await this.#replaceReason(projectId, machine, action, outcome?.statusModified));
+    const why = machine && (await this.#replaceReason(projectId, machine, action, outcome?.statusModified, type));
     const on = why ? undefined : machine;
     // Checked before the run is recorded, so a missing image or firewall leaves nothing behind.
-    const target = on ? undefined : await this.#target();
-    const run = this.#newRun(projectId, action);
+    const target = on ? undefined : await this.#target(type);
+    const run = this.#newRun(projectId, action, type);
     if (extra.frame !== undefined) run.frame = extra.frame;
     if (extra.frames) run.frames = extra.frames;
     if (on) run.machineId = on.id;
     await Promise.all([this.#writeRun(run), ...Object.entries(extra.files ?? {}).map(([name, text]) => storage.write(this.#runKey(projectId, run.id, name), text))]);
-    if (!(await storage.writeIf(this.#projectKey(projectId), JSON.stringify({ ...project, latestRun: run.id }, null, 2), version))) {
+    const next: ProjectRecord = { ...project, latestRun: run.id, machineType: type, usdPerHour: MACHINES[type].onDemandUsdPerHour };
+    if (!(await storage.writeIf(this.#projectKey(projectId), JSON.stringify(next, null, 2), version))) {
       throw new CloudError("busy", `Another step of project ${projectId} started at the same moment. Check \`rendr project status ${projectId}\` and try again once it finishes.`);
     }
 
@@ -397,7 +402,7 @@ export class CloudProjects {
         await this.#deleteMachines(projectId, (candidate) => candidate.id === machine.id);
         onProgress(`Switched off ${machine.id}, the project's machine, since ${why}`);
       }
-      await this.#launch(projectId, run, target!, onProgress);
+      await this.#launch(projectId, run, target!, onProgress, type);
     }
     return { projectId, runId: run.id };
   }
@@ -407,9 +412,9 @@ export class CloudProjects {
    * can. Asked only once the latest run has finished (`finishedAt`, when its status was written), so a machine still
    * running a step is never replaced.
    */
-  async #replaceReason(projectId: string, machine: JobMachineSnapshot, action: ProjectAction, finishedAt: Date | undefined): Promise<string | undefined> {
-    const wanted = MACHINES[this.#options.machineType].instanceType;
-    if (machine.type !== wanted) return `it's a ${machine.type} and rendr is set to use a ${wanted}`;
+  async #replaceReason(projectId: string, machine: JobMachineSnapshot, action: ProjectAction, finishedAt: Date | undefined, type: MachineType): Promise<string | undefined> {
+    const wanted = MACHINES[type].instanceType;
+    if (machine.type !== wanted) return `it's a ${machine.type} and the project uses a ${wanted}`;
     // The limits the machine keeps, from its image; rendr's config may have changed since the image was made.
     const limits = await this.#machineLimits(projectId, machine.id);
     const now = this.#clock.now();
@@ -441,9 +446,9 @@ export class CloudProjects {
   }
 
   /** Starts a GPU machine for the project and hands it `run`. */
-  async #launch(projectId: string, run: RunRecord, target: LaunchTarget, onProgress: (message: string) => void): Promise<void> {
-    const { storage, machines, alarm } = this.#deps;
-    const spec = MACHINES[this.#options.machineType];
+  async #launch(projectId: string, run: RunRecord, target: LaunchTarget, onProgress: (message: string) => void, type: MachineType): Promise<void> {
+    const { storage, machines, alarm, network } = this.#deps;
+    const spec = MACHINES[type];
     onProgress(`Starting the project's GPU machine, a ${spec.instanceType}`);
     let machineId: string;
     try {
@@ -460,8 +465,8 @@ export class CloudProjects {
       });
     } catch (error) {
       // Recorded, so the project isn't left waiting on a run that will never start.
-      await this.#fail(run, `its machine didn't start: ${errorText(error)}`);
-      throw error;
+      await this.#fail(run, `its machine didn't start: ${shortReason(error)}`);
+      throw await withOtherMachines(error, network, spec.instanceType);
     }
     run.machineId = machineId;
     try {
@@ -478,8 +483,18 @@ export class CloudProjects {
     onProgress(`Started ${machineId} for project ${projectId}. It stays on between steps.`);
   }
 
-  #target(): Promise<LaunchTarget> {
-    return launchTarget(this.#deps, MACHINES[this.#options.machineType].instanceType);
+  /** Where a machine of `type` starts. If the region doesn't offer it, the error lists the types it does. */
+  async #target(type: MachineType): Promise<LaunchTarget> {
+    try {
+      return await launchTarget(this.#deps, MACHINES[type].instanceType);
+    } catch (error) {
+      throw await withOtherMachines(error, this.#deps.network, MACHINES[type].instanceType);
+    }
+  }
+
+  /** The machine type the project uses: the one it was last given, or rendr's configured type. */
+  #projectMachine(project: ProjectRecord): MachineType {
+    return machineSpec(project.machineType) ? (project.machineType as MachineType) : this.#options.machineType;
   }
 
   /**
@@ -532,7 +547,7 @@ export class CloudProjects {
       sceneReady: outcome.sceneReady,
       machinesOn: outcome.machinesOn,
       // The machine that's on, which may not be the configured type until the next step replaces it.
-      usdPerHour: machineSpec(outcome.machineType ?? "")?.onDemandUsdPerHour ?? MACHINES[this.#options.machineType].onDemandUsdPerHour,
+      usdPerHour: machineSpec(outcome.machineType ?? "")?.onDemandUsdPerHour ?? MACHINES[this.#projectMachine(project)].onDemandUsdPerHour,
       idleStopMinutes: this.#options.idleStopMinutes,
     };
     if (outcome.stdout !== undefined) result.stdout = outcome.stdout.slice(-32_000);
@@ -653,13 +668,13 @@ export class CloudProjects {
     return id;
   }
 
-  #newRun(projectId: string, action: ProjectAction): RunRecord {
+  #newRun(projectId: string, action: ProjectAction, type: MachineType): RunRecord {
     return {
       id: newId(this.#clock, "r"),
       projectId,
       action,
       createdAt: new Date(this.#clock.now()).toISOString(),
-      machineType: MACHINES[this.#options.machineType].instanceType,
+      machineType: MACHINES[type].instanceType,
     };
   }
 

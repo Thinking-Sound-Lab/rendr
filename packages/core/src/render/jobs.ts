@@ -6,6 +6,7 @@ import type { ScenePacker } from "../blender/pack.ts";
 import { MACHINES, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
 import { CloudError } from "../cloud/errors.ts";
+import { withOtherMachines } from "../cloud/capacity.ts";
 import { downloadFiles } from "../cloud/downloads.ts";
 import { cloudFile } from "../cloud/startup-script.ts";
 import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobStorage } from "../cloud/machine.ts";
@@ -233,9 +234,12 @@ export class RenderJobs {
    * share the frames: slower, but about the same cost. Returns the job's id.
    */
   async start(plan: RenderPlan, onProgress: (message: string) => void = () => {}): Promise<string> {
-    const { storage, machines, alarm, packer } = this.#deps;
+    const { storage, machines, alarm, packer, network } = this.#deps;
     const { machineType, idleStopMinutes } = this.#options;
-    const target = await launchTarget(this.#deps, machineType);
+    // Neither offered here nor free anywhere: the error lists the GPU types to pick from instead.
+    const target = await launchTarget(this.#deps, machineType).catch(async (error: unknown) => {
+      throw await withOtherMachines(error, network, machineType);
+    });
     const { address } = target;
 
     const id = newId(this.#clock);
@@ -290,7 +294,7 @@ export class RenderJobs {
           // AWS is out of these machines, or of quota for more: the ones it gave share the frames.
           const short = error instanceof CloudError && (error.code === "no-capacity" || error.code === "quota");
           if (short && started.length > 0) break;
-          throw error;
+          throw await withOtherMachines(error, network, machineType);
         }
         chunk.machineId = machineId;
         started.push(machineId);

@@ -1,5 +1,6 @@
 // Config
 export { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, type RendrConfig } from "./config.ts";
+export { coreDir, setCoreDir } from "./paths.ts";
 
 // Blender on this computer
 export { LocalBlenderPacker, type ScenePacker } from "./blender/pack.ts";

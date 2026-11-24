@@ -37,12 +37,17 @@ function renderLines(run: ProjectRun): string[] {
   else if (render.video && !render.videoFailure) lines.push(run.done ? "" : "The video is made once every frame is rendered, and downloads then.");
   if (render.videoFailure) lines.push(`The video wasn't made (${render.videoFailure}), so the frames download instead.`);
   if (render.framesDownloaded > 0) lines.push(`${render.framesDownloaded} frames in ${render.outDir}`);
-  if (render.downloadsPending) lines.push(`More is ready to download: run \`rendr project status ${run.projectId}\` again for the rest.`);
+  if (render.downloadsPending) {
+    lines.push(`More is ready to download: run \`rendr project status ${run.projectId} --run ${run.runId} --out "${render.outDir}"\` again for the rest.`);
+  }
   return lines.filter(Boolean);
 }
 
 export function formatProjectCancel(cancel: ProjectCancel): string {
-  if (cancel.alreadyDone) return `Project ${cancel.projectId}'s ${cancel.action} (${cancel.runId}) had already finished. Nothing was running.`;
+  if (cancel.alreadyDone) {
+    const deleted = cancel.machines.length ? ` rendr had deleted its machine (${cancel.machines.join(", ")}) by then; the next step starts another.` : " Nothing was running.";
+    return `Project ${cancel.projectId}'s ${cancel.action} (${cancel.runId}) had already finished.${deleted}`;
+  }
   const deleted = cancel.machines.length ? ` It didn't stop when asked, so rendr deleted its machine (${cancel.machines.join(", ")}).` : "";
   return `Project ${cancel.projectId}'s ${cancel.action} (${cancel.runId}) is cancelled, and the project is free for its next step.${deleted} The scene is as the last finished step saved it.`;
 }

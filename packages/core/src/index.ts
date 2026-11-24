@@ -47,7 +47,7 @@ export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstra
 export { CLOUD_BLENDER, MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
-export { AGENT_WAIT_MS, isFinished, launchTarget, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
+export { AGENT_WAIT_MS, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
 export { alreadyDownloaded, downloadFiles } from "./cloud/downloads.ts";
 export { createGpu, type Gpu } from "./cloud/factory.ts";
 export { formatGpuStatus, formatSetupPlan, formatSetupResult } from "./cloud/format.ts";

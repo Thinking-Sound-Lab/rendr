@@ -10,6 +10,7 @@
 #                                with every file it uses packed in
 #   machine/project-machine.py   cloud/project-machine.py, this machine's program, put by rendr when it starts one
 #   machine/render-blender.py    cloud/render-blender.py, the Blender side of previews and renders, put likewise
+#   machines/<machine>.json      {"idleMinutes", "maxHours"}: the limits its image keeps, put as it starts
 #   machines/<machine>.log       this script's log, put after each step
 #   runs/<run>/run.json          the step: its action, and machineId, which must be this machine's
 #   runs/<run>/status            "running", then "done" or "failed <reason>"

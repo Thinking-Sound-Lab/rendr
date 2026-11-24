@@ -122,7 +122,11 @@ export interface JobStorage {
    */
   writeIf(key: string, text: string, version: string | undefined): Promise<boolean>;
   list(prefix: string): Promise<StoredFile[]>;
-  download(key: string, file: string): Promise<void>;
+  /**
+   * Downloads key to file. Until it's complete it's file + ".part"; a download stopped by `signal` leaves that, and the
+   * next download of the same key to the same file carries on from it (starting again if the file changed since).
+   */
+  download(key: string, file: string, options?: { signal?: AbortSignal }): Promise<void>;
 }
 
 /** The backstop alarm acts this long after the machine's own idle timer should have. */

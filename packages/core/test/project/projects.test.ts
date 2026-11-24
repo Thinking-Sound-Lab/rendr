@@ -11,7 +11,7 @@ import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeSto
 const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
 const GPU = MACHINES["g7e.2xlarge"];
 
-function world() {
+function world(options: { idleStopMinutes?: number } = {}) {
   const clock = new FakeClock();
   const machines = new FakeJobMachines();
   const images = new FakeImages();
@@ -22,7 +22,7 @@ function world() {
   const alarm = new FakeAlarm();
   const projects = new CloudProjects(
     { machines, images, network, storage, alarm },
-    { machineType: "g7e.2xlarge", idleStopMinutes: 15, maxRunHours: 6, pollMs: 1000, cancelWaitMs: 4000, clock },
+    { machineType: "g7e.2xlarge", idleStopMinutes: options.idleStopMinutes ?? 15, maxRunHours: 6, pollMs: 1000, cancelWaitMs: 4000, clock },
   );
   return { clock, machines, images, network, storage, alarm, projects };
 }
@@ -553,7 +553,7 @@ test("status downloads for a minute at most, and the next status gets the rest",
   assert.equal(first.done, true);
   assert.equal(first.render?.downloadsPending, true);
   assert.equal(first.render?.framesDownloaded, 8, "the downloads started before the minute was up");
-  assert.match(formatProjectRun(first), /run `rendr project status .*` again for the rest/);
+  assert.ok(formatProjectRun(first).includes(`run \`rendr project status ${projectId} --run ${runId} --out "${out}"\` again for the rest`));
   const second = await w.projects.follow(projectId, { out });
   assert.equal(second.render?.downloadsPending, false);
   assert.equal(readdirSync(out).length, 10);
@@ -574,4 +574,98 @@ test("frames rendered again are downloaded again, even at the same size", async 
   await finish(w, projectId, second.runId);
   await w.projects.follow(projectId, { out });
   assert.equal(readFileSync(join(out, "0001.png"), "utf8"), "NEW!");
+});
+
+test("a preview that finishes as the wait ends is downloaded, not just reported", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const { runId } = await w.projects.preview(projectId);
+  const deadline = w.clock.now() + 90_000;
+  const sleep = w.clock.sleep.bind(w.clock);
+  w.clock.sleep = async (ms: number) => {
+    await sleep(ms);
+    if (w.clock.now() >= deadline) {
+      await w.storage.write(`projects/${projectId}/runs/${runId}/preview.png`, "PNG");
+      await finish(w, projectId, runId);
+    }
+  };
+  const image = join(folder(), "frame.png");
+  const done = await w.projects.follow(projectId, { waitMs: 90_000, out: image });
+  assert.equal(done.image, image);
+  assert.equal(readFileSync(image, "utf8"), "PNG");
+});
+
+test("a step that loses the race for the project doesn't switch off the machine the winner was handed", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  // Enough time left for an exec, not for a render, which would replace the machine.
+  w.machines.machines[0]!.startedAt = new Date(w.clock.now() - 3.5 * 3_600_000);
+  const [exec, render] = await Promise.allSettled([w.projects.exec(projectId, "import bpy\n"), w.projects.render(projectId)]);
+  assert.equal([exec, render].filter((result) => result.status === "fulfilled").length, 1);
+  if (exec.status === "fulfilled") {
+    assert.deepEqual(w.machines.removed, [], "the exec's machine stays");
+    assert.equal(runRecord(w, projectId, exec.value.runId).machineId, "i-job-1");
+  } else {
+    assert.deepEqual(w.machines.removed, ["i-job-1"], "the render won, and replaced the machine after it held the project");
+  }
+});
+
+test("a step that's refused doesn't switch off the machine it would have replaced", async () => {
+  const w = world();
+  const { projectId, runId } = await w.projects.init();
+  await finish(w, projectId, runId, "failed Blender stopped");
+  w.machines.machines[0]!.type = "g6e.xlarge";
+  await assert.rejects(w.projects.exec(projectId, "import bpy\n"), (error: CloudError) => error.code === "scene-not-ready");
+  assert.deepEqual(w.machines.removed, []);
+});
+
+test("cancelling an old run that never got a machine leaves the current run's machine alone", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const old = "r-20261118-095000-0bd0";
+  await w.storage.write(`projects/${projectId}/runs/${old}/run.json`, JSON.stringify({ id: old, projectId, action: "exec", createdAt: "2026-11-18T09:50:00.000Z", machineType: "g7e.2xlarge" }));
+  const current = await w.projects.exec(projectId, "import bpy\n");
+  const cancel = await w.projects.cancel(projectId, old);
+  assert.deepEqual(cancel.machines, []);
+  assert.equal(w.machines.machines.length, 1);
+  assert.equal(runRecord(w, projectId, current.runId).machineId, "i-job-1");
+});
+
+test("a cancel whose machine marks the run cancelled as it goes reports it cancelled", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  const { runId } = await w.projects.exec(projectId, "while True: pass\n");
+  const remove = w.machines.remove.bind(w.machines);
+  w.machines.remove = async (id: string) => {
+    await finish(w, projectId, runId, "failed cancelled");
+    return remove(id);
+  };
+  const cancel = await w.projects.cancel(projectId);
+  assert.deepEqual([cancel.alreadyDone, cancel.machines], [false, ["i-job-1"]]);
+});
+
+test("the machine's own limits, from its image, decide whether it can take a step", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  w.machines.machines[0]!.startedAt = new Date(w.clock.now() - 7 * 3_600_000);
+  await w.storage.write(`projects/${projectId}/machines/i-job-1.json`, JSON.stringify({ idleMinutes: 15, maxHours: 12 }));
+  await w.projects.exec(projectId, "import bpy\n");
+  assert.equal(w.machines.launched.length, 1, "five of its twelve hours are left, though rendr's config says six");
+});
+
+test("with a short idle limit, a machine that just finished isn't taken for one about to switch off", async () => {
+  const w = world({ idleStopMinutes: 2 });
+  const projectId = await readyProject(w);
+  w.clock.time += 5_000;
+  await w.projects.preview(projectId);
+  assert.equal(w.machines.launched.length, 1);
+});
+
+test("stop deletes a stopped machine too, since its disk is still billed", async () => {
+  const w = world();
+  const projectId = await readyProject(w);
+  w.machines.machines[0]!.state = "stopped";
+  const stop = await w.projects.stop(projectId);
+  assert.deepEqual(stop.machines, ["i-job-1"]);
+  assert.deepEqual(w.machines.machines, []);
 });

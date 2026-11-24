@@ -269,7 +269,8 @@ export class FakeStorage implements JobStorage {
     return [...this.files].filter(([key]) => key.startsWith(prefix)).map(([key, data]) => ({ key, size: data.length, modified: this.modified.get(key)! }));
   }
 
-  async download(key: string, file: string): Promise<void> {
+  async download(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+    options.signal?.throwIfAborted();
     writeFileSync(file, this.files.get(key)!);
   }
 }

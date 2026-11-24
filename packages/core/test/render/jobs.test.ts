@@ -375,3 +375,24 @@ test("cancel deletes the job's machines and their alarms", async () => {
   assert.deepEqual(alarm.removed, ["i-job-1", "i-job-2"]);
   await assert.rejects(jobs.cancel("no-such-job"), (error: CloudError) => error.code === "no-such-job");
 });
+
+test("follow downloads for a minute at most, and isn't done until the frames are all here", async () => {
+  const folder = sceneFolder();
+  const { clock, jobs, machines, storage } = world();
+  const id = await jobs.start(jobs.plan({ check: check(folder), frames: { start: 1, end: 10 }, machines: 1 }));
+  for (let frame = 1; frame <= 10; frame++) await storage.write(`jobs/${id}/frames/${String(frame).padStart(4, "0")}.png`, `frame ${frame}`);
+  await storage.write(`jobs/${id}/chunks/0.status`, "done");
+  machines.machines = [];
+  // Each download takes a minute and a second.
+  const download = storage.download.bind(storage);
+  storage.download = async (key: string, file: string) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    clock.time += 61_000;
+    return download(key, file);
+  };
+  const first = await jobs.follow(id);
+  assert.deepEqual([first.done, first.downloadsPending, first.framesDownloaded], [false, true, 8]);
+  assert.match(formatJobProgress(first), /More is ready to download/);
+  const second = await jobs.follow(id);
+  assert.deepEqual([second.done, second.ok, second.downloadsPending, second.framesDownloaded], [true, true, false, 10]);
+});

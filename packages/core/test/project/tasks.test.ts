@@ -168,3 +168,16 @@ test("a task record that names another job is refused", async () => {
   await storage.write(`jobs/tasks/${id}/task.json`, JSON.stringify({ ...record, id: "../../elsewhere" }));
   await assert.rejects(tasks.follow(id), (error: CloudError) => error.code === "no-such-job");
 });
+
+test("cancel doesn't replace a status the task's machine wrote as it was being deleted", async () => {
+  const { machines, storage, tasks } = world();
+  const id = await tasks.startModel({ model: "org/model", prompt: "hi" });
+  const remove = machines.remove.bind(machines);
+  machines.remove = async (machineId: string) => {
+    await storage.write(`jobs/tasks/${id}/status`, "done");
+    return remove(machineId);
+  };
+  const cancel = await tasks.cancel(id);
+  assert.equal(cancel.alreadyDone, true);
+  assert.equal(await storage.read(`jobs/tasks/${id}/status`), "done");
+});

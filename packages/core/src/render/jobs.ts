@@ -109,6 +109,8 @@ export interface JobProgress {
   framesRendered: number;
   /** Frames in outDir. A job that makes a video downloads just the video, unless the video fails. */
   framesDownloaded: number;
+  /** Frames or the video are ready but not downloaded yet, because this call ran out of time. The next one gets them. */
+  downloadsPending: boolean;
   chunks: Array<Chunk & { state: ChunkState; failure?: string; machineId?: string }>;
   /** For a job that makes a video; `file` is where it was downloaded. */
   video?: { state: VideoState; file?: string; failure?: string };
@@ -135,6 +137,8 @@ export interface RenderJobsOptions {
 }
 
 const DEFAULT_POLL_MS = 10_000;
+/** However short the wait, following a job downloads for this long. */
+const DOWNLOAD_BUDGET_MS = 60_000;
 
 /**
  * Renders a scene on GPU machines started from rendr's image: packs and uploads the scene, starts one
@@ -325,10 +329,14 @@ export class RenderJobs {
     const job = await this.#job(id);
     const outDir = resolve(options.outDir ?? job.outDir);
     mkdirSync(outDir, { recursive: true });
-    const deadline = this.#clock.now() + (options.waitMs ?? 0);
+    const began = this.#clock.now();
+    const deadline = began + (options.waitMs ?? 0);
+    // Downloads stop with the wait too (or after a minute, without one), so a call returns in time however many
+    // frames there are; the next call carries on.
+    const downloadBy = Math.max(deadline, began + DOWNLOAD_BUDGET_MS);
     let reported = "";
     for (;;) {
-      const progress = await this.#check(job, outDir);
+      const progress = await this.#check(job, outDir, downloadBy);
       const line = progressLine(progress);
       if (line !== reported) {
         onProgress(line);
@@ -371,7 +379,7 @@ export class RenderJobs {
     return JSON.parse(text) as JobRecord;
   }
 
-  async #check(job: JobRecord, outDir: string): Promise<JobProgress> {
+  async #check(job: JobRecord, outDir: string, downloadBy: number): Promise<JobProgress> {
     const { storage, machines } = this.#deps;
     const folder = `jobs/${job.id}`;
     // Machines first: one that has gone wrote its last status before going, so the reads below see it.
@@ -393,14 +401,17 @@ export class RenderJobs {
     const chunksDone = chunks.every((chunk) => chunk.state === "done" || chunk.state === "failed");
     const chunksOk = chunks.every((chunk) => chunk.state === "done");
 
+    let pending = false;
     let video: JobProgress["video"];
     if (job.video) {
       const status = videoStatus?.trim();
       if (!chunksDone) video = { state: "waiting" };
       else if (!chunksOk) video = { state: "failed", failure: "not every frame rendered" };
       else if (status === "done") {
-        const file = await this.#downloadVideo(folder, outDir);
-        video = file ? { state: "done", file } : { state: "failed", failure: "the video is missing from storage" };
+        const file = await this.#downloadVideo(folder, outDir, downloadBy);
+        // Made, but not all downloaded yet: it isn't done until it's here.
+        if (file === "pending") [video, pending] = [{ state: "done" }, true];
+        else video = file ? { state: "done", file } : { state: "failed", failure: "the video is missing from storage" };
       } else if (status?.startsWith("failed")) video = { state: "failed", failure: failedReason(status) };
       else if (live.length) video = { state: status === "encoding" ? "encoding" : "waiting" };
       else video = { state: "failed", failure: "its machine switched off before the video was made" };
@@ -408,9 +419,15 @@ export class RenderJobs {
 
     // Without the video, the frames are what the user gets.
     const downloadFrames = !job.video || video?.state === "failed";
-    if (downloadFrames) await downloadFiles(storage, frames, (frame) => join(outDir, basename(frame.key)));
+    let downloaded = 0;
+    if (downloadFrames) {
+      const result = await downloadFiles(storage, frames, (frame) => join(outDir, basename(frame.key)), { clock: this.#clock, deadline: downloadBy });
+      downloaded = result.inPlace;
+      pending ||= !result.complete;
+    }
 
-    const done = chunksDone && (!video || video.state === "done" || video.state === "failed");
+    // Done once what the user gets is here: the video, or the frames.
+    const done = chunksDone && !pending && (!video || video.state === "done" || video.state === "failed");
     return {
       id: job.id,
       file: job.file,
@@ -419,7 +436,8 @@ export class RenderJobs {
       ok: done && chunksOk && (video ? video.state === "done" : frames.length >= job.frameCount),
       frameCount: job.frameCount,
       framesRendered: frames.length,
-      framesDownloaded: downloadFrames ? frames.length : 0,
+      framesDownloaded: downloaded,
+      downloadsPending: pending,
       chunks,
       video,
       machinesOn: live.length,
@@ -428,12 +446,12 @@ export class RenderJobs {
   }
 
   /** Downloads the job's video into outDir. Returns its path, or undefined if storage has none. */
-  async #downloadVideo(folder: string, outDir: string): Promise<string | undefined> {
+  async #downloadVideo(folder: string, outDir: string, downloadBy: number): Promise<string | "pending" | undefined> {
     const [file] = await this.#deps.storage.list(`${folder}/video/`);
     if (!file) return undefined;
     const target = join(outDir, basename(file.key));
-    await downloadFiles(this.#deps.storage, [file], () => target);
-    return target;
+    const { complete } = await downloadFiles(this.#deps.storage, [file], () => target, { clock: this.#clock, deadline: downloadBy });
+    return complete ? target : "pending";
   }
 
 }
@@ -471,7 +489,7 @@ function failedReason(status: string): string {
 function progressLine(progress: JobProgress): string {
   const { video } = progress;
   if (video?.state === "encoding") return "Making the video from the frames";
-  if (video?.state === "done") return `Video saved to ${video.file}`;
+  if (video?.state === "done") return video.file ? `Video saved to ${video.file}` : "Downloading the video";
   if (video?.state === "waiting") return `${progress.framesRendered} of ${progress.frameCount} frames rendered`;
   return `${progress.framesDownloaded} of ${progress.frameCount} frames in ${progress.outDir}`;
 }

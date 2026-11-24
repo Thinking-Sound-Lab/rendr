@@ -14,7 +14,10 @@ import urllib.request
 project_url = sys.argv[1]
 WORK = "/scratch/project"
 SCENE = os.path.join(WORK, "scene.blend")  # As storage has it: only a saved step replaces it.
-STEP = os.path.join(WORK, "step")  # Each step's Blender opens a copy, so a script saving it can't change SCENE.
+# Each step's Blender opens STEP/scene.blend, not SCENE, so a script saving it can't change SCENE. Caches a step bakes
+# next to it (//blendcache_scene/, geometry-nodes bakes) stay in STEP for the next steps on this machine.
+STEP = os.path.join(WORK, "step")
+MACHINE_ENV = "/etc/rendr/machine.env"  # The image's idle and max-hours limits.
 HELPER = os.path.join(WORK, "render-blender.py")
 BUSY = "/run/rendr-busy"
 LOG = "/var/log/rendr-project.log"
@@ -157,11 +160,20 @@ def flags(blend, script, *args):
     return command + (["--", *map(str, args)] if args else [])
 
 
-def working_copy():
-    """A copy of the scene for this step's Blender, named like it, so a video is named after the scene."""
-    shutil.rmtree(STEP, ignore_errors=True)
-    os.makedirs(STEP)
+def working_copy(writable):
+    """The scene for this step's Blender, named like it, so a video is named after the scene. A step that runs the
+    agent's script gets a copy. Previews and renders get a hard link: Blender saves by writing a new file and renaming
+    it over the old, which leaves SCENE as it was, and a link costs no copying."""
+    os.makedirs(STEP, exist_ok=True)
     path = os.path.join(STEP, "scene.blend")
+    if os.path.lexists(path):
+        os.remove(path)
+    if not writable:
+        try:
+            os.link(SCENE, path)
+            return path
+        except OSError:
+            pass
     shutil.copyfile(SCENE, path)
     return path
 
@@ -241,7 +253,7 @@ def render(run):
 
     url = f"{project_url}/runs/{rid}"
     span = [frames.get(name, "-") for name in ("start", "end", "step")]
-    scene = working_copy()
+    scene = working_copy(False)
     try:
         failure = blender(rid, flags(scene, helper(), "render", frames_dir, url, *span), {}, "render", on_line=on_line)
         if failure is None and info["video"]:
@@ -275,14 +287,14 @@ def step(run):
     if action == "exec":
         script = os.path.join(WORK, "script.py")
         request("GET", f"runs/{rid}/script.py", into=script)
-        failure = blender(rid, flags(working_copy(), write("wrap.py", WRAPPER)), {"RENDR_SAVE": out, "RENDR_SCRIPT": script}, "exec")
+        failure = blender(rid, flags(working_copy(True), write("wrap.py", WRAPPER)), {"RENDR_SAVE": out, "RENDR_SCRIPT": script}, "exec")
         if failure is None:
             save_scene(out)
         return failure
     if action == "preview":
         png = os.path.join(WORK, "preview.png")
         frame = run.get("frame")
-        failure = blender(rid, flags(working_copy(), helper(), "still", WORK, project_url, "-" if frame is None else frame, "-", "-", png, PREVIEW_SAMPLES), {}, "preview")
+        failure = blender(rid, flags(working_copy(False), helper(), "still", WORK, project_url, "-" if frame is None else frame, "-", "-", png, PREVIEW_SAMPLES), {}, "preview")
         if failure is None:
             put_file(f"runs/{rid}/preview.png", png)
         return failure
@@ -304,7 +316,10 @@ def do(run):
         try:
             put(f"runs/{rid}/status", (f"failed {' '.join(failure.split())}" if failure else "done").encode())
         except Exception:
-            traceback.print_exc()  # Storage is out of reach: rendr reports the run failed once this machine goes.
+            # Storage is out of reach, so rendr would wait on this run while the machine stays on. Switching off ends
+            # the run as failed at once (rendr sees the machine go) and stops the billing.
+            traceback.print_exc()
+            raise SystemExit("couldn't record how the run ended")
     finally:
         os.remove(BUSY)
         if os.path.exists(LOG):
@@ -314,7 +329,22 @@ def do(run):
                 traceback.print_exc()
 
 
+def limits():
+    """The image's idle and max-hours limits, which rendr reads before handing this machine a step."""
+    try:
+        with open(MACHINE_ENV) as file:
+            values = dict(line.strip().split("=", 1) for line in file if "=" in line)
+        return {"idleMinutes": int(values["IDLE_MINUTES"]), "maxHours": int(values["MAX_HOURS"])}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 me = machine_id()
+try:
+    if limits():
+        put(f"machines/{me}.json", json.dumps(limits()).encode())
+except Exception:
+    traceback.print_exc()
 seen = set()
 idle_since = time.time()
 while True:

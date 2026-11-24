@@ -103,6 +103,20 @@ export function isFinished(status: string | undefined): boolean {
 }
 
 /**
+ * Marks the status at `key` "failed cancelled" unless it's already a last status. The write goes through only if the
+ * status hasn't changed since it was read, so a last status the machine writes meanwhile isn't replaced. Returns the
+ * status it ends with.
+ */
+export async function markCancelled(storage: Pick<JobStorage, "readVersioned" | "writeIf">, key: string): Promise<string | undefined> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await storage.readVersioned(key);
+    if (isFinished(current?.text)) return current!.text.trim();
+    if (await storage.writeIf(key, "failed cancelled", current?.version)) return "failed cancelled";
+  }
+  return (await storage.readVersioned(key))?.text.trim();
+}
+
+/**
  * Where one machine's work is, from the status it writes ("done" or "failed <reason>") and whether the cloud
  * still lists it. List the machines before reading the status: a machine writes its last status before it
  * switches off, so a list that no longer has it was made after that write, and the read then sees it. `gone` is

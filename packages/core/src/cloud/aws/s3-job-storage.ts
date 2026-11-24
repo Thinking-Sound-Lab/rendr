@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, renameSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -148,15 +148,33 @@ export class S3JobStorage implements JobStorage {
     return files;
   }
 
-  async download(key: string, file: string): Promise<void> {
+  async download(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
     const { bucket, owner } = await this.#bucket();
-    const result = await call(this.#settings, "download from S3", () =>
-      this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner })),
-    );
-    // Written beside the target, then renamed, so a half-downloaded frame never looks finished.
+    // Written beside the target, then renamed, so a half-downloaded frame never looks finished. The ETag beside it
+    // says which version of the file it holds the start of, so a stopped download carries on only on the same one.
     const partial = `${file}.part`;
-    await pipeline(result.Body as Readable, createWriteStream(partial));
+    const version = `${file}.part.etag`;
+    const from = existsSync(partial) && existsSync(version) ? statSync(partial).size : 0;
+    const resume = from > 0 ? { Range: `bytes=${from}-`, IfMatch: readFileSync(version, "utf8") } : {};
+    let result;
+    try {
+      result = await call(this.#settings, "download from S3", () =>
+        this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner, ...resume }), { abortSignal: options.signal }),
+      );
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      // 412: the file changed since the part was downloaded. 416: the part is already all of it, or more.
+      if (from > 0 && (status === 412 || status === 416)) {
+        rmSync(partial, { force: true });
+        rmSync(version, { force: true });
+        return this.download(key, file, options);
+      }
+      throw error;
+    }
+    if (from === 0) writeFileSync(version, result.ETag ?? "");
+    await pipeline(result.Body as Readable, createWriteStream(partial, { flags: from > 0 ? "a" : "w" }), { signal: options.signal });
     renameSync(partial, file);
+    rmSync(version, { force: true });
   }
 
   async #create(bucket: string): Promise<void> {

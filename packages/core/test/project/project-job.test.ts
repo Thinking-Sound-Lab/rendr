@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -31,6 +31,9 @@ let store: Server;
 let projectUrl = "";
 let worker: ChildProcess | undefined;
 let exited: Promise<number | null>;
+/** PUTs the stand-in turns down, as if storage were out of reach for them. */
+const refused = new Set<string>();
+let startWorker: (id: string) => { process: ChildProcess; exited: Promise<number | null>; errors: () => string };
 
 /** S3's ETag for a file put in one part: its MD5, quoted. */
 function etag(data: Buffer): string {
@@ -50,6 +53,7 @@ function standIn(root: string): Server {
     const body: Buffer[] = [];
     request.on("data", (part: Buffer) => body.push(part));
     request.on("end", () => {
+      if (refused.has(decodeURIComponent(request.url!))) return void response.writeHead(403).end();
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, Buffer.concat(body));
       response.writeHead(200, { ETag: etag(Buffer.concat(body)) }).end();
@@ -103,13 +107,23 @@ before(async () => {
   // What the machine's startup script downloads and runs.
   assert.match(projectScript({ projectUrl: "https://rendr-1.s3.us-east-1.amazonaws.com/projects/p-20261118-100000-aaaa" }), /machine\/project-machine\.py/);
   const program = readFileSync(join(blenderScriptsDir(), "..", "cloud", "project-machine.py"), "utf8");
-  const local = program.replaceAll("/scratch", join(root, "scratch")).replaceAll("/run/rendr-busy", join(root, "busy")).replaceAll("/var/log/", join(root, "log-"));
+  writeFileSync(join(root, "machine.env"), "IDLE_MINUTES=15\nMAX_HOURS=6\nBLENDER_VERSION=5.2.2\n");
+  const local = program
+    .replaceAll("/scratch", join(root, "scratch"))
+    .replaceAll("/run/rendr-busy", join(root, "busy"))
+    .replaceAll("/var/log/", join(root, "log-"))
+    .replaceAll("/etc/rendr/machine.env", join(root, "machine.env"));
   writeFileSync(join(root, "rendr-project.py"), local);
-  worker = spawn("python3", ["-I", join(root, "rendr-project.py"), projectUrl], {
-    env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, RENDR_MACHINE_ID: ME, RENDR_EXIT_IDLE_SECONDS: "20" },
-    stdio: ["ignore", "inherit", "inherit"],
-  });
-  exited = new Promise((resolve) => worker!.on("exit", resolve));
+  startWorker = (id) => {
+    const child = spawn("python3", ["-I", join(root, "rendr-project.py"), projectUrl], {
+      env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, RENDR_MACHINE_ID: id, RENDR_EXIT_IDLE_SECONDS: "20" },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let errors = "";
+    child.stderr!.on("data", (part: Buffer) => (errors += part.toString()));
+    return { process: child, exited: new Promise((resolve) => child.on("exit", resolve)), errors: () => errors };
+  };
+  ({ process: worker, exited } = startWorker(ME));
 });
 
 after(() => {
@@ -126,6 +140,7 @@ function isBlend(file: Buffer): boolean {
 test("one machine does a project's steps in turn: init, exec, preview and render", { skip }, async () => {
   hand("r-1", "init");
   assert.equal(await finished("r-1"), "done");
+  assert.deepEqual(JSON.parse(readFileSync(project(`machines/${ME}.json`), "utf8")), { idleMinutes: 15, maxHours: 6 }, "its image's limits, for rendr");
   assert.ok(isBlend(readFileSync(project("scene.blend"))));
   assert.equal(existsSync(join(dir, "machine", "busy")), false, "the idle timer may switch it off between steps");
 
@@ -153,6 +168,8 @@ test("one machine does a project's steps in turn: init, exec, preview and render
   assert.equal(await finished("r-4"), "done");
   assert.ok(readFileSync(project("runs/r-4/preview.png")).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
   assert.deepEqual(readFileSync(project("scene.blend")), scene, "a preview doesn't change the scene");
+  const work = join(dir, "machine", "scratch", "project");
+  assert.equal(statSync(join(work, "step", "scene.blend")).ino, statSync(join(work, "scene.blend")).ino, "a preview opens the scene through a link, not a copy");
 
   hand("r-5", "render");
   assert.equal(await finished("r-5"), "done");
@@ -172,6 +189,28 @@ test("a script that saves the scene and then fails doesn't change the scene the 
   hand("r-13", "exec");
   assert.equal(await finished("r-13"), "done");
   assert.match(readFileSync(project("runs/r-13/stdout"), "utf8"), /RENDR_LEAK False/);
+});
+
+test("what a step bakes next to the scene is there for the next step on the machine", { skip }, async () => {
+  put("runs/r-14/script.py", "import bpy, os\npath = bpy.path.abspath('//bake/marker')\nos.makedirs(os.path.dirname(path), exist_ok=True)\nopen(path, 'w').write('baked')\n");
+  hand("r-14", "exec");
+  assert.equal(await finished("r-14"), "done");
+  put("runs/r-15/script.py", "import bpy, os\nprint('RENDR_BAKED', os.path.exists(bpy.path.abspath('//bake/marker')))\n");
+  hand("r-15", "exec");
+  assert.equal(await finished("r-15"), "done");
+  assert.match(readFileSync(project("runs/r-15/stdout"), "utf8"), /RENDR_BAKED True/);
+});
+
+test("a machine that can't record how a run ended switches itself off, rather than leave the project waiting", { skip }, async () => {
+  const other = startWorker("i-fail");
+  refused.add("/project/runs/r-16/status");
+  hand("r-16", "preview", {}, "i-fail");
+  const code = await Promise.race([other.exited, new Promise((resolve) => setTimeout(() => resolve("still running"), 60_000))]);
+  refused.clear();
+  other.process.kill();
+  assert.notEqual(code, "still running");
+  assert.notEqual(code, 0);
+  assert.match(other.errors(), /couldn't record how the run ended/);
 });
 
 test("the machine leaves other machines' runs alone, and a run cancelled before it starts isn't run", { skip }, async () => {

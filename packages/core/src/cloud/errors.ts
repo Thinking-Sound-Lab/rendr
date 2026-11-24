@@ -11,7 +11,9 @@ export type CloudErrorCode =
   | "not-offered"
   | "timeout"
   | "scene-not-ready"
-  | "no-such-job";
+  | "no-such-job"
+  | "no-such-project"
+  | "invalid";
 
 /**
  * A cloud problem the user can act on. The message says what to do, and the CLI, the MCP tools and the

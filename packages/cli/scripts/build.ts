@@ -23,7 +23,14 @@ import { build } from "esbuild";
 
 const TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 /** Files in packages/core that the CLI reads at run time. */
-const RUNTIME_FILES = ["blender/inspect_scene.py", "blender/pack_scene.py", "cloud/bootstrap.sh", "cloud/render-job.sh"];
+const RUNTIME_FILES = [
+  "blender/inspect_scene.py",
+  "blender/pack_scene.py",
+  "cloud/bootstrap.sh",
+  "cloud/render-job.sh",
+  "cloud/project-job.sh",
+  "cloud/gpu-task.sh",
+];
 
 const cli = join(import.meta.dirname, "..");
 const core = join(cli, "..", "core");

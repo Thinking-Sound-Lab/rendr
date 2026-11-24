@@ -27,8 +27,10 @@ const KEEP_DAYS = 7;
 
 /**
  * Render job files in one private S3 bucket per account and region, rendr-<account>-<region>. Machines
- * reach jobs/* through the VPC's S3 gateway endpoint without credentials: the bucket policy lets in
- * requests from that endpoint only, which S3 counts as non-public, so Block Public Access stays on.
+ * reach jobs/* and projects/* through the VPC's S3 gateway endpoint without credentials: the bucket
+ * policy lets in requests from that endpoint only, which S3 counts as non-public, so Block Public Access
+ * stays on. jobs/ expire after 7 days (renders, and model and LoRA jobs). projects/ are the scenes agents
+ * build, and they stay.
  */
 export class S3JobStorage implements JobStorage {
   #s3: S3Client;
@@ -64,7 +66,7 @@ export class S3JobStorage implements JobStorage {
           Effect: "Allow",
           Principal: "*",
           Action: ["s3:GetObject", "s3:PutObject"],
-          Resource: `arn:aws:s3:::${bucket}/jobs/*`,
+          Resource: [`arn:aws:s3:::${bucket}/jobs/*`, `arn:aws:s3:::${bucket}/projects/*`],
           Condition: { StringEquals: { "aws:SourceVpce": routeId } },
         },
         {

@@ -252,9 +252,11 @@ export class FakeStorage implements JobStorage {
   }
 
   /** A file's version is its contents, so any write that changes it changes the version. */
-  async readVersioned(key: string): Promise<{ text: string; version: string } | undefined> {
+  async readVersioned(key: string): Promise<{ text: string; version: string; modified?: Date } | undefined> {
     const text = await this.read(key);
-    return text === undefined ? undefined : { text, version: text };
+    if (text === undefined) return undefined;
+    const modified = this.modified.get(key);
+    return modified ? { text, version: text, modified } : { text, version: text };
   }
 
   /** No await between the check and the write: like storage's own, they are one step. */

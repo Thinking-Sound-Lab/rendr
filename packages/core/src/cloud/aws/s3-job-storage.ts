@@ -103,11 +103,12 @@ export class S3JobStorage implements JobStorage {
     return (await this.readVersioned(key))?.text;
   }
 
-  async readVersioned(key: string): Promise<{ text: string; version: string } | undefined> {
+  async readVersioned(key: string): Promise<{ text: string; version: string; modified?: Date } | undefined> {
     const { bucket, owner } = await this.#bucket();
     try {
       const result = await this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner }));
-      return { text: (await result.Body?.transformToString("utf8")) ?? "", version: result.ETag ?? "" };
+      const text = (await result.Body?.transformToString("utf8")) ?? "";
+      return { text, version: result.ETag ?? "", ...(result.LastModified ? { modified: result.LastModified } : {}) };
     } catch (error) {
       const name = (error as { name?: string }).name;
       if (name === "NoSuchKey" || name === "NoSuchBucket") return undefined;

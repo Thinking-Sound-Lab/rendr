@@ -139,7 +139,8 @@ export interface CloudProjectsOptions {
   clock?: Clock;
 }
 
-const DEFAULT_POLL_MS = 10_000;
+/** A step on a machine that's on takes seconds, so status is checked often. Each check is a few cheap requests. */
+const DEFAULT_POLL_MS = 2_000;
 const CANCEL_POLL_MS = 2_000;
 /** However short the wait, a status call downloads for this long: a preview, or a render's next frames. */
 const DOWNLOAD_BUDGET_MS = 60_000;
@@ -164,6 +165,8 @@ interface RunOutcome {
   machinesOn: number;
   /** The type of a project machine that's on, if one is. */
   machineType?: string;
+  /** When the run's status was last written: for a finished run, when it finished. */
+  statusModified?: Date;
   sceneReady: boolean;
   stdout?: string;
 }
@@ -337,15 +340,42 @@ export class CloudProjects {
     await this.#deps.storage.download(`projects/${projectId}/scene.blend`, file);
   }
 
-  /** A step on an existing project: on its machine if one is on, or on a new one. */
+  /**
+   * A step on an existing project: on its machine if one is on and fit for it, or on a new one. The run is recorded as
+   * the project's latest only if the latest run is done and the scene is (or, for init, isn't) there. The check and the
+   * write are one step: project.json is replaced only if it hasn't changed since it was read, so of two steps started
+   * at once, one is refused. The run and its files are written first: a machine starts on a run as soon as the project
+   * names it. What the decision needs is read once, in parallel where the order doesn't matter: every AWS request costs
+   * the agent waiting a third of a second or so.
+   */
   async #step(
     projectId: string,
     action: ProjectAction,
     extra: { files?: Record<string, string>; frame?: number; frames?: FrameSpan },
     onProgress: (message: string) => void,
   ): Promise<{ projectId: string; runId: string }> {
-    const [machine] = await this.#liveMachines(projectId);
-    const why = machine && (await this.#replaceReason(projectId, machine, action));
+    const { storage } = this.#deps;
+    // The machines are listed before the latest run's status is read (in #outcome), as everywhere.
+    const [{ project, version }, listed] = await Promise.all([this.#projectVersioned(projectId), this.#deps.machines.list(projectId)]);
+    const latest = project.latestRun ? await this.#run(projectId, project.latestRun) : undefined;
+    const outcome = latest && (await this.#outcome(projectId, latest, listed));
+    if (latest && outcome && !outcome.done) {
+      throw new CloudError(
+        "busy",
+        `Project ${projectId} is still running ${latest.action} (${latest.id}). Check \`rendr project status ${projectId}\` and wait until it finishes, or stop it with \`rendr project cancel ${projectId}\`.`,
+      );
+    }
+    const sceneReady = outcome?.sceneReady ?? (await this.#sceneExists(projectId));
+    if (action === "init" && sceneReady) {
+      throw new CloudError("invalid", `Project ${projectId} already has a scene. Change it with \`rendr project exec ${projectId}\`.`);
+    }
+    if (action !== "init" && !sceneReady) {
+      const why = latest ? ` Its last run (${latest.action} ${latest.id}) ended without saving one${outcome?.failure ? `: ${outcome.failure}` : ""}.` : "";
+      throw new CloudError("scene-not-ready", `Project ${projectId} has no scene.${why} Make it with \`rendr project init ${projectId} --yes\`.`);
+    }
+
+    const [machine] = listed.filter(isLive);
+    const why = machine && (await this.#replaceReason(projectId, machine, action, outcome?.statusModified));
     const on = why ? undefined : machine;
     // Checked before the run is recorded, so a missing image or firewall leaves nothing behind.
     const target = on ? undefined : await this.#target();
@@ -353,11 +383,15 @@ export class CloudProjects {
     if (extra.frame !== undefined) run.frame = extra.frame;
     if (extra.frames) run.frames = extra.frames;
     if (on) run.machineId = on.id;
-    await this.#begin(run, extra.files ?? {});
+    await Promise.all([this.#writeRun(run), ...Object.entries(extra.files ?? {}).map(([name, text]) => storage.write(this.#runKey(projectId, run.id, name), text))]);
+    if (!(await storage.writeIf(this.#projectKey(projectId), JSON.stringify({ ...project, latestRun: run.id }, null, 2), version))) {
+      throw new CloudError("busy", `Another step of project ${projectId} started at the same moment. Check \`rendr project status ${projectId}\` and try again once it finishes.`);
+    }
+
     if (on) {
       onProgress(`Using ${on.id}, the project's GPU machine, which is already on`);
     } else {
-      // Only once this step holds the project: a step refused, or one that lost a race, mustn't switch off a machine
+      // Only now this step holds the project: a step refused, or one that lost a race, mustn't switch off a machine
       // another step may have just been handed.
       if (machine && why) {
         await this.#deleteMachines(projectId, (candidate) => candidate.id === machine.id);
@@ -370,16 +404,10 @@ export class CloudProjects {
 
   /**
    * Why `machine` shouldn't take an `action` step, so rendr switches it off and starts another, or undefined if it
-   * can. Only for a machine whose last run has finished: one still running keeps its machine, and the step is refused.
+   * can. Asked only once the latest run has finished (`finishedAt`, when its status was written), so a machine still
+   * running a step is never replaced.
    */
-  async #replaceReason(projectId: string, machine: JobMachineSnapshot, action: ProjectAction): Promise<string | undefined> {
-    const { storage } = this.#deps;
-    const project = await this.#project(projectId);
-    if (!project.latestRun) return undefined;
-    const statusKey = this.#runKey(projectId, project.latestRun, "status");
-    const status = (await storage.list(statusKey)).find((file) => file.key === statusKey);
-    if (!status || !isFinished(await storage.read(statusKey))) return undefined;
-
+  async #replaceReason(projectId: string, machine: JobMachineSnapshot, action: ProjectAction, finishedAt: Date | undefined): Promise<string | undefined> {
     const wanted = MACHINES[this.#options.machineType].instanceType;
     if (machine.type !== wanted) return `it's a ${machine.type} and rendr is set to use a ${wanted}`;
     // The limits the machine keeps, from its image; rendr's config may have changed since the image was made.
@@ -394,7 +422,7 @@ export class CloudProjects {
     }
     // Idle since its last run finished, as far as rendr can tell.
     const idleMs = limits.idleMinutes * 60_000;
-    if (status.modified && now - status.modified.getTime() > idleMs - Math.min(IDLE_MARGIN_MS, idleMs / 2)) {
+    if (finishedAt && now - finishedAt.getTime() > idleMs - Math.min(IDLE_MARGIN_MS, idleMs / 2)) {
       return "it's about to switch itself off for having nothing to do";
     }
     return undefined;
@@ -409,44 +437,6 @@ export class CloudProjects {
       return value && count(value.idleMinutes) && count(value.maxHours) ? { idleMinutes: value.idleMinutes, maxHours: value.maxHours } : fallback;
     } catch {
       return fallback;
-    }
-  }
-
-  /**
-   * Records `run` as the project's latest, if the latest run is done and the scene is (or, for init, isn't) there.
-   * The check and the write are one step: project.json is replaced only if it hasn't changed since it was read, so
-   * of two steps started at once, one is refused. The run and its files are written first: a machine starts on a
-   * run as soon as the project names it.
-   */
-  async #begin(run: RunRecord, files: Record<string, string>): Promise<void> {
-    const { storage } = this.#deps;
-    const projectId = run.projectId;
-    const { project, version } = await this.#projectVersioned(projectId);
-    let latest: { run: RunRecord; outcome: RunOutcome } | undefined;
-    if (project.latestRun) {
-      const previous = await this.#run(projectId, project.latestRun);
-      const outcome = await this.#outcome(projectId, previous);
-      if (!outcome.done) {
-        throw new CloudError(
-          "busy",
-          `Project ${projectId} is still running ${previous.action} (${previous.id}). Check \`rendr project status ${projectId}\` and wait until it finishes, or stop it with \`rendr project cancel ${projectId}\`.`,
-        );
-      }
-      latest = { run: previous, outcome };
-    }
-    const sceneReady = latest?.outcome.sceneReady ?? (await this.#sceneExists(projectId));
-    if (run.action === "init" && sceneReady) {
-      throw new CloudError("invalid", `Project ${projectId} already has a scene. Change it with \`rendr project exec ${projectId}\`.`);
-    }
-    if (run.action !== "init" && !sceneReady) {
-      const why = latest ? ` Its last run (${latest.run.action} ${latest.run.id}) ended without saving one${latest.outcome.failure ? `: ${latest.outcome.failure}` : ""}.` : "";
-      throw new CloudError("scene-not-ready", `Project ${projectId} has no scene.${why} Make it with \`rendr project init ${projectId} --yes\`.`);
-    }
-
-    await this.#writeRun(run);
-    for (const [name, text] of Object.entries(files)) await storage.write(this.#runKey(projectId, run.id, name), text);
-    if (!(await storage.writeIf(this.#projectKey(projectId), JSON.stringify({ ...project, latestRun: run.id }, null, 2), version))) {
-      throw new CloudError("busy", `Another step of project ${projectId} started at the same moment. Check \`rendr project status ${projectId}\` and try again once it finishes.`);
     }
   }
 
@@ -490,11 +480,6 @@ export class CloudProjects {
 
   #target(): Promise<LaunchTarget> {
     return launchTarget(this.#deps, MACHINES[this.#options.machineType].instanceType);
-  }
-
-  /** The project's machines that are on, or starting: the ones a step can be handed to. */
-  async #liveMachines(projectId: string): Promise<JobMachineSnapshot[]> {
-    return (await this.#deps.machines.list(projectId)).filter(isLive);
   }
 
   /**
@@ -612,16 +597,17 @@ export class CloudProjects {
     });
   }
 
-  async #outcome(projectId: string, run: RunRecord): Promise<RunOutcome> {
+  async #outcome(projectId: string, run: RunRecord, machinesListed?: JobMachineSnapshot[]): Promise<RunOutcome> {
     const { storage } = this.#deps;
     const sceneKey = `projects/${projectId}/scene.blend`;
     // A machine writes its stdout and scene, then its status, and may then switch off. These read in the other
     // order, so whatever an earlier read saw, the later ones see what the machine wrote before it.
-    const listed = await this.#deps.machines.list(projectId);
+    const listed = machinesListed ?? (await this.#deps.machines.list(projectId));
     const live = listed.filter(isLive);
     // A machine the cloud lists as switching off won't start or finish anything: no need to wait for it to go.
     const gone = run.machineId !== undefined && listed.some((machine) => machine.id === run.machineId && !isLive(machine));
-    const statusText = await storage.read(this.#runKey(projectId, run.id, "status"));
+    const status = await storage.readVersioned(this.#runKey(projectId, run.id, "status"));
+    const statusText = status?.text;
     const [stdout, scenes] = await Promise.all([storage.read(this.#runKey(projectId, run.id, "stdout")), storage.list(sceneKey)]);
     const sceneReady = scenes.some((file) => file.key === sceneKey);
     const on = run.machineId ? live.some((machine) => machine.id === run.machineId) : live.length > 0;
@@ -629,6 +615,7 @@ export class CloudProjects {
     let { done, ok, failure } = machineOutcome({ status: statusText, machineId: run.machineId, on, age, gone });
     if (done && ok && (run.action === "init" || run.action === "exec") && !sceneReady) [ok, failure] = [false, "the scene is missing from storage"];
     const outcome: RunOutcome = { done, ok, failure, machinesOn: live.length, sceneReady, stdout };
+    if (status?.modified) outcome.statusModified = status.modified;
     if (live[0]) outcome.machineType = live[0].type;
     return outcome;
   }

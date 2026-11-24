@@ -101,9 +101,44 @@ a {
   align-items: center;
 }
 
+.nav-menu {
+  position: relative;
+}
+
+.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.nav-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.nav-toggle:hover {
+  color: #fff;
+}
+
 .nav {
   display: none;
-  align-items: center;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 6px 0;
+  background: #000;
+  border: 1px solid #222;
+}
+
+.nav-menu[open] .nav {
+  display: flex;
 }
 
 .nav a {
@@ -411,6 +446,31 @@ a {
   color: var(--accent);
 }
 
+.copy-btn[data-state="failed"] {
+  color: #f87171;
+}
+
+.copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.copy-status.is-error {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+  color: #f87171;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
 .price-grid {
   display: grid;
   border: 1px solid var(--line);
@@ -584,9 +644,21 @@ a {
     padding: 0 28px 0 32px;
   }
 
-  .nav {
+  .nav-toggle {
+    display: none;
+  }
+
+  .nav,
+  .nav-menu[open] .nav {
     display: flex;
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
     margin-right: 8px;
+    padding: 0;
+    background: none;
+    border: 0;
   }
 
   .header-cta {

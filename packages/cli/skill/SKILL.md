@@ -31,8 +31,10 @@ rendr project pull <id> --out scene.blend   # download the scene, then check and
 ```
 
 Write `shot.py` as ordinary Blender Python (`import bpy`). rendr runs it against the project's scene and saves
-afterwards. A preview uses the scene's own engine on the CPU, so set Cycles samples low first if you only need
-a look. Pull the scene before `rendr check` and `rendr render`: those commands take a local file.
+afterwards. A preview always renders as Cycles on the CPU, at most 32 samples, because the machine has no GPU
+and EEVEE cannot render there. That is only for the frame: the saved scene's engine is left as it is. Don't
+start another `exec` or `preview` while `rendr project status` says a run is still going; rendr refuses it and
+names that run. Pull the scene before `rendr check` and `rendr render`: those commands take a local file.
 
 `init`, `exec` and `preview` wait up to 90 seconds. A scene takes longer: use `--no-wait`, then `rendr project
 status <id>` until it is done. Add `--json` when you want the project id, the scene key and the preview path as JSON.

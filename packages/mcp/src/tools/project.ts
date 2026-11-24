@@ -120,7 +120,8 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       title: "Render one preview frame of the cloud project",
       description:
         "Render one frame of the project's .blend to a PNG on the CPU machine and return the path it was downloaded to. " +
-        "Cycles runs on the CPU, so lower the samples in the scene first if a fast look is enough. Confirm with the user " +
+        "The frame is Cycles on the CPU, at most 32 samples. The saved scene's engine is not changed, and EEVEE cannot " +
+        "render on this machine. Refused while another run of the project is still going. Confirm with the user " +
         "first: it starts a machine billed by the hour.",
       inputSchema: {
         projectId: z.string().describe("Project id"),

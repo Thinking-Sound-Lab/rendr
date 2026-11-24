@@ -96,7 +96,7 @@ test("init saves a scene, exec runs bpy and saves, and preview renders one frame
   assert.equal(stored("runs/r-20261118-100000-aaaa/status").toString(), "done");
   assert.equal(stored("scene.blend").subarray(0, 7).toString(), "BLENDER");
 
-  const script = "import bpy\nprint('RENDR_EXEC_OK')\nscene = bpy.context.scene\nscene.render.engine = 'CYCLES'\nscene.cycles.samples = 1\nscene.cycles.device = 'CPU'\nscene.render.resolution_x = 32\nscene.render.resolution_y = 32\nbpy.ops.mesh.primitive_cube_add(size=0.2)\n";
+  const script = "import bpy\nprint('RENDR_EXEC_OK')\nscene = bpy.context.scene\nscene.render.resolution_x = 32\nscene.render.resolution_y = 32\nbpy.ops.mesh.primitive_cube_add(size=0.2)\n";
   mkdirSync(join(dir, "store", "project", "runs", "r-20261118-100000-aaaa"), { recursive: true });
   writeFileSync(join(dir, "store", "project", "runs", "r-20261118-100000-aaaa", "script.py"), script);
   assert.equal(await run("exec"), 0);
@@ -104,7 +104,9 @@ test("init saves a scene, exec runs bpy and saves, and preview renders one frame
   assert.match(stored("runs/r-20261118-100000-aaaa/stdout").toString(), /RENDR_EXEC_OK/);
   assert.ok(stored("scene.blend").length > 7);
 
+  const scene = stored("scene.blend");
   assert.equal(await run("preview", "1"), 0);
   assert.equal(stored("runs/r-20261118-100000-aaaa/status").toString(), "done");
   assert.equal(stored("runs/r-20261118-100000-aaaa/preview.png").subarray(0, 4).toString(), "\x89PNG");
+  assert.deepEqual(stored("scene.blend"), scene);
 });

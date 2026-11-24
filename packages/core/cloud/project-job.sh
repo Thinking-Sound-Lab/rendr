@@ -13,8 +13,9 @@
 #   runs/<run>/preview.png       preview only
 #   runs/<run>/machine.log       this script's own log, uploaded as the machine switches off
 # ACTION is init (save a new scene), exec (run script.py, then save) or preview (one PNG frame).
-# FRAME, for a preview, is a frame number or empty for the scene's current frame. Cycles runs on the
-# CPU; this machine has no GPU.
+# FRAME, for a preview, is a frame number or empty for the scene's current frame. The machine has no
+# GPU, and EEVEE cannot render without one, so a preview renders as Cycles on the CPU at at most 32
+# samples. That change is for the frame only: the preview does not save the .blend.
 set -uo pipefail
 
 PROJECT_URL="{{PROJECT_URL}}"
@@ -29,8 +30,10 @@ systemctl start rendr-scratch.service || /usr/local/sbin/rendr-scratch
 cat > /opt/rendr-project.py <<'PYTHON'
 """Makes the project's scene, runs a bpy script and saves, or renders one preview frame."""
 import os
+import shutil
 import subprocess
 import sys
+import time
 import traceback
 import urllib.error
 import urllib.request
@@ -58,6 +61,9 @@ except SystemExit as error:
 bpy.ops.wm.save_as_mainfile(filepath=os.environ["RENDR_SAVE"])
 """
 
+# Cycles on the CPU, for this frame only. The .blend is not saved, so the scene's engine stays as it was.
+# EEVEE has no CPU renderer, and a factory scene is EEVEE. Samples are capped so a fresh scene (thousands
+# of Cycles samples) cannot run until the machine's max-hours shutdown.
 PREVIEW = """
 import os
 import bpy
@@ -65,8 +71,9 @@ scene = bpy.context.scene
 frame = os.environ.get("RENDR_FRAME", "")
 if frame:
     scene.frame_set(int(frame))
-if scene.render.engine == "CYCLES":
-    scene.cycles.device = "CPU"
+scene.render.engine = "CYCLES"
+scene.cycles.device = "CPU"
+scene.cycles.samples = min(scene.cycles.samples, 32)
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_file_extension = False
 scene.render.filepath = os.environ["RENDR_PREVIEW"]
@@ -82,7 +89,7 @@ def call(method, key, data=None, into=None):
                 if into is None:
                     return response.read()
                 with open(into, "wb") as file:
-                    file.write(response.read())
+                    shutil.copyfileobj(response, file)
                 return None
         except urllib.error.HTTPError as error:
             if error.code < 500 or attempt == 5:
@@ -90,12 +97,32 @@ def call(method, key, data=None, into=None):
         except Exception:
             if attempt == 5:
                 raise
-        import time
         time.sleep(2**attempt)
 
 
 def put(key, data):
     call("PUT", key, data)
+
+
+def put_file(key, path):
+    """Uploads path without reading it all into memory. Each attempt reopens it. Storage rejects a chunked body."""
+    size = os.path.getsize(path)
+    for attempt in range(6):
+        try:
+            with open(path, "rb") as file:
+                request = urllib.request.Request(
+                    f"{project_url}/{key}", data=file, method="PUT", headers={"Content-Length": str(size)},
+                )
+                with urllib.request.urlopen(request, timeout=300) as response:
+                    response.read()
+            return
+        except urllib.error.HTTPError as error:
+            if error.code < 500 or attempt == 5:
+                raise
+        except Exception:
+            if attempt == 5:
+                raise
+        time.sleep(2**attempt)
 
 
 def status(state):
@@ -144,8 +171,7 @@ try:
         out = os.path.join(WORK, "scene-out.blend")
         failure = blender(flags(None, [saver]), {"RENDR_SAVE": out}, "init")
         if failure is None:
-            with open(out, "rb") as file:
-                put("scene.blend", file.read())
+            put_file("scene.blend", out)
     elif action == "exec":
         call("GET", "scene.blend", into=scene)
         script = os.path.join(WORK, "script.py")
@@ -154,16 +180,14 @@ try:
         out = os.path.join(WORK, "scene-out.blend")
         failure = blender(flags(scene, [wrapper]), {"RENDR_SAVE": out, "RENDR_SCRIPT": script}, "exec")
         if failure is None:
-            with open(out, "rb") as file:
-                put("scene.blend", file.read())
+            put_file("scene.blend", out)
     elif action == "preview":
         call("GET", "scene.blend", into=scene)
         preview = write("preview.py", PREVIEW)
         out = os.path.join(WORK, "preview.png")
         failure = blender(flags(scene, [preview]), {"RENDR_FRAME": frame, "RENDR_PREVIEW": out}, "preview")
         if failure is None:
-            with open(out, "rb") as file:
-                put(f"runs/{run}/preview.png", file.read())
+            put_file(f"runs/{run}/preview.png", out)
     else:
         failure = f"unknown action {action}"
     status(f"failed {failure}" if failure else "done")

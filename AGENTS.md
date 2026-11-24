@@ -18,9 +18,12 @@ local Mac.
  AWS has free, then writes `chunks.json`, splitting the frames among the ones it got; machines wait for it.
  - `src/project` is a cloud project: one `.blend` in the same storage (`projects/<id>/scene.blend`). `init`,
  `exec` and `preview` each boot a cheap CPU machine (`SCENE_MACHINE`) from the GPU image, which already has
- Blender; `cloud/project-job.sh` is the contract with `CloudProjects`. Model runs and LoRA training are GPU
- jobs (`jobs/tasks/<id>/`, `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner`
- or `/opt/rendr/lora-train`, so the machine records the job and shuts down.
+ Blender; `cloud/project-job.sh` is the contract with `CloudProjects`. A preview renders as Cycles on the CPU
+ at at most 32 samples and does not save the scene (the machine has no GPU, so EEVEE cannot render). `exec`
+ and `preview` are refused while the latest run is not done. Whether the scene exists is a list of
+ `scene.blend`, not a download of it. Model runs and LoRA training are GPU jobs (`jobs/tasks/<id>/`,
+ `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner` or
+ `/opt/rendr/lora-train`, so the machine records the job and shuts down.
   - Estimates use frame times measured by an earlier render of the same scene and settings: each machine records
     when it wrote each frame (`chunks/<n>.times`), and `RenderJobs.follow` keeps them in `~/.rendr/render-times.json`
     (`render/times.ts`). Until then an estimate is a range guessed from the engine and frame size, and

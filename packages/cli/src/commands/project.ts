@@ -8,8 +8,10 @@ import { createGpu, formatProjectPlan, formatProjectRun, loadConfig, type Projec
 export const PROJECT_HELP = `rendr project: one .blend in the cloud, built on a CPU machine
 
 A project is a single scene in rendr's storage. Blender runs on a small CPU machine booted from rendr's
-image, never on this computer. The machine does one step and switches itself off. Final renders use
-\`rendr render\` on the GPU.
+image, never on this computer. The machine does one step and switches itself off. A preview renders as
+Cycles on the CPU, at most 32 samples, and does not change the saved scene: this machine has no GPU, so
+EEVEE cannot render here. Another exec or preview is refused while the latest run is still going. Final
+renders use \`rendr render\` on the GPU.
 
 Usage
   rendr project init [--name <name>]              What creating a project would start. Starts nothing
@@ -18,7 +20,7 @@ Usage
   rendr project exec <id> --script <file.py> --yes [--no-wait]
                                                   Run it in headless Blender and save the scene
   rendr project preview <id> [--frame <n>]        What a one-frame preview would start
-  rendr project preview <id> --yes [--no-wait]    Render one PNG frame
+  rendr project preview <id> --yes [--no-wait]    Render one PNG frame (Cycles, at most 32 samples)
   rendr project status <id> [--run <id>]          Download what's ready and show where the run is
   rendr project pull <id> [--out <file.blend>]    Download the scene
 

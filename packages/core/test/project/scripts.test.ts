@@ -20,6 +20,10 @@ test("the project script gets its step, fits in EC2 user data, parses, and shuts
   assert.match(script, /^FRAME="4"$/m);
   assert.match(script, /^RUN="r-20261118-100000-cd34"$/m);
   assert.doesNotMatch(script, /\{\{\w+\}\}/);
+  assert.match(script, /scene\.render\.engine = "CYCLES"/);
+  assert.match(script, /scene\.cycles\.samples = min\(scene\.cycles\.samples, 32\)/);
+  assert.match(script, /shutil\.copyfileobj/);
+  assert.doesNotMatch(script, /file\.read\(\)/);
   assert.match(script, /shutdown -h now\n?$/);
   assert.ok(Buffer.byteLength(script) <= 16 * 1024);
   execFileSync("bash", ["-n"], { input: script });

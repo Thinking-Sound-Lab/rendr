@@ -32,6 +32,7 @@ test("plan describes the CPU machine and starts nothing", () => {
   assert.equal(plan.machineType, SCENE_MACHINE.instanceType);
   assert.equal(plan.usdPerHour, SCENE_MACHINE.onDemandUsdPerHour);
   assert.match(formatProjectPlan(plan), /Nothing has been started/);
+  assert.match(formatProjectPlan(projects.plan("preview")), /Cycles on the CPU, at most 32 samples/);
   assert.equal(machines.launched.length, 0);
 });
 
@@ -83,8 +84,9 @@ test("follow reads the scene and Blender's output once the machine has saved the
 
 test("exec uploads the script, and a finished run replaced the scene", async () => {
   const { alarm, machines, projects, storage } = world();
-  const { projectId } = await projects.init("Shot");
+  const { projectId, runId } = await projects.init("Shot");
   await storage.write(`projects/${projectId}/scene.blend`, "BLENDER-old");
+  await storage.write(`projects/${projectId}/runs/${runId}/status`, "done");
   machines.machines = [];
 
   const script = "import bpy\nprint('cube')\n";
@@ -102,13 +104,14 @@ test("exec uploads the script, and a finished run replaced the scene", async () 
   assert.equal(done.stdout, "cube\n");
   assert.match(formatProjectRun(done), /cube/);
   assert.equal(await storage.read(`projects/${projectId}/scene.blend`), "BLENDER-new");
-  assert.deepEqual(alarm.removed, ["i-job-2"]);
+  assert.deepEqual(alarm.removed, ["i-job-1", "i-job-2"]);
 });
 
 test("preview downloads the frame the machine rendered", async () => {
   const { machines, projects, storage } = world();
-  const { projectId } = await projects.init();
+  const { projectId, runId } = await projects.init();
   await storage.write(`projects/${projectId}/scene.blend`, "BLENDER");
+  await storage.write(`projects/${projectId}/runs/${runId}/status`, "done");
   machines.machines = [];
   const preview = await projects.preview(projectId, 4);
   assert.match(machines.launched.at(-1)!.startupScript, /^ACTION="preview"$/m);
@@ -141,13 +144,44 @@ test("a machine that switches off before it finishes is a failed run", async () 
 });
 
 test("exec and preview wait until the scene exists, and a bad script is refused", async () => {
-  const { projects, storage } = world();
-  const { projectId } = await projects.init();
+  const { machines, projects, storage } = world();
+  const { projectId, runId } = await projects.init();
+  await storage.write(`projects/${projectId}/runs/${runId}/status`, "done");
+  machines.machines = [];
   await assert.rejects(projects.exec(projectId, "import bpy\n"), (error: CloudError) => error.code === "scene-not-ready");
   await storage.write(`projects/${projectId}/scene.blend`, "BLENDER");
   await assert.rejects(projects.exec(projectId, "   "), (error: CloudError) => error.code === "invalid");
   await assert.rejects(projects.preview(projectId, 1.5), (error: CloudError) => error.code === "invalid");
   await assert.rejects(projects.follow("nope"), (error: CloudError) => error.code === "no-such-project");
+});
+
+test("a second exec or preview is refused while the latest run is still going", async () => {
+  const { machines, projects, storage } = world();
+  const { projectId, runId } = await projects.init();
+  await storage.write(`projects/${projectId}/scene.blend`, "BLENDER");
+  const launched = machines.launched.length;
+  await assert.rejects(projects.exec(projectId, "import bpy\n"), (error: CloudError) => error.code === "busy" && error.message.includes(runId));
+  await assert.rejects(projects.preview(projectId), (error: CloudError) => error.code === "busy" && error.message.includes(runId));
+  assert.equal(machines.launched.length, launched);
+});
+
+test("follow, exec and pull do not download the scene just to see that it exists", async () => {
+  const { machines, projects, storage } = world();
+  const { projectId, runId } = await projects.init();
+  await storage.write(`projects/${projectId}/scene.blend`, "BLENDER");
+  await storage.write(`projects/${projectId}/runs/${runId}/status`, "done");
+  machines.machines = [];
+  const reads: string[] = [];
+  const read = storage.read.bind(storage);
+  storage.read = async (key: string) => {
+    reads.push(key);
+    return read(key);
+  };
+  await projects.follow(projectId);
+  await projects.exec(projectId, "import bpy\n");
+  const folder = mkdtempSync(join(tmpdir(), "rendr-project-"));
+  await projects.pull(projectId, join(folder, "scene.blend"));
+  assert.equal(reads.some((key) => key.endsWith("scene.blend")), false);
 });
 
 test("init refuses without a ready image, and a failed alarm leaves no machine running", async () => {

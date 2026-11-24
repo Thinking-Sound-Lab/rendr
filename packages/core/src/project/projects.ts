@@ -114,7 +114,7 @@ export class CloudProjects {
     const notes = [machine];
     if (action === "init") notes.push("It saves a new empty scene as the project's one .blend.");
     if (action === "exec") notes.push("It runs the script in headless Blender against that .blend, then saves the scene.");
-    if (action === "preview") notes.push("It renders one frame of the scene to a PNG. Cycles runs on the CPU.");
+    if (action === "preview") notes.push("It renders one frame as Cycles on the CPU, at most 32 samples. The saved scene's engine is left as it is. This machine has no GPU, so EEVEE cannot render here.");
     return { action, machineType, usdPerHour, image: "gpu", notes };
   }
 
@@ -135,7 +135,7 @@ export class CloudProjects {
 
   /** Run `script` in headless Blender on the project's scene, then save it. */
   async exec(projectId: string, script: string, onProgress: (message: string) => void = () => {}): Promise<{ projectId: string; runId: string }> {
-    const record = await this.#requireScene(projectId);
+    const record = await this.#readyToStep(projectId);
     if (script.trim() === "" || script.includes("\0") || script.length > MAX_SCRIPT_CHARS) {
       throw new CloudError("invalid", "The Blender script must be non-empty text of at most 1 MB, with no null bytes.");
     }
@@ -147,7 +147,7 @@ export class CloudProjects {
 
   /** Render one frame of the project's scene and, once followed, download the PNG. */
   async preview(projectId: string, frame?: number, onProgress: (message: string) => void = () => {}): Promise<{ projectId: string; runId: string }> {
-    const record = await this.#requireScene(projectId);
+    const record = await this.#readyToStep(projectId);
     if (frame !== undefined && (!Number.isInteger(frame) || frame < 0 || frame > 1_000_000)) {
       throw new CloudError("invalid", `Frame ${frame} isn't a frame rendr can preview.`);
     }
@@ -174,7 +174,10 @@ export class CloudProjects {
 
   /** Download the project's .blend. It has no local copy until this. */
   async pull(projectId: string, file: string): Promise<void> {
-    await this.#requireScene(projectId);
+    const project = await this.#project(projectId);
+    if (!(await this.#sceneExists(project.id))) {
+      throw new CloudError("scene-not-ready", `Project ${projectId} has no scene yet. Check \`rendr project status ${projectId}\` and wait until it is saved.`);
+    }
     mkdirSync(dirname(file), { recursive: true });
     await this.#deps.storage.download(`projects/${projectId}/scene.blend`, file);
   }
@@ -233,15 +236,73 @@ export class CloudProjects {
     return { address, imageId: image.id, placements };
   }
 
+  /** The latest run has to finish before another exec or preview, or the two machines would both write the scene. */
+  async #readyToStep(projectId: string): Promise<ProjectRecord> {
+    const project = await this.#project(projectId);
+    if (project.latestRun) {
+      const run = await this.#run(project.id, project.latestRun);
+      const outcome = await this.#outcome(project, run);
+      if (!outcome.done) {
+        throw new CloudError("busy", `Project ${project.id} is still running ${run.action} (${run.id}). Check \`rendr project status ${project.id}\` and wait until it finishes.`);
+      }
+    }
+    if (!(await this.#sceneExists(project.id))) {
+      throw new CloudError("scene-not-ready", `Project ${projectId} has no scene yet. Check \`rendr project status ${projectId}\` and wait until it is saved.`);
+    }
+    return project;
+  }
+
+  /** Whether scene.blend is in storage. A list, not a download: the file can be larger than this process should hold. */
+  async #sceneExists(projectId: string): Promise<boolean> {
+    const key = `projects/${projectId}/scene.blend`;
+    const files = await this.#deps.storage.list(key);
+    return files.some((file) => file.key === key);
+  }
+
   async #check(project: ProjectRecord, run: RunRecord, outFile?: string): Promise<ProjectRun> {
+    const outcome = await this.#outcome(project, run);
+    let ok = outcome.ok;
+    let failure = outcome.failure;
+    let image: string | undefined;
+    if (outcome.done && ok && run.action === "preview") {
+      const target = outFile ?? join(homedir(), ".rendr", "projects", project.id, `${run.id}.png`);
+      try {
+        mkdirSync(dirname(target), { recursive: true });
+        await this.#deps.storage.download(this.#runKey(project.id, run.id, "preview.png"), target);
+        image = target;
+      } catch {
+        ok = false;
+        failure = "the preview is missing from storage";
+      }
+    }
+    const result: ProjectRun = {
+      projectId: project.id,
+      name: project.name,
+      runId: run.id,
+      action: run.action,
+      done: outcome.done,
+      ok: outcome.done && ok,
+      sceneKey: `projects/${project.id}/scene.blend`,
+      sceneReady: outcome.sceneReady,
+      machinesOn: outcome.machinesOn,
+    };
+    if (outcome.stdout !== undefined) result.stdout = outcome.stdout.slice(-32_000);
+    if (image) result.image = image;
+    if (failure) result.failure = failure;
+    return result;
+  }
+
+  /** Where a run is, without downloading the scene or a preview. */
+  async #outcome(project: ProjectRecord, run: RunRecord): Promise<{ done: boolean; ok: boolean; failure?: string; machinesOn: number; sceneReady: boolean; stdout?: string }> {
     const { storage, machines, alarm } = this.#deps;
     const sceneKey = `projects/${project.id}/scene.blend`;
-    const [statusText, stdout, scene, live] = await Promise.all([
+    const [statusText, stdout, listed, live] = await Promise.all([
       storage.read(this.#runKey(project.id, run.id, "status")),
       storage.read(this.#runKey(project.id, run.id, "stdout")),
-      storage.read(sceneKey),
+      storage.list(sceneKey),
       machines.list(run.id),
     ]);
+    const sceneReady = listed.some((file) => file.key === sceneKey);
     const on = live.filter((machine) => machine.state !== "stopping");
     const status = statusText?.trim();
     const age = this.#clock.now() - Date.parse(run.createdAt);
@@ -261,49 +322,12 @@ export class CloudProjects {
       done = true;
       failure = "its machine switched itself off before it finished";
     }
-
-    let image: string | undefined;
-    if (done && ok && run.action === "preview") {
-      const target = outFile ?? join(homedir(), ".rendr", "projects", project.id, `${run.id}.png`);
-      try {
-        mkdirSync(dirname(target), { recursive: true });
-        await storage.download(this.#runKey(project.id, run.id, "preview.png"), target);
-        image = target;
-      } catch {
-        ok = false;
-        failure = "the preview is missing from storage";
-      }
-    }
-    if (done && ok && run.action !== "preview" && scene === undefined) {
+    if (done && ok && run.action !== "preview" && !sceneReady) {
       ok = false;
       failure = "the scene is missing from storage";
     }
     if (done && run.machineId) await alarm.remove(run.machineId);
-
-    const result: ProjectRun = {
-      projectId: project.id,
-      name: project.name,
-      runId: run.id,
-      action: run.action,
-      done,
-      ok: done && ok,
-      sceneKey,
-      sceneReady: scene !== undefined,
-      machinesOn: on.length,
-    };
-    if (stdout !== undefined) result.stdout = stdout.slice(-32_000);
-    if (image) result.image = image;
-    if (failure) result.failure = failure;
-    return result;
-  }
-
-  async #requireScene(projectId: string): Promise<ProjectRecord> {
-    const project = await this.#project(projectId);
-    const scene = await this.#deps.storage.read(`projects/${projectId}/scene.blend`);
-    if (scene === undefined) {
-      throw new CloudError("scene-not-ready", `Project ${projectId} has no scene yet. Check \`rendr project status ${projectId}\` and wait until it is saved.`);
-    }
-    return project;
+    return { done, ok, failure, machinesOn: on.length, sceneReady, stdout };
   }
 
   async #project(id: string): Promise<ProjectRecord> {

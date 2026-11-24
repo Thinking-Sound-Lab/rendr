@@ -1,8 +1,10 @@
 #!/bin/bash
 # First-boot setup for the machine that becomes rendr's GPU image. rendr fills in the {{...}} values and
 # passes this script as EC2 user data, so it runs once, as root, when the machine is created. It installs
-# Blender, the scratch disk and the idle timer, checks that Cycles and EEVEE can use the GPU, then switches
-# the machine off so rendr can save its disk as the image every GPU machine starts from.
+# Blender, PyTorch, the model runner and the LoRA trainer, the scratch disk and the idle timer, checks that
+# Cycles and EEVEE can use the GPU, then switches the machine off so rendr can save its disk as the image
+# every GPU machine starts from. The runner and the trainer are downloaded and checked against the checksums
+# below, the same way Blender is: they do not fit in this script, which EC2 caps at 16 KB.
 # Progress goes to the serial console, where `rendr gpu setup` reads it: the line formats are a contract
 # with parseBootLog in src/cloud/bootstrap.ts.
 set -Eeuo pipefail
@@ -11,6 +13,9 @@ BLENDER_VERSION="{{BLENDER_VERSION}}"
 BLENDER_SHA256="{{BLENDER_SHA256}}"
 IDLE_MINUTES="{{IDLE_MINUTES}}"
 MAX_HOURS="{{MAX_HOURS}}"
+MODELS_COMMIT="{{MODELS_COMMIT}}"
+MODEL_RUNNER_SHA256="{{MODEL_RUNNER_SHA256}}"
+LORA_TRAIN_SHA256="{{LORA_TRAIN_SHA256}}"
 
 console() {
   echo "$*"
@@ -38,7 +43,8 @@ systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgra
 say "Installing Blender's system libraries"
 "${APT[@]}" update || say "Some package lists didn't update. Continuing."
 "${APT[@]}" install -y --no-install-recommends \
-  curl xz-utils libx11-6 libxext6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 \
+  curl xz-utils ca-certificates python3-pip python3-venv \
+  libx11-6 libxext6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 \
   libgl1 libegl1 libglu1-mesa
 
 say "Downloading Blender $BLENDER_VERSION"
@@ -199,6 +205,39 @@ check() {
 }
 check CYCLES cycles || fail "Cycles can't render on the GPU"
 check BLENDER_EEVEE eevee || say "EEVEE can't render on this machine yet. Cycles works."
+
+say "Installing PyTorch"
+python3 -m venv /opt/rendr/venv
+/opt/rendr/venv/bin/pip install --disable-pip-version-check --upgrade pip
+# cu128 covers the image's GPUs, including Blackwell (RTX PRO 6000). The wheel brings its own CUDA runtime.
+/opt/rendr/venv/bin/pip install --disable-pip-version-check 'torch==2.11.0' --index-url https://download.pytorch.org/whl/cu128
+say "Installing diffusers and the LoRA libraries"
+/opt/rendr/venv/bin/pip install --disable-pip-version-check \
+  'diffusers==0.43.0' 'transformers==5.24.0' 'peft==0.22.0' \
+  'accelerate==1.16.0' 'safetensors==0.8.0' 'pillow==13.0.0' 'huggingface_hub==2.4.0'
+
+# cloud/model-runner and cloud/lora-train, published at MODELS_COMMIT and checked like the Blender download.
+fetch_checked() {
+  local name=$1 sha=$2 dest=$3 url
+  for url in \
+    "https://raw.githubusercontent.com/Thinking-Sound-Lab/rendr/${MODELS_COMMIT}/packages/core/cloud/${name}" \
+    "https://cdn.jsdelivr.net/gh/Thinking-Sound-Lab/rendr@${MODELS_COMMIT}/packages/core/cloud/${name}"
+  do
+    if curl -fsSL --retry 3 -o "$dest" "$url" && echo "$sha  $dest" | sha256sum -c - >/dev/null 2>&1; then
+      return 0
+    fi
+    say "No good copy of $name from $url"
+  done
+  return 1
+}
+say "Installing the model runner and the LoRA trainer"
+install -d /opt/rendr
+fetch_checked model-runner "$MODEL_RUNNER_SHA256" /opt/rendr/model-runner || fail "couldn't download the model runner"
+fetch_checked lora-train "$LORA_TRAIN_SHA256" /opt/rendr/lora-train || fail "couldn't download the LoRA trainer"
+# The copies in the repo run on whatever python3 a test has. On the image they need the venv, which has PyTorch.
+sed -i '1s|^#!.*|#!/opt/rendr/venv/bin/python|' /opt/rendr/model-runner /opt/rendr/lora-train
+chmod 755 /opt/rendr/model-runner /opt/rendr/lora-train
+say "Installed the model runner and the LoRA trainer"
 
 # Every GPU machine starts as a copy of this disk. An empty machine id makes each copy generate its own.
 truncate -s 0 /etc/machine-id

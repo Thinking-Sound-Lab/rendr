@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { bootstrapScript, jobScript, parseBootLog } from "@rendr/core";
+import { GPU_TASK_SOURCES, LORA_BASE_MODEL, LORA_TRAIN_STEPS, bootstrapScript, jobScript, parseBootLog } from "@rendr/core";
 
 const OPTIONS = { blenderVersion: "5.2.2", idleStopMinutes: 15, maxRunHours: 6 };
 
@@ -12,9 +15,21 @@ test("the first-boot script gets rendr's values, fits in EC2 user data and parse
   assert.match(script, /^BLENDER_SHA256="84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168"$/m);
   assert.match(script, /^IDLE_MINUTES="15"$/m);
   assert.match(script, /^MAX_HOURS="6"$/m);
+  assert.match(script, new RegExp(`^MODELS_COMMIT="${GPU_TASK_SOURCES.commit}"$`, "m"));
+  assert.match(script, /^MODEL_RUNNER_SHA256="[0-9a-f]{64}"$/m);
+  assert.match(script, /\/opt\/rendr\/model-runner/);
+  assert.match(script, /\/opt\/rendr\/lora-train/);
+  assert.match(script, /torch==2\.11\.0/);
   assert.doesNotMatch(script, /\{\{\w+\}\}/);
   assert.ok(Buffer.byteLength(script) <= 16 * 1024);
   execFileSync("bash", ["-n"], { input: script });
+  const cloud = join(import.meta.dirname, "../../cloud");
+  const sha = (name: string) => createHash("sha256").update(readFileSync(join(cloud, name))).digest("hex");
+  assert.equal(sha("model-runner"), GPU_TASK_SOURCES.modelRunnerSha256);
+  assert.equal(sha("lora-train"), GPU_TASK_SOURCES.loraTrainSha256);
+  const trainer = readFileSync(join(cloud, "lora-train"), "utf8");
+  assert.match(trainer, new RegExp(LORA_BASE_MODEL.replaceAll("/", "\\/")));
+  assert.match(trainer, new RegExp(`DEFAULT_STEPS = ${LORA_TRAIN_STEPS}`));
 });
 
 test("the first-boot script rejects values that could break it", () => {

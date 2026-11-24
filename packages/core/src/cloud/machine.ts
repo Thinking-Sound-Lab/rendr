@@ -39,7 +39,7 @@ export interface DefaultNetwork {
   storageRoute(networkId: string): Promise<string>;
 }
 
-/** rendr's image: the saved system disk of a set-up machine, with Blender and the idle timer installed. */
+/** rendr's image: the saved system disk of a set-up machine, with Blender, PyTorch, the model runner, the LoRA trainer and the idle timer. */
 export interface GpuImage {
   id: string;
   name: string;

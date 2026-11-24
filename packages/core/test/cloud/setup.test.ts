@@ -137,7 +137,7 @@ test("follow carries on from any step: machine finished while nobody watched, th
 
 test("follow counts the time limit from when the machine was created", async () => {
   const { clock, setup, setupMachines } = world();
-  setupMachines.machine = { id: "i-old", type: "g7e.2xlarge", state: "running", setup: "in-progress", startedAt: new Date(clock.now() - 50 * 60_000) };
+  setupMachines.machine = { id: "i-old", type: "g7e.2xlarge", state: "running", setup: "in-progress", startedAt: new Date(clock.now() - 100 * 60_000) };
   setupMachines.hang = true;
   setupMachines.bootLogs = ["rendr-setup: Downloading Blender 5.2.2"];
   await assert.rejects(setup.follow(() => {}, { waitMs: 0 }), (error: CloudError) => error.code === "timeout");

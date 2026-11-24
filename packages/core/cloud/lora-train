@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Fine-tune a short LoRA and upload the adapter.
+
+rendr's GPU task machine runs this as /opt/rendr/lora-train. The arguments are the task address and the
+LoRA name. task.json names the base model, the step count and the dataset: files rendr uploaded under
+dataset/, or an https address the machine fetches. The adapter is written under weights/ in that same
+folder, which src/project/tasks.ts reads back. Setup rewrites the shebang to the image's PyTorch venv.
+
+This is a small diffusers and peft trainer, not kohya. It trains the UNet's attention on the dataset's
+images for the number of steps in the task, starting from the base model named there.
+"""
+import json
+import os
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+
+DEFAULT_BASE = "stable-diffusion-v1-5/stable-diffusion-v1-5"
+DEFAULT_STEPS = 400
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+def request(method, url, data=None, headers=None, into=None):
+    last = None
+    for attempt in range(6):
+        try:
+            call = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+            with urllib.request.urlopen(call, timeout=300) as response:
+                if into is None:
+                    return response.read()
+                with open(into, "wb") as file:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        file.write(chunk)
+                return None
+        except urllib.error.HTTPError as error:
+            last = error
+            if error.code < 500 or attempt == 5:
+                raise
+        except Exception as error:
+            last = error
+            if attempt == 5:
+                raise
+        time.sleep(2**attempt)
+    raise last
+
+
+def put_file(url, path):
+    """Upload path. Each attempt reopens it. Storage rejects a chunked body, so the length is set."""
+    size = os.path.getsize(path)
+    last = None
+    for attempt in range(6):
+        try:
+            with open(path, "rb") as file:
+                call = urllib.request.Request(url, data=file, method="PUT", headers={"Content-Length": str(size)})
+                with urllib.request.urlopen(call, timeout=300) as response:
+                    response.read()
+            return
+        except urllib.error.HTTPError as error:
+            last = error
+            if error.code < 500 or attempt == 5:
+                raise
+        except Exception as error:
+            last = error
+            if attempt == 5:
+                raise
+        time.sleep(2**attempt)
+    raise last
+
+
+def fetch(url, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    request("GET", url, into=path)
+
+
+def task_key(task_url, key):
+    if not isinstance(key, str) or key.startswith("/") or any(part in ("", ".", "..") for part in key.split("/")):
+        raise SystemExit(f"lora-train: unexpected dataset file {key!r}")
+    return f"{task_url}/{urllib.parse.quote(key, safe='/')}"
+
+
+def safe_extract(archive, root):
+    with zipfile.ZipFile(archive) as bundle:
+        for info in bundle.infolist():
+            member = info.filename
+            if member.startswith("/") or ".." in member.split("/"):
+                raise SystemExit(f"lora-train: the dataset archive has an unsafe path {member}")
+        bundle.extractall(root)
+
+
+def unpack(root):
+    """Expand any zip the dataset arrived as, including one fetched from an https address."""
+    found = []
+    for dirpath, _, names in os.walk(root):
+        for name in names:
+            path = os.path.join(dirpath, name)
+            if zipfile.is_zipfile(path):
+                found.append(path)
+    for path in found:
+        safe_extract(path, root)
+        os.remove(path)
+
+
+def samples(root, fallback):
+    found = []
+    for dirpath, _, names in os.walk(root):
+        for name in sorted(names):
+            path = os.path.join(dirpath, name)
+            if os.path.splitext(name)[1].lower() not in IMAGE_EXT:
+                continue
+            caption_path = os.path.splitext(path)[0] + ".txt"
+            caption = fallback
+            if os.path.isfile(caption_path):
+                with open(caption_path, encoding="utf-8", errors="replace") as handle:
+                    caption = handle.read().strip() or fallback
+            found.append((path, caption))
+    return found
+
+
+def receive_dataset(task_url, record, root):
+    # A previous attempt in this directory would mix its files into the new dataset.
+    if os.path.isdir(root):
+        shutil.rmtree(root)
+    os.makedirs(root)
+    files = record.get("datasetFiles") or []
+    if files:
+        for key in files:
+            if not str(key).startswith("dataset/"):
+                raise SystemExit(f"lora-train: unexpected dataset file {key!r}")
+            name = key[len("dataset/") :]
+            fetch(task_key(task_url, key), os.path.join(root, name))
+    else:
+        data = record.get("data") or ""
+        if not str(data).startswith("https://"):
+            raise SystemExit("lora-train: the job has no dataset. Pass a folder, a file, or an https address.")
+        name = os.path.basename(urllib.parse.urlparse(data).path) or "remote"
+        if any(part in ("", ".", "..") for part in name.split("/")) or "/" in name:
+            name = "remote"
+        archive = os.path.join(root, name)
+        fetch(data, archive)
+    unpack(root)
+
+
+def load_pixels(path):
+    import numpy as np
+    import torch
+    from PIL import Image
+
+    image = Image.open(path).convert("RGB").resize((512, 512), Image.Resampling.LANCZOS)
+    array = np.asarray(image).astype("float32") / 127.5 - 1.0
+    array = np.transpose(array, (2, 0, 1))[None, ...]
+    return torch.tensor(array)
+
+
+def train(dataset, name, out_dir, base, steps):
+    import torch
+    from diffusers import AutoencoderKL, DDPMScheduler, UNet2DConditionModel
+    from peft import LoraConfig, get_peft_model
+    from transformers import CLIPTextModel, CLIPTokenizer
+
+    if not torch.cuda.is_available():
+        raise SystemExit("lora-train needs a CUDA GPU")
+    device = "cuda"
+    tokenizer = CLIPTokenizer.from_pretrained(base, subfolder="tokenizer")
+    text_encoder = CLIPTextModel.from_pretrained(base, subfolder="text_encoder").to(device)
+    vae = AutoencoderKL.from_pretrained(base, subfolder="vae").to(device)
+    unet = UNet2DConditionModel.from_pretrained(base, subfolder="unet")
+    # Freeze the base weights, then add a small trainable adapter on attention.
+    unet.requires_grad_(False)
+    text_encoder.requires_grad_(False)
+    vae.requires_grad_(False)
+    unet = get_peft_model(unet, LoraConfig(r=4, lora_alpha=4, target_modules=["to_q", "to_k", "to_v", "to_out.0"]))
+    unet.to(device)
+    scheduler = DDPMScheduler.from_pretrained(base, subfolder="scheduler")
+    pairs = samples(dataset, name)
+    if not pairs:
+        raise SystemExit("lora-train: the dataset has no images (.png, .jpg, .webp)")
+    params = [param for param in unet.parameters() if param.requires_grad]
+    if not params:
+        raise SystemExit("lora-train: LoRA added no trainable weights")
+    optimizer = torch.optim.AdamW(params, lr=1e-4)
+    unet.train()
+    print(f"training {name} on {base} for {steps} steps, {len(pairs)} images", flush=True)
+    for step in range(steps):
+        path, caption = pairs[step % len(pairs)]
+        pixels = load_pixels(path).to(device)
+        tokens = tokenizer(caption, padding="max_length", max_length=tokenizer.model_max_length, truncation=True, return_tensors="pt")
+        with torch.no_grad():
+            latents = vae.encode(pixels).latent_dist.sample() * vae.config.scaling_factor
+            hidden = text_encoder(tokens.input_ids.to(device))[0]
+        noise = torch.randn_like(latents)
+        timesteps = torch.randint(0, int(scheduler.config.num_train_timesteps), (latents.shape[0],), device=device)
+        noisy = scheduler.add_noise(latents, noise, timesteps)
+        pred = unet(noisy, timesteps, hidden).sample
+        loss = torch.nn.functional.mse_loss(pred, noise)
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+        if step == 0 or step + 1 == steps or (step + 1) % 50 == 0:
+            print(f"step {step + 1}/{steps} loss {loss.item()}", flush=True)
+    os.makedirs(out_dir, exist_ok=True)
+    unet.save_pretrained(out_dir)
+
+
+def upload_tree(task_url, prefix, directory):
+    wrote = 0
+    for dirpath, _, names in os.walk(directory):
+        for name in sorted(names):
+            path = os.path.join(dirpath, name)
+            relative = os.path.relpath(path, directory).replace(os.sep, "/")
+            put_file(f"{task_url}/{prefix}/{urllib.parse.quote(relative, safe='/')}", path)
+            wrote += 1
+    if wrote == 0:
+        raise SystemExit("lora-train: the trainer saved no weights")
+    print(f"uploaded {wrote} file(s) under {prefix}/", flush=True)
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("lora-train expects the task address and the LoRA name")
+    task_url, name = sys.argv[1:3]
+    if not name.strip():
+        raise SystemExit("lora-train needs a name")
+    record = json.loads(request("GET", f"{task_url}/task.json"))
+    base = record.get("base") or DEFAULT_BASE
+    steps = int(record.get("steps") or DEFAULT_STEPS)
+    if steps < 1 or steps > 10_000:
+        raise SystemExit("lora-train: steps must be a whole number from 1 to 10000")
+    dataset = "/tmp/rendr-dataset"
+    receive_dataset(task_url, record, dataset)
+    out_dir = "/tmp/rendr-lora"
+    train(dataset, name, out_dir, base, steps)
+    upload_tree(task_url, "weights", out_dir)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit as error:
+        if error.code not in (None, 0):
+            print(error, file=sys.stderr)
+        raise
+    except Exception as error:
+        print(f"lora-train failed: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

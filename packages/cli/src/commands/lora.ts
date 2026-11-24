@@ -4,19 +4,19 @@ import { createGpu, formatGpuTask, formatGpuTaskPlan, loadConfig } from "@rendr/
 
 export const LORA_HELP = `rendr lora: train a LoRA on rendr's GPU image
 
-The image does not include PyTorch or a LoRA trainer yet. The machine looks for /opt/rendr/lora-train,
-records that it is missing, and switches itself off. The dataset is not uploaded. Starting the machine
-still costs a few minutes of GPU time.
+The image includes PyTorch and /opt/rendr/lora-train. A local dataset is uploaded to the job; an https
+address is fetched by the machine. The trainer fine-tunes a short LoRA, writes the weights under weights/
+on the job, and switches itself off. Starting the machine costs GPU time.
 
 Usage
   rendr lora train --name <name> --data <path>         What it would start. Starts nothing
-  rendr lora train --name <name> --data <path> --yes   Start the GPU machine
+  rendr lora train --name <name> --data <path> --yes   Upload the dataset and start the GPU machine
   rendr lora status <id>                               How the job ended
 
---data is a local file or folder, or an https address. It is recorded on the job and left where it is.
+--data is a local file or folder of images (or a .zip of them), or an https address.
 
 Options
-  --name <name>      Name for the LoRA, one line
+  --name <name>      Name for the LoRA, one line. Also the caption when an image has none
   --data <path>      Dataset folder, file, or https address
   --no-wait          Return once the machine has started
   --json             Print the result as JSON (progress messages go to stderr)

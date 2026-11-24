@@ -5,7 +5,19 @@ import { startupScript, wholeNumber } from "./startup-script.ts";
  * The contract between rendr and cloud/bootstrap.sh, the script a GPU machine runs on first boot: the
  * values rendr fills in, and the lines the script prints on the machine's serial console. Change both
  * sides together.
+ *
+ * The model runner and the LoRA trainer are cloud/model-runner and cloud/lora-train. They are too big to
+ * inline in the 16 KB script, so the machine downloads the copies published at `commit` and checks them
+ * against these checksums. When those files change: commit them, point `commit` at that commit (the one
+ * whose bytes match the checksums), and update the checksums. The two move together.
  */
+
+/** Published copies of the programs bootstrap.sh installs at /opt/rendr/model-runner and /opt/rendr/lora-train. */
+export const GPU_TASK_SOURCES = {
+  commit: "0000000000000000000000000000000000000000",
+  modelRunnerSha256: "736733c85b6618826bc0ea4be7cb60af2a25637d118049aa92a2ee6231c9c1f6",
+  loraTrainSha256: "6c34257a1dff929a3c62734c40a597d001dfcd8f4c5c1ed5b89010af56508d7c",
+} as const;
 
 export interface BootstrapOptions {
   blenderVersion: string;
@@ -22,11 +34,19 @@ const FAILED = "RENDR_SETUP_FAILED";
 export function bootstrapScript(options: BootstrapOptions): string {
   const release = Object.hasOwn(CLOUD_BLENDER, options.blenderVersion) ? CLOUD_BLENDER[options.blenderVersion] : undefined;
   if (!release) throw new Error(`rendr can't install Blender "${options.blenderVersion}" on GPU machines yet`);
+  const { commit, modelRunnerSha256, loraTrainSha256 } = GPU_TASK_SOURCES;
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("The model runner commit must be a git sha");
+  if (!/^[0-9a-f]{64}$/.test(modelRunnerSha256) || !/^[0-9a-f]{64}$/.test(loraTrainSha256)) {
+    throw new Error("The model runner checksums must be sha256 hex");
+  }
   return startupScript("bootstrap.sh", {
     BLENDER_VERSION: options.blenderVersion,
     BLENDER_SHA256: release.linuxX64Sha256,
     IDLE_MINUTES: wholeNumber(options.idleStopMinutes, "idleStopMinutes"),
     MAX_HOURS: wholeNumber(options.maxRunHours, "maxRunHours"),
+    MODELS_COMMIT: commit,
+    MODEL_RUNNER_SHA256: modelRunnerSha256,
+    LORA_TRAIN_SHA256: loraTrainSha256,
   });
 }
 

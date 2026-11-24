@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Run a text-to-image model and upload the picture.
+
+rendr's GPU task machine runs this as /opt/rendr/model-runner. The arguments are the task address, the
+model id and the prompt (gpu-task.sh reads them from task.json). The picture is output.png in that same
+folder, which src/project/tasks.ts reads back. Setup rewrites the shebang to the image's PyTorch venv.
+"""
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+STEPS = 30
+
+
+def put_file(url, path):
+    """Upload path. Each attempt reopens it. Storage rejects a chunked body, so the length is set."""
+    size = os.path.getsize(path)
+    last = None
+    for attempt in range(6):
+        try:
+            with open(path, "rb") as file:
+                request = urllib.request.Request(url, data=file, method="PUT", headers={"Content-Length": str(size)})
+                with urllib.request.urlopen(request, timeout=300) as response:
+                    response.read()
+            return
+        except urllib.error.HTTPError as error:
+            last = error
+            if error.code < 500 or attempt == 5:
+                raise
+        except Exception as error:
+            last = error
+            if attempt == 5:
+                raise
+        time.sleep(2**attempt)
+    raise last
+
+
+def out_of_memory(error):
+    text = str(error).lower()
+    return "out of memory" in text or "cuda error" in text and "memory" in text
+
+
+def load_pipeline(model):
+    import torch
+    from diffusers import AutoPipelineForText2Image
+
+    if not torch.cuda.is_available():
+        raise SystemExit("model-runner needs a CUDA GPU")
+    dtype = torch.float16
+    # Many models publish no fp16 variant. Whatever that raises, load the default files instead.
+    try:
+        pipe = AutoPipelineForText2Image.from_pretrained(model, torch_dtype=dtype, variant="fp16")
+    except Exception:
+        pipe = AutoPipelineForText2Image.from_pretrained(model, torch_dtype=dtype)
+    try:
+        return pipe.to("cuda")
+    except RuntimeError as error:
+        if not out_of_memory(error):
+            raise
+        # A model that does not fit outright can still run a layer at a time.
+        try:
+            pipe.enable_model_cpu_offload()
+            return pipe
+        except Exception as offload_error:
+            if out_of_memory(offload_error) or out_of_memory(error):
+                raise SystemExit(f"{model} does not fit on this GPU") from offload_error
+            raise
+
+
+def main():
+    if len(sys.argv) != 4:
+        raise SystemExit("model-runner expects the task address, the model id and the prompt")
+    task_url, model, prompt = sys.argv[1:4]
+    if not model.strip() or not prompt.strip():
+        raise SystemExit("model-runner needs a model id and a prompt")
+    print(f"running {model}", flush=True)
+    pipe = load_pipeline(model)
+    try:
+        image = pipe(prompt, num_inference_steps=STEPS).images[0]
+    except RuntimeError as error:
+        if out_of_memory(error):
+            raise SystemExit(f"{model} does not fit on this GPU") from error
+        raise
+    path = "/tmp/rendr-output.png"
+    image.save(path)
+    print(f"wrote {path}", flush=True)
+    put_file(f"{task_url}/output.png", path)
+    print("uploaded output.png", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit as error:
+        if error.code not in (None, 0):
+            print(error, file=sys.stderr)
+        raise
+    except Exception as error:
+        print(f"model-runner failed: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

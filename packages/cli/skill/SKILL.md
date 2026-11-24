@@ -41,16 +41,26 @@ status <id>` until it is done. Add `--json` when you want the project id, the sc
 
 ## A model, or a LoRA
 
-These use the GPU image, not the CPU machine. The image does not include PyTorch, a model runner
-(`/opt/rendr/model-runner`) or a LoRA trainer (`/opt/rendr/lora-train`) yet. `--yes` still starts a GPU machine,
-which records the job, reports that the program is missing, and shuts itself off. That boot costs a few minutes
-of GPU time and produces nothing. Don't pass `--yes` unless the user wants that anyway.
+These use the GPU image, not the CPU machine. `rendr gpu setup` installs PyTorch, `/opt/rendr/model-runner` and
+`/opt/rendr/lora-train` on that image. `model run` loads a Hugging Face text-to-image model and writes
+`output.png` on the job. `lora train` uploads a local dataset (or the machine fetches an https address),
+fine-tunes a short LoRA of `stable-diffusion-v1-5/stable-diffusion-v1-5` (400 steps), and writes the adapter
+under `weights/` on the job. The machine shuts itself down when the job ends.
+
+Both cost GPU time for as long as the machine is on. Ask the user, then pass `--yes`. Without `--yes` they
+only print the plan and upload nothing.
+
+A model that is not text-to-image, that Hugging Face gates, or that does not fit in GPU memory fails, and the
+job says why. An image built before the runner was added reports that the program is missing: run
+`rendr gpu setup` again (remove the old image first when setup says it already exists).
 
 ```bash
 rendr model run --model org/model --prompt "a red cube"          # the plan. Starts nothing
-rendr model status <id>
-rendr lora train --name style --data ./images                    # the dataset is not uploaded
-rendr lora status <id>
+rendr model run --model org/model --prompt "a red cube" --yes --no-wait
+rendr model status <id>                                          # until it says output.png is on the job
+rendr lora train --name style --data ./images                    # the plan. The dataset is not uploaded yet
+rendr lora train --name style --data ./images --yes --no-wait    # uploads the dataset, trains, shuts the machine down
+rendr lora status <id>                                           # until it says the weights are under weights/
 ```
 
 ## Check a scene
@@ -86,7 +96,7 @@ frames download instead. `rendr check` warns when the scene has sound the output
 
 ## The GPU machine
 
-rendr keeps an image with Blender installed. `start` makes a fresh GPU machine from it (RTX PRO 6000, about
+rendr keeps an image with Blender, PyTorch, the model runner and the LoRA trainer installed. `start` makes a fresh GPU machine from it (RTX PRO 6000, about
 $3.36/hour while on); `stop` deletes the machine. Between renders only the image is kept.
 
 ```bash
@@ -94,7 +104,7 @@ rendr gpu status            # off/starting/running, time and cost of this run, s
 rendr gpu start             # start a machine; waits up to 90 s, then reports "starting"
 rendr gpu stop              # delete the machine; free, safe when already off
 rendr gpu setup             # what setup would create and cost; creates nothing
-rendr gpu setup --yes --no-wait   # make the image; runs ~25 min in AWS by itself
+rendr gpu setup --yes --no-wait   # make the image; runs ~50 min in AWS by itself (Blender and PyTorch)
 rendr gpu remove --yes      # delete the image and any machine
 ```
 
@@ -113,7 +123,7 @@ rendr gpu remove --yes      # delete the image and any machine
 - Run `rendr gpu stop` as soon as the rendering is done. The machine also switches itself off after 15 minutes
   without a render and after 6 hours in total.
 - Only run `rendr gpu remove --yes` when the user asked to delete the image.
-- Setup takes about 25 minutes, longer than a shell command may run. Use `--no-wait`, then check every few
+- Setup takes about 50 minutes, longer than a shell command may run. Use `--no-wait`, then check every few
   minutes with `rendr gpu status`, which also moves setup on to its next step.
 - When a command says to sign in, ask the user to run the `aws sso login` command it shows. Don't try to
   sign in yourself.

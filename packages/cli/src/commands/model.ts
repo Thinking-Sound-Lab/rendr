@@ -4,8 +4,9 @@ import { createGpu, formatGpuTask, formatGpuTaskPlan, loadConfig } from "@rendr/
 
 export const MODEL_HELP = `rendr model: run an open source model on rendr's GPU image
 
-The image does not include PyTorch or a model runner yet. The machine looks for /opt/rendr/model-runner,
-records that it is missing, and switches itself off. Starting it still costs a few minutes of GPU time.
+The image includes PyTorch and /opt/rendr/model-runner. The machine loads a text-to-image model, writes
+output.png on the job, and switches itself off. A model that is gated, is not text-to-image, or does not
+fit the GPU fails, and the job says why. Starting the machine costs GPU time.
 
 Usage
   rendr model run --model <id> --prompt <text>         What it would start. Starts nothing
@@ -13,7 +14,7 @@ Usage
   rendr model status <id>                              How the job ended
 
 Options
-  --model <id>       Model id the runner would load, one line
+  --model <id>       Hugging Face model id, one line
   --prompt <text>    The prompt
   --no-wait          Return once the machine has started
   --json             Print the result as JSON (progress messages go to stderr)

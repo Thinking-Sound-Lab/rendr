@@ -22,8 +22,10 @@ local Mac.
  at at most 32 samples and does not save the scene (the machine has no GPU, so EEVEE cannot render). `exec`
  and `preview` are refused while the latest run is not done. Whether the scene exists is a list of
  `scene.blend`, not a download of it. Model runs and LoRA training are GPU jobs (`jobs/tasks/<id>/`,
- `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner` or
- `/opt/rendr/lora-train`, so the machine records the job and shuts down.
+ `cloud/gpu-task.sh`). The GPU image installs PyTorch, `/opt/rendr/model-runner` and `/opt/rendr/lora-train`
+ (downloaded by `bootstrap.sh` from the commit and checksums in `src/cloud/bootstrap.ts`, because they do not
+ fit the 16 KB user-data cap). A model run writes `output.png`; a LoRA train uploads `dataset/` (or the
+ machine fetches an https address) and writes `weights/`. The machine shuts itself down when the job ends.
   - Estimates use frame times measured by an earlier render of the same scene and settings: each machine records
     when it wrote each frame (`chunks/<n>.times`), and `RenderJobs.follow` keeps them in `~/.rendr/render-times.json`
     (`render/times.ts`). Until then an estimate is a range guessed from the engine and frame size, and

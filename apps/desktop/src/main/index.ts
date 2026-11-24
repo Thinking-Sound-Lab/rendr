@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createGpu, prepareToolbox } from "@rendr/core";
+import { createGpu, prepareToolbox, setCoreDir } from "@rendr/core";
 import { app, type BrowserWindow } from "electron";
 
 import { IPC } from "../shared/api.ts";
@@ -26,9 +26,10 @@ import { createWindow } from "./window.ts";
 // The self-test gets a throwaway profile so it never touches the user's saved settings.
 if (process.env.RENDR_SMOKE_TEST) app.setPath("userData", mkdtempSync(join(tmpdir(), "rendr-smoke-")));
 
-// @rendr/core is bundled into this file, so tell it where its Blender and cloud scripts live.
+// @rendr/core is bundled into this file, so tell it where its Blender and cloud scripts live. Not through the
+// environment: agents inherit it, and the `rendr` command they run may be another checkout with other scripts.
 const repoRoot = join(app.getAppPath(), "..", "..");
-process.env.RENDR_CORE_DIR ??= app.isPackaged ? join(process.resourcesPath, "core") : join(repoRoot, "packages", "core");
+setCoreDir(app.isPackaged ? join(process.resourcesPath, "core") : join(repoRoot, "packages", "core"));
 
 let window: BrowserWindow | null = null;
 const pathReady = loadLoginShellPath();

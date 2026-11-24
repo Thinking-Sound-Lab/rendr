@@ -1,17 +1,17 @@
 import { parseArgs } from "node:util";
 
-import { createGpu, formatGpuTask, formatGpuTaskPlan, loadConfig } from "@rendr/core";
+import { createGpu, formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, loadConfig } from "@rendr/core";
 
 export const LORA_HELP = `rendr lora: train a LoRA on rendr's GPU image
 
-The image does not include PyTorch or a LoRA trainer yet. The machine looks for /opt/rendr/lora-train,
-records that it is missing, and switches itself off. The dataset is not uploaded. Starting the machine
-still costs a few minutes of GPU time.
+The image does not include PyTorch or a LoRA trainer (/opt/rendr/lora-train) yet, so --yes is refused and
+nothing starts or costs money until it does. The dataset is not uploaded.
 
 Usage
   rendr lora train --name <name> --data <path>         What it would start. Starts nothing
-  rendr lora train --name <name> --data <path> --yes   Start the GPU machine
+  rendr lora train --name <name> --data <path> --yes   Start the GPU machine, once the image can train
   rendr lora status <id>                               How the job ended
+  rendr lora cancel <id>                               Stop the job: delete its machine
 
 --data is a local file or folder, or an https address. It is recorded on the job and left where it is.
 
@@ -26,7 +26,15 @@ Options
 Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 wrong usage
 `;
 
+/** Agents' shell tools usually stop a command after two minutes, so a wait ends before that. */
 const WAIT_MS = 90_000;
+/** Counted from here, so the work before a wait comes out of it. */
+const STARTED = Date.now();
+
+/** What's left of the command's wait. */
+function waitLeft(): number {
+  return Math.max(0, WAIT_MS - (Date.now() - STARTED));
+}
 
 function progress(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -56,7 +64,7 @@ export async function loraCommand(argv: string[]): Promise<number> {
     process.stdout.write(LORA_HELP);
     return action || values.help ? 0 : 2;
   }
-  if (action !== "train" && action !== "status") {
+  if (action !== "train" && action !== "status" && action !== "cancel") {
     process.stderr.write(`Unknown lora command "${action}".\n\n${LORA_HELP}`);
     return 2;
   }
@@ -65,12 +73,17 @@ export async function loraCommand(argv: string[]): Promise<number> {
   if (values.profile) config.awsProfile = values.profile;
   const { tasks } = createGpu(config);
 
-  if (action === "status") {
+  if (action === "status" || action === "cancel") {
     if (!id) {
-      process.stderr.write(`rendr lora status needs a job id.\n\n${LORA_HELP}`);
+      process.stderr.write(`rendr lora ${action} needs a job id.\n\n${LORA_HELP}`);
       return 2;
     }
-    const task = await tasks.follow(id, { waitMs: values.wait ? WAIT_MS : 0 });
+    if (action === "cancel") {
+      const cancel = await tasks.cancel(id);
+      report(values.json, cancel, formatGpuTaskCancel(cancel));
+      return 0;
+    }
+    const task = await tasks.follow(id, { waitMs: values.wait ? waitLeft() : 0 });
     report(values.json, task, formatGpuTask(task));
     return task.done && !task.ok ? 1 : 0;
   }
@@ -84,7 +97,7 @@ export async function loraCommand(argv: string[]): Promise<number> {
     return 0;
   }
   const job = await tasks.startLora({ name: values.name, data: values.data }, progress);
-  const task = await tasks.follow(job, { waitMs: values.wait === false ? 0 : WAIT_MS });
+  const task = await tasks.follow(job, { waitMs: values.wait === false ? 0 : waitLeft() });
   report(values.json, task, formatGpuTask(task));
   return task.done && !task.ok ? 1 : 0;
 }

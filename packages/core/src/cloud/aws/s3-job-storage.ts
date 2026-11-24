@@ -100,14 +100,35 @@ export class S3JobStorage implements JobStorage {
   }
 
   async read(key: string): Promise<string | undefined> {
+    return (await this.readVersioned(key))?.text;
+  }
+
+  async readVersioned(key: string): Promise<{ text: string; version: string } | undefined> {
     const { bucket, owner } = await this.#bucket();
     try {
       const result = await this.#s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, ExpectedBucketOwner: owner }));
-      return await result.Body?.transformToString("utf8");
+      return { text: (await result.Body?.transformToString("utf8")) ?? "", version: result.ETag ?? "" };
     } catch (error) {
       const name = (error as { name?: string }).name;
       if (name === "NoSuchKey" || name === "NoSuchBucket") return undefined;
       throw explainAwsError(error, this.#settings, "read from S3");
+    }
+  }
+
+  /** S3's conditional write: If-Match on the ETag, or If-None-Match for a file that mustn't exist yet. */
+  async writeIf(key: string, text: string, version: string | undefined): Promise<boolean> {
+    const { bucket, owner } = await this.#bucket();
+    const condition = version === undefined ? { IfNoneMatch: "*" } : { IfMatch: version };
+    try {
+      await this.#s3.send(
+        new PutObjectCommand({ Bucket: bucket, Key: key, Body: text, ContentType: "text/plain; charset=utf-8", ExpectedBucketOwner: owner, ...condition }),
+      );
+      return true;
+    } catch (error) {
+      // 412: the file changed (or exists). 409: another conditional write to it was under way at the same time.
+      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status === 412 || status === 409) return false;
+      throw explainAwsError(error, this.#settings, "upload to S3");
     }
   }
 

@@ -28,6 +28,7 @@ const RUNTIME_FILES = [
   "blender/pack_scene.py",
   "cloud/bootstrap.sh",
   "cloud/render-job.sh",
+  "cloud/render-blender.py",
   "cloud/project-job.sh",
   "cloud/gpu-task.sh",
 ];

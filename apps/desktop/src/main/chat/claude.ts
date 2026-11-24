@@ -43,7 +43,7 @@ import {
 } from "./provider.ts";
 import { RENDR_INSTRUCTIONS } from "./instructions.ts";
 import { imageData, withFiles, type Upload } from "./uploads.ts";
-import { TOOLS_WITHOUT_ASKING, type RendrTools } from "./rendr-tools.ts";
+import { TOOLS_THAT_SPEND, TOOLS_WITHOUT_ASKING, type RendrTools } from "./rendr-tools.ts";
 
 type StreamEvent = SDKPartialAssistantMessage["event"];
 type ContentBlockParam = Exclude<SDKUserMessage["message"]["content"], string>[number];
@@ -647,9 +647,10 @@ function toolCategory(name: string): ToolCategory {
   return "tool";
 }
 
-/** The approval card's question. Starting the GPU machine says what it costs, whatever Claude's own wording. */
+/** The approval card's question. A tool that starts a machine says it costs money, whatever Claude's own wording. */
 function approvalTitle(name: string, input: Record<string, unknown>, claudes: string | undefined): string {
-  if (name === "mcp__rendr__gpu_start") return "Start the GPU machine? It costs money while it runs.";
+  const tool = name.startsWith("mcp__rendr__") ? name.slice("mcp__rendr__".length) : "";
+  if (Object.hasOwn(TOOLS_THAT_SPEND, tool)) return TOOLS_THAT_SPEND[tool]!;
   if (claudes) return claudes;
   const file = basename(text(input.file_path) || text(input.notebook_path) || text(input.path));
   switch (toolCategory(name)) {

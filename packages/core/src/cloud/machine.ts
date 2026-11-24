@@ -111,6 +111,14 @@ export interface JobStorage {
   write(key: string, text: string): Promise<void>;
   /** Undefined when there's no such file. */
   read(key: string): Promise<string | undefined>;
+  /** The file's text and the version `writeIf` checks against. Undefined when there's no such file. */
+  readVersioned(key: string): Promise<{ text: string; version: string } | undefined>;
+  /**
+   * Writes the file only if it is still at `version` or, when `version` is undefined, only if it doesn't exist.
+   * The check and the write are one step in storage. Returns false, having written nothing, when another write
+   * got there first.
+   */
+  writeIf(key: string, text: string, version: string | undefined): Promise<boolean>;
   list(prefix: string): Promise<StoredFile[]>;
   download(key: string, file: string): Promise<void>;
 }

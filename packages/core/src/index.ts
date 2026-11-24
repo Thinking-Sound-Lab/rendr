@@ -44,9 +44,10 @@ export {
 
 // Cloud GPU machines
 export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
-export { CLOUD_BLENDER, MACHINES, machineSpec, SCENE_MACHINE, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
+export { CLOUD_BLENDER, MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
+export { launchTarget, LISTING_GRACE_MS, machineOutcome, startMachine, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
 export { createGpu, type Gpu } from "./cloud/factory.ts";
 export { formatGpuStatus, formatSetupPlan, formatSetupResult } from "./cloud/format.ts";
 export { GpuService, type GpuServiceDeps, type GpuServiceOptions, type GpuState, type GpuStatus } from "./cloud/gpu-service.ts";
@@ -81,21 +82,27 @@ export {
   type SetupState,
 } from "./cloud/setup.ts";
 
-// Cloud projects: one .blend, built by a CPU machine; model runs and LoRA training on the GPU image
-export { formatGpuTask, formatGpuTaskPlan, formatProjectPlan, formatProjectRun } from "./project/format.ts";
+// Cloud projects: one .blend, built, previewed and rendered on one GPU machine; model runs and LoRA training on the GPU image
+export { formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop } from "./project/format.ts";
 export {
   CloudProjects,
   type CloudProjectsDeps,
   type CloudProjectsOptions,
+  type FrameSpan,
+  type ProjectCancel,
   type ProjectPlan,
   type ProjectRecord,
+  type ProjectRender,
   type ProjectRun,
+  type ProjectStop,
   type RunRecord,
 } from "./project/projects.ts";
 export { projectScript, taskScript, type GpuTaskKind, type ProjectAction } from "./project/scripts.ts";
 export {
   GPU_TASK_PROGRAMS,
+  GPU_TASKS_ON_IMAGE,
   GpuTasks,
+  type GpuTaskCancel,
   type GpuTaskPlan,
   type GpuTaskProgress,
   type GpuTaskRecord,

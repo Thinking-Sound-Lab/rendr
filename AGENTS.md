@@ -16,14 +16,28 @@ local Mac.
  with `src/render/jobs.ts`. `test/render/render-job.test.ts` runs its programs as machines on this computer,
  against a stand-in for the bucket; extend it before spending on AWS. A job starts as many of its machines as
  AWS has free, then writes `chunks.json`, splitting the frames among the ones it got; machines wait for it.
- - `src/project` is a cloud project: one `.blend` in the same storage (`projects/<id>/scene.blend`). `init`,
- `exec` and `preview` each boot a cheap CPU machine (`SCENE_MACHINE`) from the GPU image, which already has
- Blender; `cloud/project-job.sh` is the contract with `CloudProjects`. A preview renders as Cycles on the CPU
- at at most 32 samples and does not save the scene (the machine has no GPU, so EEVEE cannot render). `exec`
- and `preview` are refused while the latest run is not done. Whether the scene exists is a list of
- `scene.blend`, not a download of it. Model runs and LoRA training are GPU jobs (`jobs/tasks/<id>/`,
- `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner` or
- `/opt/rendr/lora-train`, so the machine records the job and shuts down.
+ - `src/project` is a cloud project: one `.blend` in the same storage (`projects/<id>/scene.blend`), built, previewed
+ and rendered on one GPU machine (the configured `machine`), tagged with the project's id. The first step starts it;
+ it stays on, and `cloud/project-job.sh` (the contract with `CloudProjects`) polls `project.json` for the next run whose
+ `run.json` names it (`machineId`, from the instance metadata), runs a fresh Blender for it, and keeps the scene on its
+ disk. The image's idle timer switches it off after `idleStopMinutes` without a step; the next step starts another.
+ A run's files are written before `project.json` names it. Previews (`still`) and renders use `cloud/render-blender.py`,
+ the render machines' Blender side, which rendr puts in `projects/<id>/machine/` because the startup script can't hold
+ it (16 KB); `render-job.sh` embeds it. `exec` packs the files the script loaded into the scene. A step is refused
+ while the latest run is not done: `#begin` checks that and names the new run in `project.json` with a conditional
+ write (`JobStorage.writeIf`), so of two steps started at once one is refused. A run whose machine couldn't start is
+ recorded as failed; one rendr is still starting counts as running for `LISTING_GRACE_MS`. `cancel` asks the machine to
+ stop Blender (`runs/<run>/cancel`) and deletes the machine if it doesn't; `stop` deletes the machine. `init <id>`
+ remakes the scene of a project whose init failed. Whether the scene exists is a list of `scene.blend`, not a download
+ of it. `test/project/project-job.test.ts` runs the machine's program here with Cycles on the CPU in place of the GPU
+ check, since background GPU rendering may not work on this computer. Model runs and LoRA training are GPU jobs
+ (`jobs/tasks/<id>/`, `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner` or
+ `/opt/rendr/lora-train`, so `GPU_TASKS_ON_IMAGE` is empty and starting one is refused before anything is created
+ (the MCP server leaves out `model_run` and `lora_train`).
+ - `src/cloud/one-machine.ts` is what render jobs, projects and GPU tasks share: `launchTarget` (image, zones,
+ firewall, storage, checked before anything is recorded), `startMachine` (a machine with its backstop alarm, or
+ none), and `machineOutcome` (done or failed, from what a machine wrote). List the machines before reading a
+ status: a machine writes its last status before it switches off.
   - Estimates use frame times measured by an earlier render of the same scene and settings: each machine records
     when it wrote each frame (`chunks/<n>.times`), and `RenderJobs.follow` keeps them in `~/.rendr/render-times.json`
     (`render/times.ts`). Until then an estimate is a range guessed from the engine and frame size, and

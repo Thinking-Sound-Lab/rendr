@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./catalog": "./src/cloud/catalog.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.1170.0",

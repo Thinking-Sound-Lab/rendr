@@ -11,46 +11,53 @@ description: >-
 `rendr` is a command on PATH. It never prompts, prints text (or JSON with `--json`, with progress on stderr),
 and exits 0 when done, 1 when something failed or isn't ready (the message says what to do), 2 on wrong usage.
 
-Never run Blender on this computer (`blender`, `blender -b`, or a local bpy script). The scene lives in the
-cloud as one .blend. A small CPU machine runs Blender to build it. The same GPU image is used for the final
-render, for an open source model, and for training a LoRA.
+Never run Blender on this computer yourself (`blender`, `blender -b`, or a local bpy script). The scene lives in
+the cloud as one .blend. The project's GPU machine builds it, previews it and renders it.
 
 ## Build the scene
 
 A project is one `.blend` in rendr's storage. `rendr project status` prints its key (`projects/<id>/scene.blend`).
-Headless Blender starts with factory settings and no add-ons. The machine switches itself off when the step ends.
+Every step runs on the project's GPU machine. The first step starts it, which takes a few minutes; it stays on, so
+the next steps start at once, and switches itself off after 15 minutes without one. It's billed the whole time it's
+on (the plan shows the price), so run `rendr project stop <id>` when you're done for now. Each step is a fresh
+headless Blender with factory settings and no add-ons, on the scene the last step saved.
 
 ```bash
 rendr project init                          # what it would start and what it costs. Starts nothing
-rendr project init --yes --no-wait          # create the project and an empty scene
+rendr project init --yes --no-wait          # create the project, start its machine, save an empty scene
 rendr project status <id>                   # until it says the scene is saved
-rendr project exec <id> --script shot.py --yes --no-wait   # run bpy, save the scene, print Blender's output
-rendr project status <id>                   # the output, and that the scene was saved
-rendr project preview <id> --yes --no-wait  # one PNG frame. --frame <n> picks the frame
-rendr project pull <id> --out scene.blend   # download the scene, then check and render it
+rendr project exec <id> --script shot.py --yes   # run bpy, save the scene, print Blender's output
+rendr project preview <id> --yes            # one PNG frame on the GPU. --frame <n> picks the frame
+rendr project render <id> --frames 1-3 --yes     # a few frames first, to see how long one takes
+rendr project render <id> --yes --no-wait   # the whole range; then rendr project status <id> --out renders/
+rendr project cancel <id>                   # stop a run that hangs or isn't wanted; the machine stays on
+rendr project stop <id>                     # switch the machine off now. The scene is kept
 ```
 
 Write `shot.py` as ordinary Blender Python (`import bpy`). rendr runs it against the project's scene and saves
-afterwards. A preview always renders as Cycles on the CPU, at most 32 samples, because the machine has no GPU
-and EEVEE cannot render there. That is only for the frame: the saved scene's engine is left as it is. Don't
-start another `exec` or `preview` while `rendr project status` says a run is still going; rendr refuses it and
-names that run. Pull the scene before `rendr check` and `rendr render`: those commands take a local file.
+afterwards. Files the script loads from the machine's disk (a texture or HDRI it downloaded) are packed into the
+saved scene, because a later machine won't have this one's disk; Blender's output names any it couldn't pack. A
+preview and a render use the scene's own engine on the GPU (a preview at most 128 Cycles samples) and don't change
+the saved scene. A render uploads each frame as it's written; `rendr project status <id> --out <folder>` downloads
+them, or just the video if the scene saves one. Don't start another step while `rendr project status` says a run is
+still going; rendr refuses it and names that run. If a run hangs (a script that never returns), `rendr project
+cancel <id>` stops it. If `init` failed, `exec` says so: `rendr project init <id> --yes` makes that project's scene
+again. `rendr project pull <id> --out scene.blend` downloads the scene.
 
-`init`, `exec` and `preview` wait up to 90 seconds. A scene takes longer: use `--no-wait`, then `rendr project
-status <id>` until it is done. Add `--json` when you want the project id, the scene key and the preview path as JSON.
+Steps wait up to 90 seconds. The first one, and a long render, take longer: use `--no-wait`, then `rendr project
+status <id>` until it is done. Add `--json` when you want the project id, the scene key and the paths as JSON.
 
 ## A model, or a LoRA
 
-These use the GPU image, not the CPU machine. The image does not include PyTorch, a model runner
-(`/opt/rendr/model-runner`) or a LoRA trainer (`/opt/rendr/lora-train`) yet. `--yes` still starts a GPU machine,
-which records the job, reports that the program is missing, and shuts itself off. That boot costs a few minutes
-of GPU time and produces nothing. Don't pass `--yes` unless the user wants that anyway.
+These use the GPU image. The image does not include PyTorch, a model runner
+(`/opt/rendr/model-runner`) or a LoRA trainer (`/opt/rendr/lora-train`) yet, so rendr refuses `--yes` and
+starts nothing. Tell the user rendr can't run models or train LoRAs yet.
 
 ```bash
 rendr model run --model org/model --prompt "a red cube"          # the plan. Starts nothing
-rendr model status <id>
+rendr model status <id>                                          # and rendr model cancel <id>
 rendr lora train --name style --data ./images                    # the dataset is not uploaded
-rendr lora status <id>
+rendr lora status <id>                                           # and rendr lora cancel <id>
 ```
 
 ## Check a scene
@@ -100,14 +107,19 @@ rendr gpu remove --yes      # delete the image and any machine
 
 ## Rules
 
-- `rendr project init --yes`, `rendr project exec --yes` and `rendr project preview --yes` start a CPU machine
-  (about $0.08/hour). `rendr model run --yes`, `rendr lora train --yes`, `rendr render --yes` (with or without
-  `--test`), `rendr gpu start` and `rendr gpu setup --yes` start a GPU or build its image. Ask the user before
-  any of them, and say the cost the plan shows. For a render, say whether that cost is measured or a guess.
-  Without --yes, `rendr project`, `rendr model`, `rendr lora`, `rendr render` and `rendr gpu setup` are free,
-  and so are `rendr check`, `rendr job`, `rendr project status`, `rendr project pull`, `rendr gpu status` and `rendr gpu stop`.
-- Never run Blender on this computer. Build the scene with `rendr project`, then `rendr project pull`, then
-  `rendr check` and `rendr render`.
+- `rendr project ... --yes` starts or uses the project's GPU machine, billed by the hour while it's on.
+  `rendr render --yes` (with or without `--test`), `rendr gpu start` and `rendr gpu setup --yes` start a GPU or
+  build its image. Ask the user before starting any of them, and say the cost the plan shows; once the user has
+  agreed to work on a project, its next steps don't need asking again. For a render, say whether its cost is
+  measured or a guess. Without --yes, `rendr project`, `rendr model`, `rendr lora`, `rendr render` and
+  `rendr gpu setup` are free, and so are `rendr check`, `rendr job`, `rendr project status`, `rendr project pull`,
+  `rendr gpu status` and `rendr gpu stop`. Cancelling and stopping (`rendr project cancel`, `rendr project stop`,
+  `rendr job <id> --cancel`, `rendr model cancel`, `rendr lora cancel`) are free and stop spending.
+- Run `rendr project stop <id>` when the user is done with a project for now, rather than leave the machine on
+  until its idle timer.
+- Never run Blender on this computer yourself. Build, preview and render a scene with `rendr project`. A `.blend`
+  that's already on this computer renders with `rendr check` and `rendr render`, which open it in this computer's
+  Blender, headless and with its scripts off, only to inspect and pack it.
 - Run `rendr check` first and fix what it reports before rendering. A render takes longer than a shell
   command may run: use `--no-wait`, then `rendr job <id>` every few minutes until it says done.
 - Run `rendr gpu stop` as soon as the rendering is done. The machine also switches itself off after 15 minutes

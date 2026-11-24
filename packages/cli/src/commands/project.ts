@@ -3,36 +3,44 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { createGpu, formatProjectPlan, formatProjectRun, loadConfig, type ProjectAction } from "@rendr/core";
+import { createGpu, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop, loadConfig, type FrameSpan, type ProjectAction } from "@rendr/core";
 
-export const PROJECT_HELP = `rendr project: one .blend in the cloud, built on a CPU machine
+export const PROJECT_HELP = `rendr project: one .blend in the cloud, built and rendered on one GPU machine
 
-A project is a single scene in rendr's storage. Blender runs on a small CPU machine booted from rendr's
-image, never on this computer. The machine does one step and switches itself off. A preview renders as
-Cycles on the CPU, at most 32 samples, and does not change the saved scene: this machine has no GPU, so
-EEVEE cannot render here. Another exec or preview is refused while the latest run is still going. Final
-renders use \`rendr render\` on the GPU.
+A project is a single scene in rendr's storage. Blender runs on the project's GPU machine, booted from
+rendr's image, never on this computer. The first step starts the machine (a few minutes); it stays on for
+the next steps and switches itself off after its idle minutes with nothing to do. It's billed the whole time
+it's on: \`rendr project stop <id>\` switches it off now. Each step is a fresh Blender on the saved scene.
+Files a script loads are packed into the scene. Previews and renders use the GPU and the scene's own engine.
+Another step is refused while the latest run is still going.
 
 Usage
   rendr project init [--name <name>]              What creating a project would start. Starts nothing
   rendr project init --yes [--no-wait]            Create the project and its empty scene
+  rendr project init <id> --yes [--no-wait]       Make the scene of a project whose init didn't save one
   rendr project exec <id> --script <file.py>      What running that script would start
   rendr project exec <id> --script <file.py> --yes [--no-wait]
                                                   Run it in headless Blender and save the scene
   rendr project preview <id> [--frame <n>]        What a one-frame preview would start
-  rendr project preview <id> --yes [--no-wait]    Render one PNG frame (Cycles, at most 32 samples)
+  rendr project preview <id> --yes [--no-wait]    Render one PNG frame on the GPU (Cycles at most 128 samples)
+  rendr project render <id> [--frames <a>-<b>]    What rendering the scene's frames would start
+  rendr project render <id> --yes [--no-wait]     Render them on the GPU; frames (or the video) download
   rendr project status <id> [--run <id>]          Download what's ready and show where the run is
+  rendr project cancel <id> [--run <id>]          Stop the latest run (or that one). The machine stays on
+  rendr project stop <id>                         Switch the project's GPU machine off now
   rendr project pull <id> [--out <file.blend>]    Download the scene
 
 Options
   --name <name>      Name for a new project (default: Untitled)
   --script <file>    Blender Python to run. bpy is available; the scene is saved afterwards
   --frame <n>        Preview this frame instead of the scene's current frame
-  --run <id>         Check this run instead of the latest
-  --out <file>       Where to download the preview or the scene
-  --no-wait          Return once the machine has started; follow with \`rendr project status <id>\`
+  --frames <a>-<b>   Render these frames instead of the scene's range
+  --run <id>         Check or cancel this run instead of the latest
+  --out <path>       The preview's file, the render's folder, or the scene's file
+                     (default: ~/.rendr/projects/<id>/...)
+  --no-wait          Return once the step has started; follow with \`rendr project status <id>\`
   --json             Print the result as JSON (progress messages go to stderr)
-  -y, --yes          Go ahead: this starts a machine and costs money
+  -y, --yes          Go ahead: this starts or uses the GPU machine, which costs money
   --profile <name>   AWS profile to sign in with
 
 Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 wrong usage
@@ -40,6 +48,13 @@ Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 w
 
 /** Agents' shell tools usually stop a command after two minutes, so a wait ends before that. */
 const WAIT_MS = 90_000;
+/** Counted from here, so the work before a wait comes out of it. */
+const STARTED = Date.now();
+
+/** What's left of the command's wait. */
+function waitLeft(): number {
+  return Math.max(0, WAIT_MS - (Date.now() - STARTED));
+}
 
 function progress(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -58,6 +73,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
       name: { type: "string" },
       script: { type: "string" },
       frame: { type: "string" },
+      frames: { type: "string" },
       run: { type: "string" },
       out: { type: "string" },
       wait: { type: "boolean" },
@@ -72,7 +88,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
     process.stdout.write(PROJECT_HELP);
     return action || values.help ? 0 : 2;
   }
-  if (!["init", "exec", "preview", "status", "pull"].includes(action) || positionals.length > 2) {
+  if (!["init", "exec", "preview", "render", "status", "cancel", "stop", "pull"].includes(action) || positionals.length > 2) {
     process.stderr.write(`Unknown project command "${action}".\n\n${PROJECT_HELP}`);
     return 2;
   }
@@ -85,7 +101,12 @@ export async function projectCommand(argv: string[]): Promise<number> {
     process.stderr.write(`Use --frame <whole number>.\n\n${PROJECT_HELP}`);
     return 2;
   }
-  if ((action === "exec" || action === "preview" || action === "init") && !values.yes) {
+  const frames = values.frames === undefined ? undefined : parseFrames(values.frames);
+  if (frames === null) {
+    process.stderr.write(`Use --frames <start>-<end>.\n\n${PROJECT_HELP}`);
+    return 2;
+  }
+  if ((action === "exec" || action === "preview" || action === "render" || action === "init") && !values.yes) {
     if (action === "exec" && !values.script) {
       process.stderr.write(`rendr project exec needs --script <file.py>.\n\n${PROJECT_HELP}`);
       return 2;
@@ -98,7 +119,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
   const config = loadConfig();
   if (values.profile) config.awsProfile = values.profile;
   const { projects } = createGpu(config);
-  const waitMs = action === "status" ? (values.wait ? WAIT_MS : 0) : values.wait === false ? 0 : WAIT_MS;
+  const wait = action === "status" ? values.wait === true : values.wait !== false;
 
   if (action === "pull") {
     const file = values.out ?? join(homedir(), ".rendr", "projects", id!, "scene.blend");
@@ -107,14 +128,24 @@ export async function projectCommand(argv: string[]): Promise<number> {
     return 0;
   }
   if (action === "status") {
-    const run = await projects.follow(id!, { runId: values.run, waitMs, outFile: values.out });
+    const run = await projects.follow(id!, { runId: values.run, waitMs: wait ? waitLeft() : 0, out: values.out });
     report(values.json, run, formatProjectRun(run));
     return run.done && !run.ok ? 1 : 0;
+  }
+  if (action === "cancel") {
+    const cancel = await projects.cancel(id!, values.run);
+    report(values.json, cancel, formatProjectCancel(cancel));
+    return 0;
+  }
+  if (action === "stop") {
+    const stop = await projects.stop(id!);
+    report(values.json, stop, formatProjectStop(stop));
+    return 0;
   }
 
   let started: { projectId: string; runId: string };
   if (action === "init") {
-    started = await projects.init(values.name, progress);
+    started = await projects.init(values.name, progress, id);
   } else if (action === "exec") {
     if (!values.script) {
       process.stderr.write(`rendr project exec needs --script <file.py>.\n\n${PROJECT_HELP}`);
@@ -128,10 +159,18 @@ export async function projectCommand(argv: string[]): Promise<number> {
       return 1;
     }
     started = await projects.exec(id!, script, progress);
-  } else {
+  } else if (action === "preview") {
     started = await projects.preview(id!, frame, progress);
+  } else {
+    started = await projects.render(id!, frames, progress);
   }
-  const run = await projects.follow(started.projectId, { runId: started.runId, waitMs, outFile: values.out });
+  const run = await projects.follow(started.projectId, { runId: started.runId, waitMs: wait ? waitLeft() : 0, out: values.out });
   report(values.json, run, formatProjectRun(run));
   return run.done && !run.ok ? 1 : 0;
+}
+
+/** "10-20" → { start: 10, end: 20 }; null if it isn't a range. */
+function parseFrames(text: string): FrameSpan | null {
+  const match = /^(\d+)-(\d+)$/.exec(text.trim());
+  return match ? { start: Number(match[1]), end: Number(match[2]) } : null;
 }

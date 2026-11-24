@@ -223,7 +223,8 @@ test("when a machine can't get its backstop alarm, start deletes every machine i
 
   await assert.rejects(start, /not allowed to create alarms/);
   assert.deepEqual(machines.removed, ["i-job-2", "i-job-1"]);
-  assert.deepEqual(alarm.removed, ["i-job-1"]);
+  // i-job-2's alarm may be half made, so it is deleted with its machine; i-job-1's with the job.
+  assert.deepEqual(alarm.removed, ["i-job-2", "i-job-1"]);
   assert.equal(messages.at(-1), "Deleted the machine already started, so nothing is left running.");
   assert.equal([...storage.files.keys()].some((key) => key.endsWith("/chunks.json")), false, "no machine was told to render");
 });
@@ -270,7 +271,7 @@ test("follow reports a chunk whose machine vanished without finishing", async ()
   const progress = await jobs.follow(id);
   assert.equal(progress.done, true);
   assert.equal(progress.ok, false);
-  assert.match(progress.chunks[0]?.failure ?? "", /switched off/);
+  assert.match(progress.chunks[0]?.failure ?? "", /switched itself off/);
 });
 
 test("a finished job remembers how long its frames took, so the next plan for the scene is measured", async () => {

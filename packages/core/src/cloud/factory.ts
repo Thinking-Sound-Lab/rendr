@@ -29,7 +29,7 @@ export interface Gpu {
   setup: GpuSetup;
   /** Rendering scenes on machines started for each job. */
   jobs: RenderJobs;
-  /** A cloud project: one .blend, built on a CPU machine. */
+  /** A cloud project: one .blend, built, previewed and rendered on one GPU machine. */
   projects: CloudProjects;
   /** Model runs and LoRA training on the GPU image. */
   tasks: GpuTasks;
@@ -80,7 +80,7 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
     ),
     projects: new CloudProjects(
       { machines: jobMachines, images, network, storage, alarm },
-      { idleStopMinutes: config.idleStopMinutes },
+      { machineType: config.machine, idleStopMinutes: config.idleStopMinutes },
     ),
     tasks: new GpuTasks(
       { machines: jobMachines, images, network, storage, alarm },

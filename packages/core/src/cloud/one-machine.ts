@@ -1,18 +1,57 @@
-import { CloudError } from "./errors.ts";
-import { ALARM_GRACE_MINUTES, type DefaultNetwork, type IdleAlarm, type JobMachines, type Placement } from "./machine.ts";
+import { randomBytes } from "node:crypto";
+
+import type { Clock } from "./clock.ts";
+import { CloudError, errorText, withNote } from "./errors.ts";
+import { ALARM_GRACE_MINUTES, type DefaultNetwork, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage, type Placement } from "./machine.ts";
 import { launchInAnyZone } from "./zones.ts";
 
-/** What starting one job machine needs. The caller has already checked the image and prepared storage. */
+/*
+ * What render jobs, cloud projects and GPU tasks share: getting ready to start a job machine from rendr's image,
+ * starting one with its backstop alarm, and telling from what a machine wrote whether its work is done.
+ */
+
+/**
+ * A machine the cloud doesn't list yet may just be new, and one rendr is still starting has no id yet. After
+ * this long, a machine that isn't listed has gone.
+ */
+export const LISTING_GRACE_MS = 3 * 60_000;
+
+/** Where job machines start, found before anything is recorded or started. */
+export interface LaunchTarget {
+  /** The storage address machines use: `${address}/${key}`. */
+  address: string;
+  imageId: string;
+  placements: Placement[];
+  firewallId: string;
+}
+
+export interface LaunchTargetDeps {
+  images: Pick<ImageStore, "list">;
+  network: Pick<DefaultNetwork, "placements" | "findFirewall" | "storageRoute">;
+  storage: Pick<JobStorage, "prepare">;
+}
+
+/** Checks rendr's image, finds the zones that offer `machineType` and rendr's firewall, and prepares storage. Starts nothing. */
+export async function launchTarget(deps: LaunchTargetDeps, machineType: string): Promise<LaunchTarget> {
+  const [image] = await deps.images.list();
+  if (image?.state !== "ready") throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
+  const placements = await deps.network.placements(machineType);
+  const networkId = placements[0]?.networkId;
+  if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${machineType} in any zone of your default VPC.`);
+  const firewallId = await deps.network.findFirewall(networkId);
+  if (!firewallId) throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
+  const address = await deps.storage.prepare(await deps.network.storageRoute(networkId));
+  return { address, imageId: image.id, placements, firewallId };
+}
+
 export interface OneMachineDeps {
   machines: JobMachines;
-  network: Pick<DefaultNetwork, "findFirewall">;
   alarm: IdleAlarm;
 }
 
 export interface OneMachineSpec {
-  placements: Placement[];
+  target: LaunchTarget;
   machineType: string;
-  imageId: string;
   /** The rendr:job tag, so a later list finds this machine and only it. */
   jobId: string;
   startupScript: string;
@@ -20,35 +59,68 @@ export interface OneMachineSpec {
 }
 
 /**
- * Starts one machine and its backstop alarm. If the alarm can't be created, the machine is deleted:
- * nothing is left running without the thing that switches it off. Returns the machine's id.
+ * Starts one machine and its backstop alarm. If the alarm can't be created, the machine is deleted: nothing is
+ * left running without the thing that switches it off. Returns the machine's id. Callers prune old alarms once
+ * they have started what they need.
  */
 export async function startMachine(deps: OneMachineDeps, spec: OneMachineSpec): Promise<string> {
-  const networkId = spec.placements[0]?.networkId;
-  if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${spec.machineType} in any zone of your default VPC.`);
-  const firewallId = await deps.network.findFirewall(networkId);
-  if (!firewallId) throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
-
-  let machineId: string | undefined;
+  const { target } = spec;
+  const machineId = await launchInAnyZone(target.placements, spec.machineType, (placement) =>
+    deps.machines.launch({
+      machineType: spec.machineType,
+      imageId: target.imageId,
+      subnetId: placement.subnetId,
+      firewallId: target.firewallId,
+      jobId: spec.jobId,
+      startupScript: spec.startupScript,
+    }),
+  );
   try {
-    machineId = await launchInAnyZone(spec.placements, spec.machineType, (placement) =>
-      deps.machines.launch({
-        machineType: spec.machineType,
-        imageId: spec.imageId,
-        subnetId: placement.subnetId,
-        firewallId,
-        jobId: spec.jobId,
-        startupScript: spec.startupScript,
-      }),
-    );
     await deps.alarm.ensure(machineId, spec.idleStopMinutes + ALARM_GRACE_MINUTES, "remove");
   } catch (error) {
-    if (machineId) {
+    try {
       await deps.machines.remove(machineId);
-      await deps.alarm.remove(machineId);
+    } catch (cleanup) {
+      // The first error is what the user can fix; this one says what is still running.
+      throw withNote(error, `rendr then couldn't delete ${machineId} (${errorText(cleanup)}). It switches itself off when its work ends; check the EC2 console if it doesn't.`);
     }
+    await deps.alarm.remove(machineId).catch(() => {});
     throw error;
   }
-  await deps.alarm.prune().catch(() => {});
   return machineId;
+}
+
+export interface MachineOutcome {
+  done: boolean;
+  ok: boolean;
+  failure?: string;
+}
+
+/**
+ * Where one machine's work is, from the status it writes ("done" or "failed <reason>") and whether the cloud
+ * still lists it. List the machines before reading the status: a machine writes its last status before it
+ * switches off, so a list that no longer has it was made after that write, and the read then sees it.
+ */
+export function machineOutcome(input: { status: string | undefined; machineId: string | undefined; on: boolean; age: number }): MachineOutcome {
+  const status = input.status?.trim();
+  if (status === "done") return { done: true, ok: true };
+  if (status?.startsWith("failed")) return { done: true, ok: false, failure: status.slice("failed".length).trim() || "unknown error" };
+  if (input.on || input.age < LISTING_GRACE_MS) return { done: false, ok: false };
+  if (!input.machineId) return { done: true, ok: false, failure: "its machine never started" };
+  return { done: true, ok: false, failure: "its machine switched itself off before it finished" };
+}
+
+/** Sortable and readable: 20261118-201530-a1b2, or p-20261118-201530-a1b2 with a prefix. */
+export function newId(clock: Clock, prefix?: string): string {
+  const stamp = new Date(clock.now()).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+  const id = `${stamp}-${randomBytes(2).toString("hex")}`;
+  return prefix ? `${prefix}-${id}` : id;
+}
+
+/** Waits one poll, but never past `deadline`. Returns false, without waiting, once the deadline has passed. */
+export async function waitUntil(clock: Clock, deadline: number, pollMs: number): Promise<boolean> {
+  const left = deadline - clock.now();
+  if (left <= 0) return false;
+  await clock.sleep(Math.min(pollMs, left));
+  return true;
 }

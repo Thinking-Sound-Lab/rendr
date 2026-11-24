@@ -19,6 +19,8 @@ export function CopyButton({ value }: { value: string }) {
         data-state={status === "copied" ? "done" : status}
         aria-label={`Copy ${value}`}
         onClick={() => {
+          // The clipboard API exists only on https pages (and localhost).
+          if (!navigator.clipboard) return setStatus("failed");
           void navigator.clipboard.writeText(value).then(
             () => setStatus("copied"),
             () => setStatus("failed"),

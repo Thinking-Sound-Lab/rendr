@@ -3,6 +3,11 @@ import { join } from "node:path";
 
 import { coreDir } from "../paths.ts";
 
+/** A file from core's cloud/ folder, as it is: the programs machines run, like render-blender.py. */
+export function cloudFile(name: string): string {
+  return readFileSync(join(coreDir(), "cloud", name), "utf8");
+}
+
 /** EC2 rejects user data over 16 KB. */
 const MAX_SCRIPT_BYTES = 16 * 1024;
 
@@ -11,7 +16,7 @@ const MAX_SCRIPT_BYTES = 16 * 1024;
  * boots. Callers check their values: they go into the script as they are.
  */
 export function startupScript(name: string, values: Record<string, string>): string {
-  const template = readFileSync(join(coreDir(), "cloud", name), "utf8");
+  const template = cloudFile(name);
   const script = template.replace(/\{\{(\w+)\}\}/g, (_placeholder, key: string) => {
     const value = values[key];
     if (value === undefined) throw new Error(`${name} uses an unknown value {{${key}}}`);

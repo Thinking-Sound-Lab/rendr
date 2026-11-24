@@ -1,12 +1,11 @@
-import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { MACHINES, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
-import { CloudError } from "../cloud/errors.ts";
-import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobStorage, Placement } from "../cloud/machine.ts";
-import { startMachine } from "../cloud/one-machine.ts";
+import { CloudError, errorText } from "../cloud/errors.ts";
+import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobStorage } from "../cloud/machine.ts";
+import { launchTarget, machineOutcome, newId, startMachine, waitUntil } from "../cloud/one-machine.ts";
 import { taskScript, type GpuTaskKind } from "./scripts.ts";
 
 /**
@@ -17,6 +16,13 @@ export const GPU_TASK_PROGRAMS = {
   model: "/opt/rendr/model-runner",
   lora: "/opt/rendr/lora-train",
 } as const;
+
+/**
+ * The tasks rendr's image has a program for, so starting one can do something. cloud/bootstrap.sh installs
+ * neither yet, so rendr refuses to start a machine that could only report that. When bootstrap.sh installs one,
+ * record it on the image too: an image made before then still won't have it.
+ */
+export const GPU_TASKS_ON_IMAGE: readonly GpuTaskKind[] = [];
 
 /** What rendr keeps about a model run or a LoRA train, in jobs/tasks/<id>/task.json. */
 export interface GpuTaskRecord {
@@ -41,9 +47,21 @@ export interface GpuTaskPlan {
   machineType: string;
   gpu: string;
   usdPerHour: number;
-  /** The program the machine looks for. It is not on the image yet. */
+  /** The program the machine looks for. */
   program: string;
+  /** False while the image has no such program: starting the task is refused. */
+  offered: boolean;
   notes: string[];
+}
+
+/** What `cancel` did. */
+export interface GpuTaskCancel {
+  id: string;
+  kind: GpuTaskKind;
+  /** The machines it deleted. */
+  machines: string[];
+  /** The task had already finished, so there was nothing to stop. */
+  alreadyDone: boolean;
 }
 
 export interface GpuTaskProgress {
@@ -66,17 +84,18 @@ export interface GpuTasksDeps {
 export interface GpuTasksOptions {
   machineType: MachineType;
   idleStopMinutes: number;
+  /** The tasks the image can run. Default: GPU_TASKS_ON_IMAGE. */
+  onImage?: readonly GpuTaskKind[];
   pollMs?: number;
   clock?: Clock;
 }
 
 const DEFAULT_POLL_MS = 10_000;
-const LISTING_GRACE_MS = 3 * 60_000;
+const TASK_ID = /^t-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
 
 /**
  * Model runs and LoRA training, on a machine started from rendr's GPU image. The job is recorded and the
- * machine shuts itself down. Until the image contains the runner or the trainer, the machine says so and
- * does not train anything.
+ * machine shuts itself down. Until the image contains the runner or the trainer, starting one is refused.
  */
 export class GpuTasks {
   #deps: GpuTasksDeps;
@@ -125,103 +144,105 @@ export class GpuTasks {
     const deadline = this.#clock.now() + (options.waitMs ?? 0);
     for (;;) {
       const progress = await this.#check(task);
-      if (progress.done || this.#clock.now() >= deadline) return progress;
-      await this.#clock.sleep(this.#pollMs);
+      if (progress.done || !(await waitUntil(this.#clock, deadline, this.#pollMs))) return progress;
     }
+  }
+
+  /** Delete the task's machine and mark the task failed. */
+  async cancel(id: string): Promise<GpuTaskCancel> {
+    const { storage, machines, alarm } = this.#deps;
+    const task = await this.#task(id);
+    const live = await machines.list(task.id);
+    for (const machine of live) {
+      await machines.remove(machine.id);
+      await alarm.remove(machine.id);
+    }
+    // Read after the machines are gone, so a status written just before is seen.
+    const status = (await storage.read(`jobs/tasks/${task.id}/status`))?.trim();
+    const alreadyDone = status === "done" || Boolean(status?.startsWith("failed"));
+    if (!alreadyDone) await storage.write(`jobs/tasks/${task.id}/status`, "failed cancelled");
+    if (task.machineId) await alarm.remove(task.machineId);
+    return { id: task.id, kind: task.kind, machines: live.map((machine) => machine.id), alreadyDone };
+  }
+
+  /** Whether the image has the program for `kind`, so starting one can do something. */
+  offers(kind: GpuTaskKind): boolean {
+    return (this.#options.onImage ?? GPU_TASKS_ON_IMAGE).includes(kind);
   }
 
   #plan(kind: GpuTaskKind): GpuTaskPlan {
     const spec = MACHINES[this.#options.machineType];
     const program = GPU_TASK_PROGRAMS[kind];
-    const what = kind === "model" ? "run the model" : "train the LoRA";
-    return {
-      kind,
-      machineType: spec.instanceType,
-      gpu: spec.gpu,
-      usdPerHour: spec.onDemandUsdPerHour,
-      program,
-      notes: [
-        `Starts one ${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour) from rendr's GPU image.`,
-        `The image does not include ${program} yet, so the machine records the job, reports that, and shuts itself down. That boot still costs a few minutes of GPU time.`,
-        `Nothing is ${kind === "model" ? "generated" : "trained"} until the image contains a program that can ${what}.`,
-      ],
-    };
+    const offered = this.offers(kind);
+    const rate = `${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour)`;
+    const notes = offered
+      ? [`Starts one ${rate} from rendr's GPU image, which runs ${program} and switches itself off.`]
+      : [
+          `rendr's GPU image doesn't include ${program} yet, so rendr won't start a ${rate} for this: it couldn't ${kind === "model" ? "run the model" : "train the LoRA"}.`,
+          "--yes is refused until the image has that program. Nothing is started or charged.",
+        ];
+    return { kind, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, program, offered, notes };
   }
 
   async #start(kind: GpuTaskKind, fields: Pick<GpuTaskRecord, "model" | "prompt" | "name" | "data">, onProgress: (message: string) => void): Promise<string> {
-    const ready = await this.#ready();
-    const id = this.#newId();
+    if (!this.offers(kind)) {
+      const what = kind === "model" ? "no model runner" : "no LoRA trainer";
+      throw new CloudError("not-offered", `rendr's GPU image has ${what} yet (${GPU_TASK_PROGRAMS[kind]}), so rendr didn't start a machine. Nothing was charged.`);
+    }
+    const target = await launchTarget(this.#deps, this.#options.machineType);
+    const id = newId(this.#clock, "t");
     const record: GpuTaskRecord = {
       id,
       kind,
       createdAt: new Date(this.#clock.now()).toISOString(),
       machineType: this.#options.machineType,
       usdPerHour: MACHINES[this.#options.machineType].onDemandUsdPerHour,
-      imageId: ready.imageId,
+      imageId: target.imageId,
       ...fields,
     };
-    await this.#deps.storage.write(`jobs/tasks/${id}/task.json`, JSON.stringify(record, null, 2));
-    const startupScript = taskScript({ taskUrl: `${ready.address}/jobs/tasks/${id}`, kind });
+    const save = () => this.#deps.storage.write(`jobs/tasks/${id}/task.json`, JSON.stringify(record, null, 2));
+    await save();
     onProgress(`Starting a ${record.machineType}`);
-    record.machineId = await startMachine(this.#deps, {
-      placements: ready.placements,
-      machineType: record.machineType,
-      imageId: ready.imageId,
-      jobId: id,
-      startupScript,
-      idleStopMinutes: this.#options.idleStopMinutes,
-    });
-    await this.#deps.storage.write(`jobs/tasks/${id}/task.json`, JSON.stringify(record, null, 2));
+    try {
+      record.machineId = await startMachine(this.#deps, {
+        target,
+        machineType: record.machineType,
+        jobId: id,
+        startupScript: taskScript({ taskUrl: `${target.address}/jobs/tasks/${id}`, kind }),
+        idleStopMinutes: this.#options.idleStopMinutes,
+      });
+    } catch (error) {
+      await this.#deps.storage.write(`jobs/tasks/${id}/status`, `failed its machine didn't start: ${errorText(error)}`.replace(/\s+/g, " ")).catch(() => {});
+      throw error;
+    }
+    // The machine is running either way: a task is found by its tag, and an alarm left behind is pruned later.
+    await save().catch(() => {});
+    // Housekeeping for machines that have switched themselves off since; it doesn't matter if it fails.
+    await this.#deps.alarm.prune().catch(() => {});
     onProgress(`Started ${record.machineId} for ${kind} job ${id}`);
     return id;
   }
 
-  async #ready(): Promise<{ address: string; imageId: string; placements: Placement[] }> {
-    const [image] = await this.#deps.images.list();
-    if (image?.state !== "ready") throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
-    const placements = await this.#deps.network.placements(this.#options.machineType);
-    const networkId = placements[0]?.networkId;
-    if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${this.#options.machineType} in any zone of your default VPC.`);
-    const address = await this.#deps.storage.prepare(await this.#deps.network.storageRoute(networkId));
-    return { address, imageId: image.id, placements };
-  }
-
   async #check(task: GpuTaskRecord): Promise<GpuTaskProgress> {
     const { storage, machines, alarm } = this.#deps;
-    const [statusText, live] = await Promise.all([storage.read(`jobs/tasks/${task.id}/status`), machines.list(task.id)]);
-    const on = live.filter((machine) => machine.state !== "stopping");
-    const status = statusText?.trim();
+    // Machines first: one that has gone wrote its last status before going, so the read below sees it.
+    const live = (await machines.list(task.id)).filter((machine) => machine.state !== "stopping");
+    const status = await storage.read(`jobs/tasks/${task.id}/status`);
     const age = this.#clock.now() - Date.parse(task.createdAt);
-    let done = false;
-    let ok = false;
-    let failure: string | undefined;
-    if (status === "done") {
-      done = true;
-      ok = true;
-    } else if (status?.startsWith("failed")) {
-      done = true;
-      failure = status.slice("failed".length).trim() || "unknown error";
-    } else if (!task.machineId) {
-      done = true;
-      failure = "its machine never started";
-    } else if (on.length === 0 && age >= LISTING_GRACE_MS) {
-      done = true;
-      failure = "its machine switched itself off before it finished";
-    }
+    const { done, ok, failure } = machineOutcome({ status, machineId: task.machineId, on: live.length > 0, age });
     if (done && task.machineId) await alarm.remove(task.machineId);
-    return { id: task.id, kind: task.kind, done, ok: done && ok, failure, machinesOn: on.length };
+    return { id: task.id, kind: task.kind, done, ok, failure, machinesOn: live.length };
   }
 
   async #task(id: string): Promise<GpuTaskRecord> {
-    if (!/^t-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/.test(id)) throw new CloudError("no-such-job", `"${id}" isn't a job id.`);
+    if (!TASK_ID.test(id)) throw new CloudError("no-such-job", `"${id}" isn't a job id.`);
     const text = await this.#deps.storage.read(`jobs/tasks/${id}/task.json`);
     if (!text) throw new CloudError("no-such-job", `There's no model or LoRA job ${id}. Jobs are kept for 7 days.`);
-    return JSON.parse(text) as GpuTaskRecord;
-  }
-
-  #newId(): string {
-    const stamp = new Date(this.#clock.now()).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-    return `t-${stamp}-${randomBytes(2).toString("hex")}`;
+    const task = JSON.parse(text) as GpuTaskRecord;
+    if (task.id !== id || (task.kind !== "model" && task.kind !== "lora")) {
+      throw new CloudError("no-such-job", `jobs/tasks/${id}/task.json doesn't describe job ${id}, so rendr won't use it.`);
+    }
+    return task;
   }
 }
 

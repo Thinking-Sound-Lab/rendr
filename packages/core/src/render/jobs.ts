@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
@@ -7,8 +6,8 @@ import type { ScenePacker } from "../blender/pack.ts";
 import { MACHINES, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
 import { CloudError } from "../cloud/errors.ts";
-import { ALARM_GRACE_MINUTES, type DefaultNetwork, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage } from "../cloud/machine.ts";
-import { launchInAnyZone } from "../cloud/zones.ts";
+import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobStorage } from "../cloud/machine.ts";
+import { launchTarget, machineOutcome, newId, startMachine, waitUntil } from "../cloud/one-machine.ts";
 import type { SceneCheck } from "../scene/check-file.ts";
 import type { VideoOutput } from "../scene/report.ts";
 import { listUploadFiles, uploadRoots } from "../scene/uploads.ts";
@@ -134,8 +133,6 @@ export interface RenderJobsOptions {
 }
 
 const DEFAULT_POLL_MS = 10_000;
-/** A machine the cloud doesn't list yet may just be new. After this long, a missing machine has gone. */
-const LISTING_GRACE_MS = 3 * 60_000;
 
 /**
  * Renders a scene on GPU machines started from rendr's image: packs and uploads the scene, starts one
@@ -230,17 +227,12 @@ export class RenderJobs {
    * share the frames: slower, but about the same cost. Returns the job's id.
    */
   async start(plan: RenderPlan, onProgress: (message: string) => void = () => {}): Promise<string> {
-    const { images, network, storage, machines, alarm, packer } = this.#deps;
+    const { storage, machines, alarm, packer } = this.#deps;
     const { machineType, idleStopMinutes } = this.#options;
-    const [image] = await images.list();
-    if (image?.state !== "ready") throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
-    const placements = await network.placements(machineType);
-    const networkId = placements[0]!.networkId;
-    const firewallId = await network.findFirewall(networkId);
-    if (!firewallId) throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
-    const address = await storage.prepare(await network.storageRoute(networkId));
+    const target = await launchTarget(this.#deps, machineType);
+    const { address } = target;
 
-    const id = this.#newJobId();
+    const id = newId(this.#clock);
     const folder = `jobs/${id}`;
     const work = mkdtempSync(join(tmpdir(), "rendr-pack-"));
     try {
@@ -284,9 +276,8 @@ export class RenderJobs {
         const startupScript = jobScript({ jobUrl: `${address}/${folder}`, chunk: index, video });
         let machineId: string;
         try {
-          machineId = await launchInAnyZone(placements, machineType, (placement) =>
-            machines.launch({ machineType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId: id, startupScript }),
-          );
+          // With its backstop alarm, or not at all.
+          machineId = await startMachine({ machines, alarm }, { target, machineType, jobId: id, startupScript, idleStopMinutes });
         } catch (error) {
           // AWS is out of these machines, or of quota for more: the ones it gave share the frames.
           const short = error instanceof CloudError && (error.code === "no-capacity" || error.code === "quota");
@@ -294,15 +285,8 @@ export class RenderJobs {
           throw error;
         }
         chunk.machineId = machineId;
-        await save();
-        try {
-          await alarm.ensure(machineId, idleStopMinutes + ALARM_GRACE_MINUTES, "remove");
-        } catch (error) {
-          // Never leave a machine running without its backstop.
-          await machines.remove(machineId);
-          throw error;
-        }
         started.push(machineId);
+        await save();
         onProgress(`Started ${machineId} (${started.length} of ${planned})`);
       }
       if (started.length < planned) {
@@ -352,8 +336,7 @@ export class RenderJobs {
         await this.#learnTimes(job).catch(() => {});
         return progress;
       }
-      if (this.#clock.now() >= deadline) return progress;
-      await this.#clock.sleep(this.#pollMs);
+      if (!(await waitUntil(this.#clock, deadline, this.#pollMs))) return progress;
     }
   }
 
@@ -397,16 +380,11 @@ export class RenderJobs {
 
     const age = this.#clock.now() - Date.parse(job.createdAt);
     const chunks = job.chunks.map((chunk, index) => {
-      const status = states[index]?.trim();
+      const status = states[index];
       const on = live.some((machine) => machine.id === chunk.machineId);
-      let state: ChunkState;
-      let failure: string | undefined;
-      if (status === "done") state = "done";
-      else if (status?.startsWith("failed")) [state, failure] = ["failed", failedReason(status)];
-      else if (!chunk.machineId) [state, failure] = ["failed", "its machine never started"];
-      else if (on || age < LISTING_GRACE_MS) state = status === "rendering" ? "rendering" : "starting";
-      else [state, failure] = ["failed", "its machine switched off before it finished"];
-      return { ...chunk, state, failure };
+      const outcome = machineOutcome({ status, machineId: chunk.machineId, on, age });
+      const state: ChunkState = outcome.done ? (outcome.ok ? "done" : "failed") : status?.trim() === "rendering" ? "rendering" : "starting";
+      return { ...chunk, state, failure: outcome.failure };
     });
     const chunksDone = chunks.every((chunk) => chunk.state === "done" || chunk.state === "failed");
     const chunksOk = chunks.every((chunk) => chunk.state === "done");
@@ -459,11 +437,6 @@ export class RenderJobs {
     return target;
   }
 
-  /** Sortable and readable: 20261118-201530-a1b2. */
-  #newJobId(): string {
-    const stamp = new Date(this.#clock.now()).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-    return `${stamp}-${randomBytes(2).toString("hex")}`;
-  }
 }
 
 /** Contiguous runs of frames, as even as possible: machines keep each frame's neighbours, which helps caches. */

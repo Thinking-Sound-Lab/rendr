@@ -43,7 +43,7 @@ export {
 } from "./render/jobs.ts";
 
 // Cloud GPU machines
-export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
+export { GPU_TASK_SOURCES, bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
 export { CLOUD_BLENDER, MACHINES, machineSpec, SCENE_MACHINE, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
@@ -94,7 +94,10 @@ export {
 } from "./project/projects.ts";
 export { projectScript, taskScript, type GpuTaskKind, type ProjectAction } from "./project/scripts.ts";
 export {
+  GPU_TASK_OUTPUT,
   GPU_TASK_PROGRAMS,
+  LORA_BASE_MODEL,
+  LORA_TRAIN_STEPS,
   GpuTasks,
   type GpuTaskPlan,
   type GpuTaskProgress,

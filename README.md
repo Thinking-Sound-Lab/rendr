@@ -58,7 +58,7 @@ image can later start several machines at once. Tell rendr which AWS profile to 
 echo '{"awsProfile": "your-sso-profile"}' > ~/.rendr/config.json
 aws sso login --profile your-sso-profile
 rendr gpu setup          # shows what it creates and what it costs; nothing is created
-rendr gpu setup --yes    # ~25 min: installs Blender, checks the GPU, saves the image, deletes the machine
+rendr gpu setup --yes    # ~50 min: installs Blender and PyTorch, checks the GPU, saves the image, deletes the machine
 ```
 
 Setup carries on in AWS by itself. If you stop watching (Ctrl-C, or `--no-wait`), `rendr gpu status`

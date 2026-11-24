@@ -29,7 +29,11 @@ export function formatGpuTaskPlan(plan: GpuTaskPlan): string {
 }
 
 export function formatGpuTask(task: GpuTaskProgress): string {
-  if (!task.done) return `Job ${task.id} (${task.kind}) is still running. Check again with \`rendr ${task.kind === "model" ? "model" : "lora"} status ${task.id}\`.`;
+  const command = task.kind === "model" ? "model" : "lora";
+  if (!task.done) return `Job ${task.id} (${task.kind}) is still running. Check again with \`rendr ${command} status ${task.id}\`.`;
   if (!task.ok) return `Job ${task.id} (${task.kind}) failed: ${task.failure ?? "unknown error"}`;
-  return `Job ${task.id} (${task.kind}) finished.`;
+  const where = task.kind === "model" ? "The image is output.png on the job." : "The trained weights are under weights/ on the job.";
+  const marker = `jobs/tasks/${task.id}/`;
+  const files = (task.outputs ?? []).map((key) => (key.startsWith(marker) ? key.slice(marker.length) : key)).join("\n");
+  return [`Job ${task.id} (${task.kind}) finished. ${where}`, files].filter(Boolean).join("\n");
 }

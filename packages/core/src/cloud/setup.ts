@@ -107,11 +107,12 @@ export interface SetupResult extends BootReport {
   imageId?: string;
 }
 
-const SETUP_MINUTES = 15;
+const SETUP_MINUTES = 40;
 const SAVE_MINUTES = 10;
-const DEFAULT_TIMEOUT_MS = 45 * 60_000;
-/** Long enough for a whole setup, saving the image included. */
-const DEFAULT_FOLLOW_MS = 90 * 60_000;
+/** PyTorch's wheel is large. A setup that is still installing past this is deleted and can be run again. */
+const DEFAULT_TIMEOUT_MS = 90 * 60_000;
+/** Long enough for a whole setup, PyTorch included, and saving the image. */
+const DEFAULT_FOLLOW_MS = 120 * 60_000;
 const DEFAULT_POLL_MS = 15_000;
 /** After the machine stops, its last console lines can take a little while to arrive. Check this many more times. */
 const LOG_RETRIES = 4;

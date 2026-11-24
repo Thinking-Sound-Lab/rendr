@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { basename, join, relative, resolve, sep } from "node:path";
 
 import { MACHINES, type MachineType } from "../cloud/catalog.ts";
 import { systemClock, type Clock } from "../cloud/clock.ts";
@@ -10,13 +10,28 @@ import { startMachine } from "../cloud/one-machine.ts";
 import { taskScript, type GpuTaskKind } from "./scripts.ts";
 
 /**
- * Paths a GPU task runs when the image has them. The image rendr builds today does not: it has Blender,
- * not PyTorch, a model runner, or a LoRA trainer. The machine records that and shuts down.
+ * Paths a GPU task runs. `rendr gpu setup` installs them on the image, next to Blender.
+ * An image built before that still makes the machine record that the program is missing and shut down.
  */
 export const GPU_TASK_PROGRAMS = {
   model: "/opt/rendr/model-runner",
   lora: "/opt/rendr/lora-train",
 } as const;
+
+/** Where a finished job leaves its result, under jobs/tasks/<id>/. The programs write these. */
+export const GPU_TASK_OUTPUT = {
+  /** The picture a model run uploads. */
+  model: "output.png",
+  /** Directory a LoRA train uploads its adapter into. */
+  lora: "weights/",
+} as const;
+
+/**
+ * The LoRA trainer fine-tunes this public text-to-image model. The trainer reads the same id from the task.
+ * A short run: enough to exercise the adapter, not a long kohya training.
+ */
+export const LORA_BASE_MODEL = "stable-diffusion-v1-5/stable-diffusion-v1-5";
+export const LORA_TRAIN_STEPS = 400;
 
 /** What rendr keeps about a model run or a LoRA train, in jobs/tasks/<id>/task.json. */
 export interface GpuTaskRecord {
@@ -30,9 +45,17 @@ export interface GpuTaskRecord {
   /** model run */
   model?: string;
   prompt?: string;
-  /** LoRA train. `data` is a local path or an https address; the dataset is not uploaded. */
+  /** LoRA train. `data` is the local path or https address the user passed. */
   name?: string;
   data?: string;
+  /** LoRA train. The base model and how many steps the trainer runs. */
+  base?: string;
+  steps?: number;
+  /**
+   * LoRA train, when `data` is on this computer. Paths under the task folder (`dataset/a.png`) that rendr
+   * uploaded before the machine started. Absent when `data` is an https address: the machine fetches that.
+   */
+  datasetFiles?: string[];
 }
 
 /** What a model or LoRA command would start. Nothing in the cloud is touched. */
@@ -41,7 +64,7 @@ export interface GpuTaskPlan {
   machineType: string;
   gpu: string;
   usdPerHour: number;
-  /** The program the machine looks for. It is not on the image yet. */
+  /** The program the machine runs. Setup installs it on the GPU image. */
   program: string;
   notes: string[];
 }
@@ -53,6 +76,8 @@ export interface GpuTaskProgress {
   ok: boolean;
   failure?: string;
   machinesOn: number;
+  /** Storage keys written for a finished job: the image, or the weight files. */
+  outputs?: string[];
 }
 
 export interface GpuTasksDeps {
@@ -74,9 +99,8 @@ const DEFAULT_POLL_MS = 10_000;
 const LISTING_GRACE_MS = 3 * 60_000;
 
 /**
- * Model runs and LoRA training, on a machine started from rendr's GPU image. The job is recorded and the
- * machine shuts itself down. Until the image contains the runner or the trainer, the machine says so and
- * does not train anything.
+ * Model runs and LoRA training, on a machine started from rendr's GPU image. The job is recorded, the
+ * machine runs the program and writes the result back to the same job folder, then shuts itself down.
  */
 export class GpuTasks {
   #deps: GpuTasksDeps;
@@ -105,18 +129,18 @@ export class GpuTasks {
     return this.#plan("lora");
   }
 
-  /** Record a model run and start the GPU machine that would run it. */
+  /** Record a model run and start the GPU machine that runs it. */
   async startModel(input: { model: string; prompt: string }, onProgress: (message: string) => void = () => {}): Promise<string> {
     const model = oneLine(input.model, "Model", 200);
     const prompt = promptText(input.prompt);
     return this.#start("model", { model, prompt }, onProgress);
   }
 
-  /** Record a LoRA train and start the GPU machine that would train it. The dataset stays where it is. */
+  /** Record a LoRA train, upload a local dataset, and start the GPU machine that trains it. */
   async startLora(input: { name: string; data: string }, onProgress: (message: string) => void = () => {}): Promise<string> {
     const name = oneLine(input.name, "LoRA name", 80);
     const data = dataset(input.data);
-    return this.#start("lora", { name, data }, onProgress);
+    return this.#start("lora", { name, data, base: LORA_BASE_MODEL, steps: LORA_TRAIN_STEPS }, onProgress);
   }
 
   /** Read the task's result, checking again until it is done or `waitMs` runs out. */
@@ -133,22 +157,21 @@ export class GpuTasks {
   #plan(kind: GpuTaskKind): GpuTaskPlan {
     const spec = MACHINES[this.#options.machineType];
     const program = GPU_TASK_PROGRAMS[kind];
-    const what = kind === "model" ? "run the model" : "train the LoRA";
-    return {
-      kind,
-      machineType: spec.instanceType,
-      gpu: spec.gpu,
-      usdPerHour: spec.onDemandUsdPerHour,
-      program,
-      notes: [
-        `Starts one ${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour) from rendr's GPU image.`,
-        `The image does not include ${program} yet, so the machine records the job, reports that, and shuts itself down. That boot still costs a few minutes of GPU time.`,
-        `Nothing is ${kind === "model" ? "generated" : "trained"} until the image contains a program that can ${what}.`,
-      ],
-    };
+    const rate = `$${spec.onDemandUsdPerHour.toFixed(2)}/hour`;
+    const notes = [
+      `Starts one ${spec.instanceType} (${spec.gpu}, ${rate}) from rendr's GPU image, which includes ${program}.`,
+      kind === "model"
+        ? "It runs that program with the model and prompt, writes output.png on the job, and shuts itself down."
+        : `The dataset is uploaded to the job first (an https address is fetched by the machine). It fine-tunes ${LORA_BASE_MODEL} for ${LORA_TRAIN_STEPS} steps, writes the weights under weights/, and shuts itself down.`,
+    ];
+    return { kind, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, program, notes };
   }
 
-  async #start(kind: GpuTaskKind, fields: Pick<GpuTaskRecord, "model" | "prompt" | "name" | "data">, onProgress: (message: string) => void): Promise<string> {
+  async #start(
+    kind: GpuTaskKind,
+    fields: Pick<GpuTaskRecord, "model" | "prompt" | "name" | "data" | "base" | "steps">,
+    onProgress: (message: string) => void,
+  ): Promise<string> {
     const ready = await this.#ready();
     const id = this.#newId();
     const record: GpuTaskRecord = {
@@ -160,6 +183,9 @@ export class GpuTasks {
       imageId: ready.imageId,
       ...fields,
     };
+    if (kind === "lora" && record.data && !record.data.startsWith("https://")) {
+      record.datasetFiles = await this.#uploadDataset(id, record.data, onProgress);
+    }
     await this.#deps.storage.write(`jobs/tasks/${id}/task.json`, JSON.stringify(record, null, 2));
     const startupScript = taskScript({ taskUrl: `${ready.address}/jobs/tasks/${id}`, kind });
     onProgress(`Starting a ${record.machineType}`);
@@ -188,7 +214,13 @@ export class GpuTasks {
 
   async #check(task: GpuTaskRecord): Promise<GpuTaskProgress> {
     const { storage, machines, alarm } = this.#deps;
-    const [statusText, live] = await Promise.all([storage.read(`jobs/tasks/${task.id}/status`), machines.list(task.id)]);
+    const prefix = `jobs/tasks/${task.id}/`;
+    const outputPrefix = task.kind === "model" ? `${prefix}${GPU_TASK_OUTPUT.model}` : `${prefix}${GPU_TASK_OUTPUT.lora}`;
+    const [statusText, live, listed] = await Promise.all([
+      storage.read(`${prefix}status`),
+      machines.list(task.id),
+      storage.list(outputPrefix),
+    ]);
     const on = live.filter((machine) => machine.state !== "stopping");
     const status = statusText?.trim();
     const age = this.#clock.now() - Date.parse(task.createdAt);
@@ -208,8 +240,28 @@ export class GpuTasks {
       done = true;
       failure = "its machine switched itself off before it finished";
     }
+    const outputs = listed.filter((file) => file.key === outputPrefix || file.key.startsWith(outputPrefix)).map((file) => file.key);
+    if (done && ok && outputs.length === 0) {
+      ok = false;
+      failure = task.kind === "model" ? "the image is missing from storage" : "the trained weights are missing from storage";
+    }
     if (done && task.machineId) await alarm.remove(task.machineId);
-    return { id: task.id, kind: task.kind, done, ok: done && ok, failure, machinesOn: on.length };
+    const progress: GpuTaskProgress = { id: task.id, kind: task.kind, done, ok: done && ok, failure, machinesOn: on.length };
+    if (progress.ok) progress.outputs = outputs;
+    return progress;
+  }
+
+  /** Uploads a local dataset and returns the keys under the task folder. An https dataset is not uploaded. */
+  async #uploadDataset(id: string, data: string, onProgress: (message: string) => void): Promise<string[]> {
+    const files = collectDataset(data);
+    onProgress(`Uploading the dataset (${files.length} ${files.length === 1 ? "file" : "files"})`);
+    const keys: string[] = [];
+    for (const file of files) {
+      const key = `dataset/${file.name}`;
+      await this.#deps.storage.upload(`jobs/tasks/${id}/${key}`, file.path);
+      keys.push(key);
+    }
+    return keys;
   }
 
   async #task(id: string): Promise<GpuTaskRecord> {
@@ -250,5 +302,63 @@ function dataset(value: string): string {
   if (!info || (!info.isDirectory() && !info.isFile())) {
     throw new CloudError("invalid", `Can't find the LoRA dataset at ${path}. Pass a folder, a file, or an https address.`);
   }
+  collectDataset(path);
   return path;
+}
+
+const MAX_DATASET_FILES = 2_000;
+const MAX_DATASET_BYTES = 2 * 1024 * 1024 * 1024;
+const IMAGE_EXT = /\.(png|jpe?g|webp|bmp)$/i;
+
+interface DatasetFile {
+  path: string;
+  /** Posix path under dataset/, with no leading slash. */
+  name: string;
+}
+
+/** Files rendr will upload. Checks the set before a machine is started, and again at upload. */
+function collectDataset(data: string): DatasetFile[] {
+  const info = statSync(data);
+  if (info.isFile() && info.size > MAX_DATASET_BYTES) {
+    throw new CloudError("invalid", "The LoRA dataset is larger than rendr uploads (2 GB).");
+  }
+  const files: DatasetFile[] = info.isFile() ? [{ path: data, name: safeName(basename(data)) }] : walkDataset(data);
+  if (files.length === 0) throw new CloudError("invalid", `The LoRA dataset at ${data} has no files.`);
+  if (!files.some((file) => IMAGE_EXT.test(file.name) || file.name.toLowerCase().endsWith(".zip"))) {
+    throw new CloudError("invalid", "The LoRA dataset needs images (.png, .jpg, .webp, .bmp) or a .zip of them.");
+  }
+  return files;
+}
+
+function walkDataset(root: string): DatasetFile[] {
+  const files: DatasetFile[] = [];
+  let bytes = 0;
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "__MACOSX") continue;
+      const path = join(dir, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        walk(path);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      bytes += statSync(path).size;
+      if (files.length >= MAX_DATASET_FILES || bytes > MAX_DATASET_BYTES) {
+        throw new CloudError("invalid", `The LoRA dataset is larger than rendr uploads (${MAX_DATASET_FILES} files or 2 GB).`);
+      }
+      const name = relative(root, path).split(sep).join("/");
+      files.push({ path, name: safeName(name) });
+    }
+  };
+  walk(root);
+  files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return files;
+}
+
+function safeName(name: string): string {
+  if (!name || name.split("/").some((part) => !part || part === "." || part === "..") || /[\u0000-\u001f]/.test(name)) {
+    throw new CloudError("invalid", `The LoRA dataset has a file rendr won't upload (${name}). Rename it and try again.`);
+  }
+  return name;
 }

@@ -13,8 +13,8 @@ export interface TaskToolOptions {
 }
 
 /**
- * Model runs and LoRA training on the GPU image. The image does not include the runner or the trainer yet:
- * the machine records the job and shuts down. Starting one still costs money.
+ * Model runs and LoRA training on the GPU image. The machine runs the program, writes the result back to
+ * the job, and shuts itself down. Starting one costs money, so the caller confirms with the user first.
  */
 export function registerTaskTools(server: McpServer, tasks: () => GpuTasks, options: TaskToolOptions): void {
   const status = (kind: "model" | "lora", command: string) => {
@@ -44,9 +44,9 @@ export function registerTaskTools(server: McpServer, tasks: () => GpuTasks, opti
     {
       title: "Run an open source model on the GPU",
       description:
-        "Record a model run and start a machine from rendr's GPU image. The image has no PyTorch and no model runner " +
-        "yet (/opt/rendr/model-runner), so the machine reports that and shuts itself off. The boot still costs a few " +
-        "minutes of GPU time: confirm with the user and tell them nothing will be generated.",
+        "Run a text-to-image model on a machine from rendr's GPU image. The image includes /opt/rendr/model-runner. " +
+        "The machine writes output.png on the job and shuts itself off. This costs GPU time: confirm with the user " +
+        "and tell them the hourly price before calling. A model that does not fit the GPU, or is not text-to-image, fails.",
       inputSchema: {
         model: z.string().describe("Model id the runner would load"),
         prompt: z.string().describe("Prompt"),
@@ -69,12 +69,13 @@ export function registerTaskTools(server: McpServer, tasks: () => GpuTasks, opti
     {
       title: "Start a LoRA training job on the GPU",
       description:
-        "Record a LoRA train and start a machine from rendr's GPU image. The image has no PyTorch and no trainer yet " +
-        "(/opt/rendr/lora-train), so the machine reports that and shuts itself off. The dataset is not uploaded. The " +
-        "boot still costs a few minutes of GPU time: confirm with the user and tell them nothing will be trained.",
+        "Train a short LoRA on a machine from rendr's GPU image. The image includes /opt/rendr/lora-train. A local " +
+        "dataset is uploaded to the job; an https address is fetched by the machine. The weights are written under " +
+        "weights/ and the machine shuts itself off. This costs GPU time: confirm with the user and tell them the " +
+        "hourly price before calling.",
       inputSchema: {
-        name: z.string().describe("Name for the LoRA"),
-        data: z.string().describe("Local dataset folder or file, or an https address. It is not uploaded"),
+        name: z.string().describe("Name for the LoRA. Also the caption when an image has none"),
+        data: z.string().describe("Local dataset folder or file (images, or a .zip of them), or an https address"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },

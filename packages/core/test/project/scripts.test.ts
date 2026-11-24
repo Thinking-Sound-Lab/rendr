@@ -43,10 +43,12 @@ test("the project script refuses values that could break it", () => {
   assert.throws(() => projectScript({ projectUrl: PROJECT, run, action: "preview", frame: -1 }));
 });
 
-test("the GPU task script names the missing program, fits in EC2 user data, parses, and shuts the machine down", () => {
+test("the GPU task script runs the LoRA trainer, fits in EC2 user data, parses, and shuts the machine down", () => {
   const script = taskScript({ taskUrl: TASK, kind: "lora" });
   assert.match(script, /^KIND="lora"$/m);
   assert.match(script, /\/opt\/rendr\/lora-train/);
+  assert.match(script, /record\["name"\]/);
+  assert.match(script, /weights\//);
   assert.doesNotMatch(script, /\{\{\w+\}\}/);
   assert.match(script, /shutdown -h now\n?$/);
   assert.ok(Buffer.byteLength(script) <= 16 * 1024);

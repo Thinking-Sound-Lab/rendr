@@ -38,7 +38,7 @@ export function projectScript(options: ProjectScriptOptions): string {
 
 export type GpuTaskKind = "model" | "lora";
 
-/** cloud/gpu-task.sh for a model run or a LoRA train. The image does not ship either program yet. */
+/** cloud/gpu-task.sh for a model run or a LoRA train. The GPU image runs the program and shuts itself down. */
 export function taskScript(options: { taskUrl: string; kind: GpuTaskKind }): string {
   if (!SAFE_URL.test(options.taskUrl)) throw new Error(`Unsafe task address "${options.taskUrl}"`);
   if (options.kind !== "model" && options.kind !== "lora") throw new Error(`Unknown task "${options.kind}"`);

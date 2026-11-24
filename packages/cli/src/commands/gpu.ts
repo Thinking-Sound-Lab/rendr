@@ -12,7 +12,7 @@ Usage
   rendr gpu start [--no-wait]   Start a GPU machine (billed by the hour) and wait until it's running
   rendr gpu stop [--no-wait]    Switch it off (deletes the machine; the image stays)
   rendr gpu setup               Show what setup would create and what it costs. Creates nothing
-  rendr gpu setup --yes         Make the image. Takes about 25 minutes; --no-wait returns at once
+  rendr gpu setup --yes         Make the image (Blender and PyTorch). Takes about 50 minutes; --no-wait returns at once
   rendr gpu remove [--yes]      Delete the image, and any GPU machine
 
 Setup carries on without rendr watching. Run \`rendr gpu setup\` again at any time to follow it.

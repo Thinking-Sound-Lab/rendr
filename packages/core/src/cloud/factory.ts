@@ -6,6 +6,8 @@ import { STSClient } from "@aws-sdk/client-sts";
 
 import { LocalBlenderPacker } from "../blender/pack.ts";
 import { loadConfig, type RendrConfig } from "../config.ts";
+import { CloudProjects } from "../project/projects.ts";
+import { GpuTasks } from "../project/tasks.ts";
 import { RenderJobs } from "../render/jobs.ts";
 import { RenderTimesFile } from "../render/times.ts";
 import { DeepLearningImage } from "./aws/deep-learning-image.ts";
@@ -27,6 +29,10 @@ export interface Gpu {
   setup: GpuSetup;
   /** Rendering scenes on machines started for each job. */
   jobs: RenderJobs;
+  /** A cloud project: one .blend, built on a CPU machine. */
+  projects: CloudProjects;
+  /** Model runs and LoRA training on the GPU image. */
+  tasks: GpuTasks;
 }
 
 /**
@@ -42,6 +48,8 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
   const images = new Ec2Images(ec2, settings);
   const network = new DefaultVpc(ec2, settings);
   const alarm = new CloudWatchIdleAlarm(new CloudWatchClient(options), ec2, settings);
+  const jobMachines = new Ec2JobMachines(ec2, settings);
+  const storage = new S3JobStorage(new S3Client(options), new STSClient(options), settings);
 
   return {
     service: new GpuService(
@@ -60,15 +68,23 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
     ),
     jobs: new RenderJobs(
       {
-        machines: new Ec2JobMachines(ec2, settings),
+        machines: jobMachines,
         images,
         network,
-        storage: new S3JobStorage(new S3Client(options), new STSClient(options), settings),
+        storage,
         alarm,
         packer: new LocalBlenderPacker(),
         times: new RenderTimesFile(),
       },
       { machineType: config.machine, vcpuQuota: config.vcpuQuota, idleStopMinutes: config.idleStopMinutes },
+    ),
+    projects: new CloudProjects(
+      { machines: jobMachines, images, network, storage, alarm },
+      { idleStopMinutes: config.idleStopMinutes },
+    ),
+    tasks: new GpuTasks(
+      { machines: jobMachines, images, network, storage, alarm },
+      { machineType: config.machine, idleStopMinutes: config.idleStopMinutes },
     ),
   };
 }

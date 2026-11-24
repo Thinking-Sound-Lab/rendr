@@ -4,12 +4,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createGpu } from "@rendr/core";
 
 import { registerGpuTools } from "./tools/gpu.ts";
+import { registerProjectTools } from "./tools/project.ts";
 import { registerSceneTools } from "./tools/scene.ts";
+import { registerTaskTools } from "./tools/tasks.ts";
 
 const USAGE = `rendr MCP server (stdio)
 
 Options
-  --no-gpu-start   Leave out gpu_start, for clients that can't ask the user before an agent starts a paid machine
+  --no-gpu-start   Leave out tools that start a machine, for clients that can't ask the user before an agent starts one
 `;
 
 if (process.argv.includes("--help")) {
@@ -18,7 +20,10 @@ if (process.argv.includes("--help")) {
 }
 
 const server = new McpServer({ name: "rendr", version: "0.0.0" });
+const allowStart = !process.argv.includes("--no-gpu-start");
 registerSceneTools(server);
-registerGpuTools(server, () => createGpu().service, { allowStart: !process.argv.includes("--no-gpu-start") });
+registerGpuTools(server, () => createGpu().service, { allowStart });
+registerProjectTools(server, () => createGpu().projects, { allowStart });
+registerTaskTools(server, () => createGpu().tasks, { allowStart });
 
 await server.connect(new StdioServerTransport());

@@ -26,6 +26,18 @@ export const MACHINES = {
 
 export type MachineType = keyof typeof MACHINES;
 
+/**
+ * Where a cloud project builds its scene. A small CPU machine, booted from rendr's GPU image so Blender
+ * is already there. The image is a GPU AMI; booting it on this type is untested against AWS (tests never
+ * call it). A separate CPU image is not built. Price is the published Linux on-demand rate in us-east-1.
+ */
+export const SCENE_MACHINE = {
+  instanceType: "t3.large",
+  vcpus: 2,
+  memoryGb: 8,
+  onDemandUsdPerHour: 0.0832,
+} as const;
+
 /** Price of keeping rendr's image in us-east-1 (EBS snapshot, standard tier), per GB-month of disk space it uses. */
 export const SNAPSHOT_USD_PER_GB_MONTH = 0.05;
 

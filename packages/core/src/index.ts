@@ -44,7 +44,7 @@ export {
 
 // Cloud GPU machines
 export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
-export { CLOUD_BLENDER, MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
+export { CLOUD_BLENDER, MACHINES, machineSpec, SCENE_MACHINE, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
 export { createGpu, type Gpu } from "./cloud/factory.ts";
@@ -80,6 +80,28 @@ export {
   type SetupResult,
   type SetupState,
 } from "./cloud/setup.ts";
+
+// Cloud projects: one .blend, built by a CPU machine; model runs and LoRA training on the GPU image
+export { formatGpuTask, formatGpuTaskPlan, formatProjectPlan, formatProjectRun } from "./project/format.ts";
+export {
+  CloudProjects,
+  type CloudProjectsDeps,
+  type CloudProjectsOptions,
+  type ProjectPlan,
+  type ProjectRecord,
+  type ProjectRun,
+  type RunRecord,
+} from "./project/projects.ts";
+export { projectScript, taskScript, type GpuTaskKind, type ProjectAction } from "./project/scripts.ts";
+export {
+  GPU_TASK_PROGRAMS,
+  GpuTasks,
+  type GpuTaskPlan,
+  type GpuTaskProgress,
+  type GpuTaskRecord,
+  type GpuTasksDeps,
+  type GpuTasksOptions,
+} from "./project/tasks.ts";
 
 // Skills every agent gets
 export { prepareToolbox, SKILL_SOURCES, TOOLBOX_DIR, type SkillSource, type Toolbox, type ToolboxOptions } from "./toolbox/skills.ts";

@@ -12,10 +12,18 @@ local Mac.
   downloaded at the commits in `SKILL_SOURCES`; move a commit only after reading what changed).
   - `blender/*.py` runs inside Blender (`blender -b ... --python`). `inspect_scene.py` prints the
     JSON described by `SceneReport` in `src/scene/report.ts`; change both together.
-  - `cloud/render-job.sh` runs on each render job machine; the storage layout at its top is a contract
-    with `src/render/jobs.ts`. `test/render/render-job.test.ts` runs its programs as machines on this computer,
-    against a stand-in for the bucket; extend it before spending on AWS. A job starts as many of its machines as
-    AWS has free, then writes `chunks.json`, splitting the frames among the ones it got; machines wait for it.
+ - `cloud/render-job.sh` runs on each render job machine; the storage layout at its top is a contract
+ with `src/render/jobs.ts`. `test/render/render-job.test.ts` runs its programs as machines on this computer,
+ against a stand-in for the bucket; extend it before spending on AWS. A job starts as many of its machines as
+ AWS has free, then writes `chunks.json`, splitting the frames among the ones it got; machines wait for it.
+ - `src/project` is a cloud project: one `.blend` in the same storage (`projects/<id>/scene.blend`). `init`,
+ `exec` and `preview` each boot a cheap CPU machine (`SCENE_MACHINE`) from the GPU image, which already has
+ Blender; `cloud/project-job.sh` is the contract with `CloudProjects`. A preview renders as Cycles on the CPU
+ at at most 32 samples and does not save the scene (the machine has no GPU, so EEVEE cannot render). `exec`
+ and `preview` are refused while the latest run is not done. Whether the scene exists is a list of
+ `scene.blend`, not a download of it. Model runs and LoRA training are GPU jobs (`jobs/tasks/<id>/`,
+ `cloud/gpu-task.sh`); the image does not yet contain PyTorch, `/opt/rendr/model-runner` or
+ `/opt/rendr/lora-train`, so the machine records the job and shuts down.
   - Estimates use frame times measured by an earlier render of the same scene and settings: each machine records
     when it wrote each frame (`chunks/<n>.times`), and `RenderJobs.follow` keeps them in `~/.rendr/render-times.json`
     (`render/times.ts`). Until then an estimate is a range guessed from the engine and frame size, and
@@ -135,7 +143,7 @@ account. Ask before running it, and make every machine shut itself down when its
   `GpuSetup.follow` can stop and resume at any point (`rendr gpu setup` again, or `rendr gpu status`).
 - `rendr render --yes` creates, on first use, a private S3 bucket `rendr-<account>-<region>` (jobs/ expire
   after 7 days) and an S3 gateway endpoint on the default VPC's main route table (free). The bucket
-  policy lets requests through that endpoint read and write `jobs/*` without credentials, which S3
+  policy lets requests through that endpoint read and write `jobs/*` and `projects/*` without credentials, which S3
   counts as non-public, so Block Public Access stays on. Job machines carry no credentials.
 - Machines live in the region's default VPC with a security group that allows no inbound traffic. A GPU
   machine switches itself off, which deletes it, after `idleStopMinutes` without Blender running and

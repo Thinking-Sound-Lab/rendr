@@ -10,7 +10,7 @@ import { renderCommand } from "./commands/render.ts";
 const HELP = `rendr: build a Blender scene on a cloud computer, then render it on cloud GPUs
 
 Usage
-  rendr project <command>             Create a cloud project, run Blender Python, preview one frame (rendr project --help)
+  rendr project <command>             Create a cloud project, upload its files, run Blender Python, preview, render (rendr project --help)
   rendr check <file.blend> [--json]   Inspect a scene and list what would break a cloud render
   rendr render <file.blend>           Render on cloud GPUs and download the frames (rendr render --help)
   rendr job <id>                      Check on a render, download its frames, or cancel it

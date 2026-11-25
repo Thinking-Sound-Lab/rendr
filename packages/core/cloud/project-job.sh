@@ -6,13 +6,19 @@
 # deletes it, after its idle minutes without a step; rendr starts another for the next one. The layout under
 # PROJECT_URL is a contract with src/project/projects.ts:
 #   project.json                 the project; its latestRun is the step to do
-#   scene.blend                  the project's one scene, written by init and replaced by each successful exec,
-#                                with every file it uses packed in
+#   scene.blend                  the project's one scene, written by init (or uploaded from the user's computer by
+#                                `rendr project init --from`) and replaced by each successful exec, with every file it
+#                                uses packed in, except the project's files
+#   files.json                   {"files": {"<path>": {"size", "sha256"}}}: the files uploaded to the project, each
+#                                listed by rendr once it's in files/. A step puts each at <path> beside the scene it
+#                                opens (only those whose sha256 changed), so the scene's relative paths find them
+#   files/<path>                 each of them
 #   machine/project-machine.py   cloud/project-machine.py, this machine's program, put by rendr when it starts one
 #   machine/render-blender.py    cloud/render-blender.py, the Blender side of previews and renders, put likewise
 #   machines/<machine>.json      {"idleMinutes", "maxHours"}: the limits its image keeps, put as it starts
 #   machines/<machine>.log       this script's log, put after each step
-#   runs/<run>/run.json          the step: its action, and machineId, which must be this machine's
+#   runs/<run>/run.json          the step: its action, and machineId, which must be this machine's. An init with
+#                                "from" was an upload: it's done, and no machine does it
 #   runs/<run>/status            "running", then "done" or "failed <reason>"
 #   runs/<run>/stdout            the end of what Blender printed
 #   runs/<run>/cancel            put by rendr to stop the step

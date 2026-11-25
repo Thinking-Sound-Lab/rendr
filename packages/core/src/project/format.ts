@@ -1,4 +1,7 @@
-import type { ProjectCancel, ProjectPlan, ProjectRun, ProjectStop } from "./projects.ts";
+import { basename } from "node:path";
+
+import { megabytes } from "./files.ts";
+import type { ProjectCancel, ProjectPlan, ProjectRun, ProjectStart, ProjectStop, ProjectUpload } from "./projects.ts";
 import type { GpuTaskCancel, GpuTaskPlan, GpuTaskProgress } from "./tasks.ts";
 
 /* Plain-text summaries of cloud projects and GPU tasks, shared by the CLI and the MCP tools. */
@@ -24,8 +27,17 @@ export function formatProjectRun(run: ProjectRun): string {
   }
   if (!run.ok) return `Project ${run.projectId} ${run.action} failed: ${run.failure ?? "unknown error"}\n${lines.join("\n")}${printed}`;
   if (run.action === "exec") return `Project ${run.projectId}: the script ran and the scene was saved.\n${lines.join("\n")}${printed}`;
-  if (run.action === "preview") return `Project ${run.projectId}: preview saved to ${run.image}\n${lines.join("\n")}`;
-  if (run.action === "render") return `Project ${run.projectId}: the render is done.\n${lines.join("\n")}`;
+  // What rendr's side of Blender said about the scene, like files it uses that the machine doesn't have.
+  const said = (run.stdout ?? "").split("\n").filter((line) => line.startsWith("rendr: "));
+  if (run.action === "preview") return `Project ${run.projectId}: preview saved to ${run.image}\n${[...lines, ...said].join("\n")}`;
+  if (run.action === "render") return `Project ${run.projectId}: the render is done.\n${[...lines, ...said].join("\n")}`;
+  if (run.from) {
+    return (
+      `Project ${run.projectId} ("${run.name}") is ready: its scene is ${run.from}, uploaded from this computer. No GPU machine is on; the first ` +
+      `exec, preview or render starts one.\n${lines.join("\n")}\nIf the scene uses other files (linked .blend files, textures), upload them with ` +
+      `\`rendr project upload ${run.projectId} <the scene's folder>\`, so each step finds them at the same paths beside it.`
+    );
+  }
   return `Project ${run.projectId} ("${run.name}") is ready.\n${lines.join("\n")}`;
 }
 
@@ -41,6 +53,45 @@ function renderLines(run: ProjectRun): string[] {
     lines.push(`More is ready to download: run \`rendr project status ${run.projectId} --run ${run.runId} --out "${render.outDir}"\` again for the rest.`);
   }
   return lines.filter(Boolean);
+}
+
+/** For init from a .blend whose upload didn't finish in time. A finished one is a run: formatProjectRun says it. */
+export function formatProjectStart(start: ProjectStart): string {
+  return (
+    `Created project ${start.projectId}, but ${basename(start.file)} (${megabytes(start.bytes)}) didn't finish uploading before this command's time ran out. ` +
+    `Run \`rendr project init ${start.projectId} --from "${start.file}" --yes\` to carry on: what went up isn't sent again.`
+  );
+}
+
+export function formatProjectUpload(upload: ProjectUpload): string {
+  const lines: string[] = [];
+  if (upload.sent.length) {
+    lines.push(`Uploaded ${count(upload.sent.length, "file")} (${megabytes(upload.sentBytes)}) to project ${upload.projectId}: ${names(upload.sent)}.`);
+  }
+  if (upload.unchanged.length) lines.push(`${count(upload.unchanged.length, "file")} the project already had, unchanged, weren't sent again: ${names(upload.unchanged)}.`);
+  if (upload.left.length) lines.push(`Left out hidden files and Blender backups: ${names(upload.left)}.`);
+  if (upload.pending.length) {
+    lines.push(
+      `${count(upload.pending.length, "file")} (${megabytes(upload.pendingBytes)}) didn't go up before this command's time ran out: ${names(upload.pending)}. ` +
+        "Run the same command again to send them. What went up isn't sent again, and a big file carries on from the parts that did.",
+    );
+  } else {
+    lines.push(
+      "Each step's Blender finds the project's files beside the scene, at these paths: link or append them from //<path>, " +
+        "and a scene that already uses them by those relative paths finds them as it is.",
+    );
+  }
+  return lines.join("\n");
+}
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** Up to 20 paths, then how many more. */
+function names(paths: string[]): string {
+  const shown = paths.slice(0, 20).join(", ");
+  return paths.length > 20 ? `${shown} and ${paths.length - 20} more` : shown;
 }
 
 export function formatProjectCancel(cancel: ProjectCancel): string {

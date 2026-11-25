@@ -237,7 +237,8 @@ export class FakeStorage implements JobStorage {
     return "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com";
   }
 
-  async upload(key: string, file: string): Promise<void> {
+  async upload(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+    options.signal?.throwIfAborted();
     this.files.set(key, readFileSync(file));
     this.#wrote(key);
   }

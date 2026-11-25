@@ -1,22 +1,30 @@
-import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
   CreateBucketCommand,
+  CreateMultipartUploadCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  ListMultipartUploadsCommand,
   ListObjectsV2Command,
+  ListPartsCommand,
   PutBucketLifecycleConfigurationCommand,
   PutBucketPolicyCommand,
   PutBucketTaggingCommand,
   PutObjectCommand,
   PutPublicAccessBlockCommand,
+  UploadPartCommand,
   type BucketLocationConstraint,
+  type LifecycleRule,
   type S3Client,
 } from "@aws-sdk/client-s3";
 import { GetCallerIdentityCommand, type STSClient } from "@aws-sdk/client-sts";
-import { Upload } from "@aws-sdk/lib-storage";
 
 import { CloudError } from "../errors.ts";
 import type { JobStorage, StoredFile } from "../machine.ts";
@@ -24,6 +32,29 @@ import { call, explainAwsError, JOB_ROLE, TAGS, type AwsSettings } from "./sessi
 
 /** Job files are deleted after this many days, so storage never piles up. */
 const KEEP_DAYS = 7;
+/** An upload of a project's file stopped part way can carry on for this many days; then its parts are deleted. */
+const RESUME_DAYS = 7;
+/** A file bigger than this goes up in parts of this size (or more, for S3's 10,000 parts), a few at a time. */
+const PART_BYTES = 16 * 1024 * 1024;
+const MAX_PARTS = 10_000;
+const PARTS_AT_ONCE = 4;
+
+/** Set on the bucket each time storage is prepared, so a bucket made by an older rendr gets new rules too. */
+const LIFECYCLE: LifecycleRule[] = [
+  {
+    ID: "rendr-delete-old-jobs",
+    Status: "Enabled",
+    Filter: { Prefix: "jobs/" },
+    Expiration: { Days: KEEP_DAYS },
+    AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 },
+  },
+  {
+    ID: "rendr-drop-abandoned-project-uploads",
+    Status: "Enabled",
+    Filter: { Prefix: "projects/" },
+    AbortIncompleteMultipartUpload: { DaysAfterInitiation: RESUME_DAYS },
+  },
+];
 
 /**
  * Render job files in one private S3 bucket per account and region, rendr-<account>-<region>. Machines
@@ -82,14 +113,128 @@ export class S3JobStorage implements JobStorage {
     await call(this.#settings, "set S3 bucket policies", () =>
       this.#s3.send(new PutBucketPolicyCommand({ Bucket: bucket, Policy: JSON.stringify(policy), ExpectedBucketOwner: owner })),
     );
+    await call(this.#settings, "configure S3 buckets", () =>
+      this.#s3.send(new PutBucketLifecycleConfigurationCommand({ Bucket: bucket, LifecycleConfiguration: { Rules: LIFECYCLE }, ExpectedBucketOwner: owner })),
+    );
     return `https://${bucket}.s3.${this.#settings.region}.amazonaws.com`;
   }
 
-  async upload(key: string, file: string): Promise<void> {
+  /**
+   * A small file goes up in one request. A big one goes up in parts, each with its SHA-256, a few at a time. Stopped,
+   * the parts stay in S3, and the next upload of the file to the key lists them and sends only the ones it doesn't
+   * find there with the same SHA-256: a file that changed since starts again. S3 deletes the parts of an upload
+   * nobody finished after a few days (LIFECYCLE).
+   */
+  async upload(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
     const { bucket, owner } = await this.#bucket();
-    // Splits big scenes into parts, uploaded in parallel and retried on their own.
-    const upload = new Upload({ client: this.#s3, params: { Bucket: bucket, Key: key, Body: createReadStream(file), ExpectedBucketOwner: owner } });
-    await call(this.#settings, "upload to S3", () => upload.done());
+    const { signal } = options;
+    const size = statSync(file).size;
+    const partBytes = Math.max(PART_BYTES, Math.ceil(size / MAX_PARTS));
+    const handle = await open(file, "r");
+    try {
+      const read = (part: number) => readPart(handle, file, (part - 1) * partBytes, Math.min(partBytes, size - (part - 1) * partBytes));
+      if (size <= partBytes) {
+        const body = await read(1);
+        await call(this.#settings, "upload to S3", () =>
+          this.#s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ExpectedBucketOwner: owner }), { abortSignal: signal }),
+        );
+        return;
+      }
+
+      const sums: string[] = [];
+      for (let part = 1; part <= Math.ceil(size / partBytes); part++) {
+        signal?.throwIfAborted();
+        sums.push(createHash("sha256").update(await read(part)).digest("base64"));
+      }
+      const sizeOf = (part: number) => Math.min(partBytes, size - (part - 1) * partBytes);
+      const sent = new Map<number, string>();
+      const resumed = await this.#resumable(bucket, owner, key, (part) => sent.set(part.number, part.etag), (part) => part.sha256 === sums[part.number - 1] && part.size === sizeOf(part.number));
+      const uploadId =
+        resumed ??
+        (
+          await call(this.#settings, "upload to S3", () =>
+            this.#s3.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key, ChecksumAlgorithm: "SHA256", ExpectedBucketOwner: owner }), { abortSignal: signal }),
+          )
+        ).UploadId;
+      if (!uploadId) throw new Error("S3 didn't start the upload");
+
+      const queue = sums.map((_, index) => index + 1).filter((part) => !sent.has(part));
+      let failed = false;
+      const worker = async () => {
+        for (let part = queue.shift(); part !== undefined && !failed; part = queue.shift()) {
+          try {
+            signal?.throwIfAborted();
+            const body = await read(part);
+            const number = part;
+            const result = await call(this.#settings, "upload to S3", () =>
+              this.#s3.send(
+                new UploadPartCommand({
+                  Bucket: bucket,
+                  Key: key,
+                  UploadId: uploadId,
+                  PartNumber: number,
+                  Body: body,
+                  ChecksumAlgorithm: "SHA256",
+                  ChecksumSHA256: sums[number - 1],
+                  ExpectedBucketOwner: owner,
+                }),
+                { abortSignal: signal },
+              ),
+            );
+            sent.set(number, result.ETag ?? "");
+          } catch (error) {
+            failed = true; // The other workers stop taking parts: what's sent is kept for the next upload.
+            throw error;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, queue.length) }, worker));
+
+      // Not stopped by the signal: finishing takes a moment, and an upload stopped here would start again next time.
+      const parts = [...sent].sort(([a], [b]) => a - b).map(([PartNumber, ETag]) => ({ PartNumber, ETag, ChecksumSHA256: sums[PartNumber - 1] }));
+      await call(this.#settings, "upload to S3", () =>
+        this.#s3.send(new CompleteMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId: uploadId, MultipartUpload: { Parts: parts }, ExpectedBucketOwner: owner })),
+      );
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /**
+   * The newest unfinished upload of `key` whose parts all pass `fits`, after handing each of its parts to `found`.
+   * Others are left for S3 to delete (LIFECYCLE): one may be another upload's that's still going.
+   */
+  async #resumable(
+    bucket: string,
+    owner: string,
+    key: string,
+    found: (part: SentPart) => void,
+    fits: (part: SentPart) => boolean,
+  ): Promise<string | undefined> {
+    const listed = await call(this.#settings, "list S3 uploads", () =>
+      this.#s3.send(new ListMultipartUploadsCommand({ Bucket: bucket, Prefix: key, ExpectedBucketOwner: owner })),
+    );
+    const uploads = (listed.Uploads ?? [])
+      .filter((upload) => upload.Key === key && upload.UploadId)
+      .sort((a, b) => (b.Initiated?.getTime() ?? 0) - (a.Initiated?.getTime() ?? 0));
+    for (const upload of uploads) {
+      const parts: SentPart[] = [];
+      let marker: string | undefined;
+      do {
+        const page = await call(this.#settings, "list S3 uploads", () =>
+          this.#s3.send(new ListPartsCommand({ Bucket: bucket, Key: key, UploadId: upload.UploadId, PartNumberMarker: marker, ExpectedBucketOwner: owner })),
+        );
+        for (const part of page.Parts ?? []) {
+          parts.push({ number: part.PartNumber ?? 0, etag: part.ETag ?? "", size: part.Size ?? -1, sha256: part.ChecksumSHA256 ?? "" });
+        }
+        marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
+      } while (marker);
+      if (parts.every(fits)) {
+        parts.forEach(found);
+        return upload.UploadId;
+      }
+    }
+    return undefined;
   }
 
   async write(key: string, text: string): Promise<void> {
@@ -197,22 +342,6 @@ export class S3JobStorage implements JobStorage {
         }),
       );
       await this.#s3.send(new PutBucketTaggingCommand({ Bucket: bucket, Tagging: { TagSet: [{ Key: TAGS.role, Value: JOB_ROLE }] } }));
-      await this.#s3.send(
-        new PutBucketLifecycleConfigurationCommand({
-          Bucket: bucket,
-          LifecycleConfiguration: {
-            Rules: [
-              {
-                ID: "rendr-delete-old-jobs",
-                Status: "Enabled",
-                Filter: { Prefix: "jobs/" },
-                Expiration: { Days: KEEP_DAYS },
-                AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 },
-              },
-            ],
-          },
-        }),
-      );
     });
   }
 
@@ -230,4 +359,24 @@ export class S3JobStorage implements JobStorage {
     const owner = await this.#account;
     return { bucket: `rendr-${owner}-${this.#settings.region}`, owner };
   }
+}
+
+/** A part of an unfinished upload, as S3 lists it. */
+interface SentPart {
+  number: number;
+  etag: string;
+  size: number;
+  /** Base64, as S3 gives it. */
+  sha256: string;
+}
+
+/** `length` bytes of the file from `start`. */
+async function readPart(handle: FileHandle, file: string, start: number, length: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(length);
+  for (let done = 0; done < length; ) {
+    const { bytesRead } = await handle.read(buffer, done, length - done, start + done);
+    if (bytesRead === 0) throw new CloudError("invalid", `${file} got shorter while rendr was uploading it. Upload it again once it's saved.`);
+    done += bytesRead;
+  }
+  return buffer;
 }

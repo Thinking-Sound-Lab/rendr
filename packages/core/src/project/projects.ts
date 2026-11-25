@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -10,6 +10,7 @@ import { CloudError, errorText, withNote } from "../cloud/errors.ts";
 import type { DefaultNetwork, IdleAlarm, ImageStore, JobMachines, JobMachineSnapshot, JobStorage, StoredFile } from "../cloud/machine.ts";
 import { isFinished, launchTarget, machineOutcome, markCancelled, newId, startMachine, waitUntil, type LaunchTarget } from "../cloud/one-machine.ts";
 import { cloudFile } from "../cloud/startup-script.ts";
+import { localFiles, looksLikeBlend, megabytes, parseManifest, sha256, type FilesManifest, type LocalFile } from "./files.ts";
 import { projectScript, type ProjectAction } from "./scripts.ts";
 
 /** What rendr keeps about a cloud project, in projects/<id>/project.json. The scene is scene.blend beside it. */
@@ -45,6 +46,8 @@ export interface RunRecord {
   frame?: number;
   /** Render only. Absent means the scene's frame range. */
   frames?: FrameSpan;
+  /** Init only: the name of the .blend uploaded from the user's computer as the scene. No machine does such a run. */
+  from?: string;
 }
 
 /** What a project command would start. Nothing in the cloud is touched. */
@@ -86,8 +89,10 @@ export interface ProjectRun {
   done: boolean;
   ok: boolean;
   sceneKey: string;
-  /** True once a machine has saved the scene. */
+  /** True once a machine has saved the scene, or it was uploaded. */
   sceneReady: boolean;
+  /** Init from a .blend on the user's computer: its file name. */
+  from?: string;
   stdout?: string;
   /** Local path of the preview, once it has been downloaded. */
   image?: string;
@@ -108,6 +113,31 @@ export interface ProjectCancel {
   machines: string[];
   /** The run had already finished, so there was nothing to stop. */
   alreadyDone: boolean;
+}
+
+/** What `upload` did. Paths are the files' paths beside the scene. */
+export interface ProjectUpload {
+  projectId: string;
+  /** Sent this time. */
+  sent: string[];
+  sentBytes: number;
+  /** The project already had them, unchanged, so they weren't sent again. */
+  unchanged: string[];
+  /** Not sent before the call's time ran out. The same call again sends them, a big one from the parts that went up. */
+  pending: string[];
+  pendingBytes: number;
+  /** In the folder but not uploaded: hidden files and Blender's .blend1 backups. */
+  left: string[];
+}
+
+/** What `initFrom` did. */
+export interface ProjectStart {
+  projectId: string;
+  /** The .blend on this computer. */
+  file: string;
+  bytes: number;
+  /** The init run, once the scene is in storage. Absent when the call's time ran out first: the same call with the project carries on. */
+  runId?: string;
 }
 
 /** What `stop` did. */
@@ -157,6 +187,8 @@ const PREVIEW_SAMPLES = 128;
 const PROJECT_ID = /^p-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
 const RUN_ID = /^r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
 const ACTIONS: readonly ProjectAction[] = ["init", "exec", "preview", "render"];
+/** Files going up at once. Each big one goes up a few parts at a time. */
+const FILES_AT_ONCE = 4;
 
 /** Where a run is, read from storage and the cloud without downloading anything big. */
 interface RunOutcome {
@@ -191,10 +223,19 @@ export class CloudProjects {
     this.#clock = options.clock ?? systemClock;
   }
 
-  /** What a step would cost, on `machine` or rendr's configured type. Starts nothing. */
-  plan(action: ProjectAction, machine?: MachineType): ProjectPlan {
+  /** What a step would cost, on `machine` or rendr's configured type. With `from`, init uploads that .blend instead. Starts nothing. */
+  plan(action: ProjectAction, machine?: MachineType, from?: string): ProjectPlan {
     const spec = MACHINES[machine ?? this.#options.machineType];
     const idle = this.#options.idleStopMinutes;
+    if (action === "init" && from !== undefined) {
+      const bytes = checkBlend(from);
+      const notes = [
+        `It uploads ${basename(from)} (${megabytes(bytes)}) from this computer as the project's one .blend, as it is. No GPU machine starts: ` +
+          `the project's first exec, preview or render starts one (${spec.instanceType}, ${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour).`,
+        "Files the scene uses beside it (linked .blend files, textures) go up with `rendr project upload`, at the same paths relative to the scene's folder.",
+      ];
+      return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, idleStopMinutes: idle, notes };
+    }
     const notes = [
       `Runs on the project's GPU machine: one ${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour) from rendr's image. ` +
         `If it's off, rendr starts it, which takes a few minutes. It stays on for the next step and switches itself off after ${idle} minutes ` +
@@ -243,6 +284,130 @@ export class CloudProjects {
       throw withNote(error, `Project ${project.id} was created without a scene: make it with \`rendr project init ${project.id} --yes\` once that's fixed.`);
     }
     return { projectId: project.id, runId: run.id };
+  }
+
+  /**
+   * Start a project from a .blend on this computer: upload it, as it is, as the project's scene. No machine starts.
+   * With `projectId`, the scene of a project that has none (its init failed, or this upload stopped part way). Files
+   * the scene uses beside it go up with `upload`. The upload stops when `waitMs` runs out, and the same call with the
+   * project carries on from the parts that went up.
+   */
+  async initFrom(
+    file: string,
+    options: { name?: string; projectId?: string; machine?: MachineType; waitMs?: number; onProgress?: (message: string) => void } = {},
+  ): Promise<ProjectStart> {
+    const { storage } = this.#deps;
+    const onProgress = options.onProgress ?? (() => {});
+    const bytes = checkBlend(file);
+    let projectId = options.projectId;
+    if (projectId === undefined) {
+      const type = options.machine ?? this.#options.machineType;
+      // The image, network and storage the project's first step needs, checked before anything is recorded.
+      await this.#target(type);
+      const spec = MACHINES[type];
+      const project: ProjectRecord = {
+        id: newId(this.#clock, "p"),
+        name: cleanName(options.name),
+        createdAt: new Date(this.#clock.now()).toISOString(),
+        scene: "scene.blend",
+        machineType: spec.instanceType,
+        usdPerHour: spec.onDemandUsdPerHour,
+      };
+      if (!(await storage.writeIf(this.#projectKey(project.id), JSON.stringify(project, null, 2), undefined))) {
+        throw new CloudError("busy", "Another project got the same id at the same moment. Try again.");
+      }
+      projectId = project.id;
+    }
+    const { project, version } = await this.#claimable(projectId, "init");
+    const type = options.machine ?? this.#projectMachine(project);
+
+    onProgress(`Uploading ${basename(file)} (${megabytes(bytes)}) as project ${projectId}'s scene`);
+    const stopped = await this.#untilDeadline(options.waitMs, (signal) => storage.upload(`projects/${projectId}/scene.blend`, file, { signal }));
+    if (stopped) return { projectId, file, bytes };
+
+    // Recorded as done: there's nothing for a machine to do. Its files first, as for any run, then the project names it.
+    const run = this.#newRun(projectId, "init", type);
+    run.from = basename(file);
+    await this.#writeRun(run);
+    await storage.write(this.#runKey(projectId, run.id, "stdout"), `rendr: the scene is ${run.from}, uploaded from this computer.\n`);
+    await storage.write(this.#runKey(projectId, run.id, "status"), "done");
+    const next: ProjectRecord = { ...project, latestRun: run.id, machineType: MACHINES[type].instanceType, usdPerHour: MACHINES[type].onDemandUsdPerHour };
+    if (!(await storage.writeIf(this.#projectKey(projectId), JSON.stringify(next, null, 2), version))) {
+      throw new CloudError("busy", `Another step of project ${projectId} started while its scene was uploading. Check \`rendr project status ${projectId}\`.`);
+    }
+    return { projectId, file, bytes, runId: run.id };
+  }
+
+  /**
+   * Upload `source`, a file or a folder with everything in it, to the project: each file at its path relative to the
+   * folder (a file at its name), under `into` if given. Each step's machine puts the project's files beside the scene,
+   * so the scene's relative paths (//chars/mia.blend) find them. Files the project already has, unchanged, aren't sent
+   * again. Sending stops when `waitMs` runs out; the same call again sends the rest, a big file from the parts that
+   * went up. A file counts as uploaded once it's in the project's list (files.json), which the machine reads.
+   */
+  async upload(projectId: string, source: string, options: { into?: string; waitMs?: number; onProgress?: (message: string) => void } = {}): Promise<ProjectUpload> {
+    const { storage } = this.#deps;
+    const onProgress = options.onProgress ?? (() => {});
+    await this.#project(projectId);
+    const { files, left } = localFiles(source, options.into);
+    if (!files.length) {
+      throw new CloudError("invalid", `${source} has no files to upload${left.length ? ` (hidden files and .blend1 backups are left out)` : ""}.`);
+    }
+    const key = this.#filesKey(projectId);
+    const listed = parseManifest(await storage.read(key), key).files;
+    const result: ProjectUpload = { projectId, sent: [], sentBytes: 0, unchanged: [], pending: [], pendingBytes: 0, left };
+    const queue: Array<LocalFile & { sha256: string }> = [];
+    for (const file of files) {
+      const hash = await sha256(file.file);
+      if (listed[file.path]?.sha256 === hash && listed[file.path]?.size === file.size) result.unchanged.push(file.path);
+      else queue.push({ ...file, sha256: hash });
+    }
+
+    // Each file sent is added to the list. Writes go one at a time, and one takes every file sent while the last was going.
+    let unlisted: FilesManifest["files"] = {};
+    let listing = Promise.resolve();
+    const list = (file: LocalFile & { sha256: string }) => {
+      unlisted[file.path] = { size: file.size, sha256: file.sha256 };
+      listing = listing.then(async () => {
+        const batch = unlisted;
+        unlisted = {};
+        if (Object.keys(batch).length) await this.#list(projectId, batch);
+      });
+      return listing;
+    };
+    // The first failure stops the other files; the deadline stops them all. What's stopped is left for the next call.
+    let failure: unknown;
+    const halt = new AbortController();
+    await this.#untilDeadline(options.waitMs, async (deadline) => {
+      const signal = AbortSignal.any([deadline, halt.signal]);
+      const worker = async () => {
+        for (let file = queue.shift(); file; file = queue.shift()) {
+          if (!signal.aborted) {
+            onProgress(`Uploading ${file.path} (${megabytes(file.size)})`);
+            try {
+              await storage.upload(`projects/${projectId}/files/${file.path}`, file.file, { signal });
+              await list(file);
+              result.sent.push(file.path);
+              result.sentBytes += file.size;
+              continue;
+            } catch (error) {
+              if (!signal.aborted) {
+                failure ??= error;
+                halt.abort();
+              }
+            }
+          }
+          result.pending.push(file.path);
+          result.pendingBytes += file.size;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(FILES_AT_ONCE, queue.length) }, worker));
+    });
+    if (failure !== undefined) {
+      throw result.sent.length ? withNote(failure, `The ${result.sent.length} files sent before it are kept: the same command again sends only the rest.`) : failure;
+    }
+    for (const names of [result.sent, result.pending]) names.sort();
+    return result;
   }
 
   /** Run `script` in headless Blender on the project's scene, then save it. */
@@ -357,24 +522,7 @@ export class CloudProjects {
     onProgress: (message: string) => void,
   ): Promise<{ projectId: string; runId: string }> {
     const { storage } = this.#deps;
-    // The machines are listed before the latest run's status is read (in #outcome), as everywhere.
-    const [{ project, version }, listed] = await Promise.all([this.#projectVersioned(projectId), this.#deps.machines.list(projectId)]);
-    const latest = project.latestRun ? await this.#run(projectId, project.latestRun) : undefined;
-    const outcome = latest && (await this.#outcome(projectId, latest, listed));
-    if (latest && outcome && !outcome.done) {
-      throw new CloudError(
-        "busy",
-        `Project ${projectId} is still running ${latest.action} (${latest.id}). Check \`rendr project status ${projectId}\` and wait until it finishes, or stop it with \`rendr project cancel ${projectId}\`.`,
-      );
-    }
-    const sceneReady = outcome?.sceneReady ?? (await this.#sceneExists(projectId));
-    if (action === "init" && sceneReady) {
-      throw new CloudError("invalid", `Project ${projectId} already has a scene. Change it with \`rendr project exec ${projectId}\`.`);
-    }
-    if (action !== "init" && !sceneReady) {
-      const why = latest ? ` Its last run (${latest.action} ${latest.id}) ended without saving one${outcome?.failure ? `: ${outcome.failure}` : ""}.` : "";
-      throw new CloudError("scene-not-ready", `Project ${projectId} has no scene.${why} Make it with \`rendr project init ${projectId} --yes\`.`);
-    }
+    const { project, version, listed, outcome } = await this.#claimable(projectId, action);
 
     // The project's machine type, unless this step names another; the project keeps the one named.
     const type = extra.machine ?? this.#projectMachine(project);
@@ -405,6 +553,63 @@ export class CloudProjects {
       await this.#launch(projectId, run, target!, onProgress, type);
     }
     return { projectId, runId: run.id };
+  }
+
+  /**
+   * The project, if an `action` step may start on it now: its latest run is done, and it has a scene, or for init
+   * hasn't. With the version of project.json the step must claim it at, the machines, and how the latest run went.
+   */
+  async #claimable(projectId: string, action: ProjectAction) {
+    // The machines are listed before the latest run's status is read (in #outcome), as everywhere.
+    const [{ project, version }, listed] = await Promise.all([this.#projectVersioned(projectId), this.#deps.machines.list(projectId)]);
+    const latest = project.latestRun ? await this.#run(projectId, project.latestRun) : undefined;
+    const outcome = latest && (await this.#outcome(projectId, latest, listed));
+    if (latest && outcome && !outcome.done) {
+      throw new CloudError(
+        "busy",
+        `Project ${projectId} is still running ${latest.action} (${latest.id}). Check \`rendr project status ${projectId}\` and wait until it finishes, or stop it with \`rendr project cancel ${projectId}\`.`,
+      );
+    }
+    const sceneReady = outcome?.sceneReady ?? (await this.#sceneExists(projectId));
+    if (action === "init" && sceneReady) {
+      throw new CloudError("invalid", `Project ${projectId} already has a scene. Change it with \`rendr project exec ${projectId}\`.`);
+    }
+    if (action !== "init" && !sceneReady) {
+      const why = latest ? ` Its last run (${latest.action} ${latest.id}) ended without saving one${outcome?.failure ? `: ${outcome.failure}` : ""}.` : "";
+      throw new CloudError(
+        "scene-not-ready",
+        `Project ${projectId} has no scene.${why} Make it with \`rendr project init ${projectId} --yes\`, or start it from a .blend on this computer with \`rendr project init ${projectId} --from <file.blend> --yes\`.`,
+      );
+    }
+    return { project, version, listed, outcome };
+  }
+
+  /** Runs `work` with a signal that aborts once `waitMs` has gone by (never, without it). True if that stopped it. */
+  async #untilDeadline(waitMs: number | undefined, work: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+    const stop = new AbortController();
+    const timer = waitMs === undefined ? undefined : setTimeout(() => stop.abort(), Math.max(0, waitMs));
+    try {
+      await work(stop.signal);
+      return false;
+    } catch (error) {
+      if (stop.signal.aborted) return true;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Adds files to the project's list. A write that loses to another upload's reads the list again. */
+  async #list(projectId: string, files: FilesManifest["files"]): Promise<void> {
+    const { storage } = this.#deps;
+    const key = this.#filesKey(projectId);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const current = await storage.readVersioned(key);
+      const manifest = parseManifest(current?.text, key);
+      Object.assign(manifest.files, files);
+      if (await storage.writeIf(key, JSON.stringify(manifest), current?.version)) return;
+    }
+    throw new CloudError("busy", `Other uploads to project ${projectId} kept changing its list of files at the same time. Upload again.`);
   }
 
   /**
@@ -551,6 +756,7 @@ export class CloudProjects {
       idleStopMinutes: this.#options.idleStopMinutes,
     };
     if (outcome.stdout !== undefined) result.stdout = outcome.stdout.slice(-32_000);
+    if (run.from) result.from = run.from;
     if (image) result.image = image;
     if (render) result.render = render;
     if (failure) result.failure = failure;
@@ -664,7 +870,12 @@ export class CloudProjects {
 
   #runIdOf(project: ProjectRecord, runId: string | undefined): string {
     const id = runId ?? project.latestRun;
-    if (!id) throw new CloudError("no-such-project", `Project ${project.id} has no runs yet.`);
+    if (!id) {
+      throw new CloudError(
+        "no-such-project",
+        `Project ${project.id} has no runs yet, and no scene. Make it with \`rendr project init ${project.id} --yes\`, or upload one from this computer with \`rendr project init ${project.id} --from <file.blend> --yes\`.`,
+      );
+    }
     return id;
   }
 
@@ -686,9 +897,36 @@ export class CloudProjects {
     return `projects/${projectId}/project.json`;
   }
 
+  #filesKey(projectId: string): string {
+    return `projects/${projectId}/files.json`;
+  }
+
   #runKey(projectId: string, runId: string, name: string): string {
     return `projects/${projectId}/runs/${runId}/${name}`;
   }
+}
+
+/** The .blend's size, if it's a .blend this computer can read. A scene is never large enough to need more checks. */
+function checkBlend(file: string): number {
+  let size: number;
+  const head = Buffer.alloc(8);
+  try {
+    const stats = statSync(file);
+    if (!stats.isFile()) throw new CloudError("invalid", `${file} isn't a file. Name the .blend to start the project from.`);
+    size = stats.size;
+    const handle = openSync(file, "r");
+    try {
+      readSync(handle, head, 0, head.length, 0);
+    } finally {
+      closeSync(handle);
+    }
+  } catch (error) {
+    if (error instanceof CloudError) throw error;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new CloudError("invalid", `There's no file at ${file}.`);
+    throw new CloudError("invalid", `Can't read ${file}: ${errorText(error)}`);
+  }
+  if (!looksLikeBlend(head)) throw new CloudError("invalid", `${file} isn't a .blend file Blender saved.`);
+  return size;
 }
 
 function cleanName(name: string | undefined): string {

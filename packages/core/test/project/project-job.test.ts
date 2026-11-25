@@ -201,6 +201,92 @@ test("what a step bakes next to the scene is there for the next step on the mach
   assert.match(readFileSync(project("runs/r-15/stdout"), "utf8"), /RENDR_BAKED True/);
 });
 
+/** What `rendr project upload` leaves in storage: the files, then the list the machine reads. */
+const uploaded: Record<string, { size: number; sha256: string }> = {};
+function upload(path: string, data: Buffer): void {
+  mkdirSync(dirname(project(`files/${path}`)), { recursive: true });
+  writeFileSync(project(`files/${path}`), data);
+  uploaded[path] = { size: data.length, sha256: createHash("sha256").update(data).digest("hex") };
+  put("files.json", JSON.stringify({ files: uploaded }));
+}
+
+/** A character .blend with a collection of these objects, and a texture, made with this computer's Blender. */
+function character(objects: string[]): { blend: Buffer; png: Buffer } {
+  const out = mkdtempSync(join(dir, "made-"));
+  const code = [
+    "import bpy, sys",
+    "out = sys.argv[-1]",
+    "bpy.ops.wm.read_factory_settings(use_empty=True)",
+    "image = bpy.data.images.new('wood', 4, 4)",
+    "image.filepath_raw = out + '/wood.png'",
+    "image.file_format = 'PNG'",
+    "image.save()",
+    "collection = bpy.data.collections.new('Mia')",
+    "bpy.context.scene.collection.children.link(collection)",
+    ...objects.map((name) => `collection.objects.link(bpy.data.objects.new(${JSON.stringify(name)}, None))`),
+    "bpy.ops.wm.save_as_mainfile(filepath=out + '/mia.blend')",
+  ].join("\n");
+  execFileSync(findBlender(), ["-b", "--factory-startup", "--python-expr", code, "--", out], { stdio: "ignore" });
+  return { blend: readFileSync(join(out, "mia.blend")), png: readFileSync(join(out, "wood.png")) };
+}
+
+test("the project's uploaded files are beside the scene: linked, not packed, and fetched again when they change", { skip }, async () => {
+  const made = character(["MiaBody"]);
+  upload("chars/mia.blend", made.blend);
+  upload("tex/wood.png", made.png);
+
+  put(
+    "runs/r-20/script.py",
+    [
+      "import bpy",
+      "with bpy.data.libraries.load('//chars/mia.blend', link=True, relative=True) as (source, linked):",
+      "    linked.collections = ['Mia']",
+      "bpy.context.scene.collection.children.link(linked.collections[0])",
+      "bpy.data.images.load('//tex/wood.png').use_fake_user = True",
+      "ghost = bpy.data.images.new('ghost', 4, 4)",
+      "ghost.source = 'FILE'",
+      "ghost.filepath = '//tex/ghost.png'",
+      "ghost.use_fake_user = True",
+    ].join("\n"),
+  );
+  hand("r-20", "exec");
+  assert.equal(await finished("r-20"), "done");
+  const said = readFileSync(project("runs/r-20/stdout"), "utf8");
+  assert.match(said, /rendr: the scene uses files that aren't on this machine: \/\/tex\/ghost\.png\. Upload them with rendr project upload/);
+  assert.doesNotMatch(said, /aren't on this machine: [^\n]*(mia|wood)/);
+
+  const look = [
+    "import bpy",
+    "print('RENDR_LIBS', [(lib.filepath, lib.packed_file is not None) for lib in bpy.data.libraries])",
+    "print('RENDR_WOOD', bpy.data.images['wood.png'].packed_file is not None, bpy.data.images['wood.png'].filepath)",
+    "print('RENDR_OBJECTS', sorted(obj.name for obj in bpy.data.objects if obj.name.startswith('Mia')))",
+  ].join("\n");
+  put("runs/r-21/script.py", look);
+  hand("r-21", "exec");
+  assert.equal(await finished("r-21"), "done");
+  const next = readFileSync(project("runs/r-21/stdout"), "utf8");
+  assert.match(next, /RENDR_LIBS \[\('\/\/chars\/mia\.blend', False\)\]/, "the character stays a linked file, at its path beside the scene");
+  assert.match(next, /RENDR_WOOD False \/\/tex\/wood\.png/, "the uploaded texture isn't packed into the scene");
+  assert.match(next, /RENDR_OBJECTS \['MiaBody'\]/);
+
+  // A new version of the character: the next step has it, without the scene changing.
+  upload("chars/mia.blend", character(["MiaBody", "MiaHat"]).blend);
+  put("runs/r-22/script.py", look);
+  hand("r-22", "exec");
+  assert.equal(await finished("r-22"), "done");
+  assert.match(readFileSync(project("runs/r-22/stdout"), "utf8"), /RENDR_OBJECTS \['MiaBody', 'MiaHat'\]/);
+
+  hand("r-23", "preview");
+  assert.equal(await finished("r-23"), "done");
+  assert.match(readFileSync(project("runs/r-23/stdout"), "utf8"), /rendr: the scene uses files that aren't on this machine, so they're missing from the render: \/\/tex\/ghost\.png/);
+
+  // A scene uploaded from the user's computer is a run with nothing for a machine to do.
+  put("runs/r-24/run.json", JSON.stringify({ id: "r-24", projectId: "p-1", action: "init", from: "square.blend" }));
+  put("project.json", JSON.stringify({ id: "p-1", latestRun: "r-24" }));
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  assert.equal(existsSync(project("runs/r-24/status")), false);
+});
+
 test("a machine that can't record how a run ended switches itself off, rather than leave the project waiting", { skip }, async () => {
   const other = startWorker("i-fail");
   refused.add("/project/runs/r-16/status");

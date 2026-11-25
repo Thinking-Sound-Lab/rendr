@@ -31,7 +31,7 @@ export const TOOLS_THAT_SPEND: Readonly<Record<string, string>> = {
   gpu_start: "Start the GPU machine? It costs money while it runs.",
   model_run: "Start a GPU machine to run this model? It costs money while it runs.",
   lora_train: "Start a GPU machine to train this LoRA? It costs money while it runs.",
-  project_init: "Start a GPU machine to create this project? It costs money while it's on.",
+  project_init: "Create this project? Unless it starts from a .blend on this computer, it starts a GPU machine, which costs money while it's on.",
   project_exec: "Run this Blender script on the project's GPU machine? It costs money while it's on.",
   project_preview: "Render this preview on the project's GPU machine? It costs money while it's on.",
   project_render: "Render these frames on the project's GPU machine? It costs money while it's on.",

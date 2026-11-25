@@ -3,7 +3,17 @@ import { isAbsolute } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { formatProjectCancel, formatProjectRun, formatProjectStop, MACHINES, waitLeft, type CloudProjects, type MachineType } from "@rendr/core";
+import {
+  formatProjectCancel,
+  formatProjectRun,
+  formatProjectStart,
+  formatProjectStop,
+  formatProjectUpload,
+  MACHINES,
+  waitLeft,
+  type CloudProjects,
+  type MachineType,
+} from "@rendr/core";
 
 import { failure, text } from "./result.ts";
 
@@ -122,6 +132,36 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
     },
   );
 
+  server.registerTool(
+    "project_upload",
+    {
+      title: "Upload files a cloud project's scene uses",
+      description:
+        "Upload a file, or a folder with everything in it, from this computer to the project: linked .blend files " +
+        "(characters, props, sets), textures, HDRIs, caches. Each file keeps its path relative to the folder (under `to` " +
+        "if given), and every step's Blender finds it at that path beside the scene: link or append from //<path>, and a " +
+        "scene that already uses files by relative paths finds them as it is. Hidden files and .blend1 backups are left " +
+        "out. Files the project already has, unchanged, aren't sent again. A large upload stops before the call's time " +
+        "runs out and says what's left: call again with the same arguments to send the rest. Starts no machine; ask the " +
+        "user before uploading their files.",
+      inputSchema: {
+        projectId: z.string().describe("Project id"),
+        path: z.string().describe("The file or folder to upload, as an absolute path"),
+        to: z.string().optional().describe("Folder in the project to put the files in, relative to the scene's folder, like assets/chars. Omit for beside the scene"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ projectId, path, to }) => {
+      const began = Date.now();
+      try {
+        if (!isAbsolute(path)) return failure(new Error(`"${path}" isn't an absolute path. Pass the full path of the file or folder to upload.`));
+        return text(formatProjectUpload(await projects().upload(projectId, path, { into: to, waitMs: waitLeft(began) })));
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
   if (!options.allowStart) return;
 
   server.registerTool(
@@ -132,19 +172,31 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
         "Create a cloud project with one .blend: its GPU machine saves an empty scene. " +
         MACHINE +
         " Confirm with the user first. Never run Blender on this computer. Returns the project id and, if the machine " +
-        "finished in time, that the scene is saved. With projectId, makes the scene of a project whose init didn't save one.",
+        "finished in time, that the scene is saved. With projectId, makes the scene of a project whose init didn't save one. " +
+        "With `from`, the scene is instead that .blend from this computer, uploaded as it is, and no machine starts; then " +
+        "upload the files it uses with project_upload. If its upload doesn't finish in time, call again with the projectId " +
+        "it gives and the same `from` to carry on.",
       inputSchema: {
         name: z.string().optional().describe("Project name. Default: Untitled"),
         projectId: z.string().optional().describe("An existing project with no scene, to make its scene again"),
+        from: z.string().optional().describe("A .blend on this computer to start from, as an absolute path. Omit for an empty scene"),
         machine: MACHINE_INPUT,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ name, projectId, machine }) => {
+    async ({ name, projectId, from, machine }) => {
       const began = Date.now();
       try {
         const cloud = projects();
-        const started = await cloud.init(name, undefined, projectId, machine);
+        let started: { projectId: string; runId: string };
+        if (from !== undefined) {
+          if (!isAbsolute(from)) return failure(new Error(`"${from}" isn't an absolute path. Pass the full path of the .blend.`));
+          const start = await cloud.initFrom(from, { name, projectId, machine, waitMs: waitLeft(began) });
+          if (!start.runId) return text(formatProjectStart(start));
+          started = { projectId: start.projectId, runId: start.runId };
+        } else {
+          started = await cloud.init(name, undefined, projectId, machine);
+        }
         return text(formatProjectRun(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) })));
       } catch (error) {
         return failure(error);
@@ -158,7 +210,8 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       title: "Run Blender Python on the cloud project",
       description:
         "Run this bpy script in headless Blender on the project's .blend, then save the scene and return what Blender " +
-        "printed. Files the script loads (textures, HDRIs) are packed into the saved scene. No add-ons. " +
+        "printed. The project's uploaded files (project_upload) are beside the scene, at //<path>, and stay separate files; " +
+        "other files the script loads (textures, HDRIs it downloaded) are packed into the saved scene. No add-ons. " +
         MACHINE +
         " Confirm with the user before the first step. Never run Blender on this computer.",
       inputSchema: {

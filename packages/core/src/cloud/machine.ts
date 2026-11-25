@@ -109,7 +109,11 @@ export interface JobStorage {
    * write job files without signing in. Returns the address machines use: `${address}/${key}`.
    */
   prepare(routeId: string): Promise<string>;
-  upload(key: string, file: string): Promise<void>;
+  /**
+   * Uploads file to key. A big file goes up in parts: an upload stopped by `signal` keeps the parts it sent, and the
+   * next upload of the same file to the same key carries on from them (starting again if the file changed since).
+   */
+  upload(key: string, file: string, options?: { signal?: AbortSignal }): Promise<void>;
   write(key: string, text: string): Promise<void>;
   /** Undefined when there's no such file. */
   read(key: string): Promise<string | undefined>;

@@ -36,13 +36,35 @@ rendr project stop <id>                     # switch the machine off now. The sc
 
 Write `shot.py` as ordinary Blender Python (`import bpy`). rendr runs it against the project's scene and saves
 afterwards. Files the script loads from the machine's disk (a texture or HDRI it downloaded) are packed into the
-saved scene, because a later machine won't have this one's disk; Blender's output names any it couldn't pack. A
+saved scene, because a later machine won't have this one's disk; Blender's output names any it couldn't pack. The
+project's uploaded files (below) aren't packed: every machine has them. A
 preview and a render use the scene's own engine on the GPU (a preview at most 128 Cycles samples) and don't change
 the saved scene. A render uploads each frame as it's written; `rendr project status <id> --out <folder>` downloads
 them, or just the video if the scene saves one. Don't start another step while `rendr project status` says a run is
 still going; rendr refuses it and names that run. If a run hangs (a script that never returns), `rendr project
 cancel <id>` stops it. If `init` failed, `exec` says so: `rendr project init <id> --yes` makes that project's scene
 again. `rendr project pull <id> --out scene.blend` downloads the scene.
+
+## Start from files on this computer
+
+When the user already has a .blend, or assets the scene needs (characters, props, sets, textures, HDRIs), upload
+them. Don't rebuild them, and don't open them in this computer's Blender.
+
+```bash
+rendr project init --from shot.blend                  # what it would upload. Starts nothing
+rendr project init --from shot.blend --yes            # a project whose scene is shot.blend, as it is. Starts no machine
+rendr project upload <id> ~/episode                   # every file in the folder, at its path relative to it
+rendr project upload <id> ~/assets/mia.blend --to chars    # one file, at chars/mia.blend
+```
+
+Each step's Blender has the project's files beside the scene, at their paths. A scene that uses files by relative
+paths (`//chars/mia.blend`) finds them as it is, so upload the folder the .blend sits in. A script links or appends
+them the same way: `bpy.data.libraries.load("//chars/mia.blend", link=True, relative=True)`. They stay separate
+files, so a new version uploaded later is what the next step uses. Hidden files and .blend1 backups are left out,
+and files the project already has, unchanged, aren't sent again. An upload stops before 90 seconds and says what's
+left: run the same command again until nothing is. If a step says the scene uses files that aren't on the machine,
+upload them at those paths; for an absolute path (`/Users/...`), upload the file and have an exec script point the
+scene at it (`library.filepath = "//chars/mia.blend"`, the same for an image).
 
 Steps wait up to 90 seconds. The first one, and a long render, take longer: use `--no-wait`, then `rendr project
 status <id>` until it is done. Add `--json` when you want the project id, the scene key and the paths as JSON.
@@ -113,7 +135,8 @@ rendr gpu remove --yes      # delete the image and any machine
   agreed to work on a project, its next steps don't need asking again. For a render, say whether its cost is
   measured or a guess. Without --yes, `rendr project`, `rendr model`, `rendr lora`, `rendr render` and
   `rendr gpu setup` are free, and so are `rendr check`, `rendr job`, `rendr project status`, `rendr project pull`,
-  `rendr gpu status` and `rendr gpu stop`. Cancelling and stopping (`rendr project cancel`, `rendr project stop`,
+  `rendr gpu status` and `rendr gpu stop`. `rendr project init --from <file> --yes` and `rendr project upload` start
+  no machine, but they send the user's files to their AWS account: ask before uploading files the user didn't name. Cancelling and stopping (`rendr project cancel`, `rendr project stop`,
   `rendr job <id> --cancel`, `rendr model cancel`, `rendr lora cancel`) are free and stop spending.
 - Run `rendr project stop <id>` when the user is done with a project for now, rather than leave the machine on
   until its idle timer.
@@ -122,8 +145,9 @@ rendr gpu remove --yes      # delete the image and any machine
   pick for them. Then run the same command with `--machine <type>`. A project keeps the type it was given for its
   next steps.
 - Never run Blender on this computer yourself. Build, preview and render a scene with `rendr project`. A `.blend`
-  that's already on this computer renders with `rendr check` and `rendr render`, which open it in this computer's
-  Blender, headless and with its scripts off, only to inspect and pack it.
+  that's already on this computer becomes a project's scene with `rendr project init --from`, or renders with
+  `rendr check` and `rendr render`, which open it in this computer's Blender, headless and with its scripts off, only
+  to inspect and pack it.
 - Run `rendr check` first and fix what it reports before rendering. A render takes longer than a shell
   command may run: use `--no-wait`, then `rendr job <id>` every few minutes until it says done.
 - Run `rendr gpu stop` as soon as the rendering is done. The machine also switches itself off after 15 minutes

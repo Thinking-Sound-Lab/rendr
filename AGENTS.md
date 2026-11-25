@@ -26,12 +26,19 @@ local Mac.
  judged by the limits the machine reports from its image (`machines/<id>.json`), not rendr's config; otherwise rendr
  starts another, and switches the old one off only once the new step holds the project. A machine that can't record how
  a run ended switches itself off. A run's files are written before `project.json` names it.
+ `init --from` instead uploads a .blend from the user's computer as the scene: its run is recorded as done, with
+ `from` in `run.json`, and no machine (machines skip such a run). `upload` sends the files a scene uses to
+ `projects/<id>/files/<path>` and lists each, once it's there, in `files.json` (size, SHA-256), skipping unchanged ones;
+ each step puts them beside the scene it opens, at their paths (fetching only those whose SHA-256 changed), and saves
+ the scene there, so relative paths keep pointing at them. Uploads stop at the command's wait and carry on next call:
+ `JobStorage.upload` sends a big file in parts, each with its SHA-256, and resumes from the parts S3 lists (the bucket's
+ lifecycle drops abandoned ones). `test/project/project-files.test.ts` and `test/cloud/s3-upload.test.ts` cover them.
  Previews (`still`) and renders use `cloud/render-blender.py`, the render machines' Blender side. EC2 caps a startup
  script at 16 KB, so machines download these programs: rendr puts them in `projects/<id>/machine/` and
  `jobs/<id>/render-blender.py` before it starts a machine. `src/cloud/downloads.ts` brings frames, videos and previews
  down for both, skipping files already there by size and time. A status call (`rendr job`, `rendr project status`)
  stops downloading at its deadline, keeping a stopped download's `.part` for the next call to carry on from
- (`JobStorage.download`); a job or render isn't done until what the user gets is here. `exec` packs the files the script loaded into the scene. A step is refused
+ (`JobStorage.download`); a job or render isn't done until what the user gets is here. `exec` packs the files the script loaded into the scene, except the project's files. A step is refused
  while the latest run is not done: `#begin` checks that and names the new run in `project.json` with a conditional
  write (`JobStorage.writeIf`), so of two steps started at once one is refused. A run whose machine couldn't start is
  recorded as failed; one rendr is still starting counts as running for `LISTING_GRACE_MS`. `cancel` asks the machine to

@@ -86,7 +86,18 @@ export {
 } from "./cloud/setup.ts";
 
 // Cloud projects: one .blend, built, previewed and rendered on one GPU machine; model runs and LoRA training on the GPU image
-export { formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop } from "./project/format.ts";
+export {
+  formatGpuTask,
+  formatGpuTaskCancel,
+  formatGpuTaskPlan,
+  formatProjectCancel,
+  formatProjectPlan,
+  formatProjectRun,
+  formatProjectStart,
+  formatProjectStop,
+  formatProjectUpload,
+} from "./project/format.ts";
+export { isProjectPath, localFiles, type FilesManifest, type LocalFile } from "./project/files.ts";
 export {
   CloudProjects,
   type CloudProjectsDeps,
@@ -97,7 +108,9 @@ export {
   type ProjectRecord,
   type ProjectRender,
   type ProjectRun,
+  type ProjectStart,
   type ProjectStop,
+  type ProjectUpload,
   type RunRecord,
 } from "./project/projects.ts";
 export { projectScript, taskScript, type GpuTaskKind, type ProjectAction } from "./project/scripts.ts";

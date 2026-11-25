@@ -23,6 +23,7 @@
     ],
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
     "allowJs": true
   },
   "include": [

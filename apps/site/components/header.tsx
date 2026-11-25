@@ -35,8 +35,8 @@ export function Header() {
             ))}
           </nav>
         </details>
-        <a className="header-cta" href="#cli">
-          the cli
+        <a className="header-cta" href="/dashboard">
+          sign in
         </a>
       </div>
     </header>

@@ -1,0 +1,104 @@
+import { CloudError, errorText } from "../cloud/errors.ts";
+import { API_PATHS, type ApiError, type DeviceStartResponse, type DeviceTokenResponse, type MeResponse, type VersionResponse } from "./api.ts";
+import { LATEST_HEADER, VERSION_HEADER } from "./versions.ts";
+
+/** A request that hangs this long has failed. */
+const REQUEST_MS = 30_000;
+
+export interface RendrApiOptions {
+  apiUrl: string;
+  token?: string;
+  fetch?: typeof fetch;
+  /** This command's version, sent with each request. */
+  clientVersion?: string;
+  /** Called with the newest published version whenever the server says it. */
+  onLatestVersion?: (version: string) => void;
+}
+
+/** rendr's server, as the rendr command calls it. */
+export class RendrApi {
+  readonly apiUrl: string;
+  #token: string | undefined;
+  #fetch: typeof fetch;
+  #clientVersion: string | undefined;
+  #onLatestVersion: (version: string) => void;
+
+  constructor(options: RendrApiOptions) {
+    this.apiUrl = options.apiUrl;
+    this.#token = options.token;
+    this.#fetch = options.fetch ?? fetch;
+    this.#clientVersion = options.clientVersion;
+    this.#onLatestVersion = options.onLatestVersion ?? (() => {});
+  }
+
+  startLogin(client: string): Promise<DeviceStartResponse> {
+    return this.#json("POST", API_PATHS.device, { client });
+  }
+
+  pollLogin(deviceCode: string): Promise<DeviceTokenResponse> {
+    return this.#json("POST", API_PATHS.deviceToken, { deviceCode });
+  }
+
+  me(): Promise<MeResponse> {
+    return this.#json("GET", API_PATHS.me);
+  }
+
+  async logout(): Promise<void> {
+    await this.#json("POST", API_PATHS.logout);
+  }
+
+  versions(): Promise<VersionResponse> {
+    return this.#json("GET", API_PATHS.version);
+  }
+
+  /** The website's installer, which installs its newest rendr. */
+  async installScript(): Promise<string> {
+    const response = await this.#send("GET", API_PATHS.install);
+    const text = await response.text();
+    if (!response.ok || !text.startsWith("#!/bin/sh")) throw new Error(`rendr's website didn't give its installer (${response.status} ${response.statusText}).`);
+    return text;
+  }
+
+  async #json<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.#send(method, path, body);
+    const text = await response.text();
+    let json: unknown;
+    try {
+      json = text ? JSON.parse(text) : undefined;
+    } catch {
+      json = undefined;
+    }
+    if (response.ok && json !== undefined) return json as T;
+    const message = (json as ApiError | undefined)?.error;
+    if (response.status === 401) {
+      throw new CloudError("sign-in", message ?? "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`.");
+    }
+    if (response.status === 426) throw new CloudError("outdated", message ?? "This rendr is too old for rendr's server. Run `rendr update`.");
+    throw new Error(message ?? `rendr's server answered ${response.status} ${response.statusText} to ${method} ${path}`);
+  }
+
+  async #send(method: string, path: string, body?: unknown): Promise<Response> {
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    if (this.#token) headers.authorization = `Bearer ${this.#token}`;
+    if (this.#clientVersion) {
+      headers[VERSION_HEADER] = this.#clientVersion;
+      headers["user-agent"] = `rendr/${this.#clientVersion}`;
+    }
+
+    let response: Response;
+    try {
+      response = await this.#fetch(new URL(path, this.apiUrl), {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_MS),
+      });
+    } catch (error) {
+      throw new CloudError("unreachable", `Couldn't reach rendr at ${this.apiUrl} (${errorText(error)}). Check the internet connection and try again.`);
+    }
+    const latest = response.headers.get(LATEST_HEADER);
+    if (latest) this.#onLatestVersion(latest);
+    return response;
+  }
+}

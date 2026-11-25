@@ -10,6 +10,7 @@
     "rendr": "node packages/cli/src/main.ts",
     "cli:link": "node packages/cli/scripts/link.ts",
     "cli:build": "node packages/cli/scripts/build.ts",
+    "cli:release": "node packages/cli/scripts/release.ts",
     "mcp": "node packages/mcp/src/main.ts",
     "desktop": "pnpm --filter @rendr/desktop dev",
     "desktop:build": "pnpm --filter @rendr/desktop build",

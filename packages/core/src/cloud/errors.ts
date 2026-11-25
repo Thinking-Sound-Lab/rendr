@@ -14,6 +14,8 @@ export type CloudErrorCode =
   | "no-such-job"
   | "no-such-project"
   | "download-failed"
+  | "unreachable"
+  | "outdated"
   | "invalid";
 
 /**

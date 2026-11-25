@@ -1,0 +1,259 @@
+/* The signed-in pages: sign-in, the dashboard, and approving the rendr command. */
+
+.account {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 16px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.account h1 {
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  margin: 0 0 10px;
+}
+
+.account h2 {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+.account .note {
+  margin: 0 0 16px;
+}
+
+.account .note code {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--text);
+}
+
+.account-card {
+  border: 1px solid var(--line);
+  padding: 24px 20px;
+}
+
+.account-step {
+  padding: 8px 0 0;
+}
+
+.step-label {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+
+.prompt-box {
+  position: relative;
+  border: 1px solid var(--line);
+  background: #0b0b0b;
+}
+
+.prompt-box pre {
+  margin: 0;
+  padding: 18px 60px 18px 18px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 21px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+
+.prompt-copy .copy-status {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.account-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.balance {
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  margin: 0 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.devices li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.device-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.device-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.field input {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: #000;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.field input:focus {
+  border-color: #555;
+  outline: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid #fff;
+  background: #fff;
+  color: #000;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 100ms linear, color 100ms linear;
+}
+
+.button:hover {
+  background: #f2f2f2;
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.button-quiet:hover {
+  background: #111;
+}
+
+.button-small {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--text);
+}
+
+.form-error {
+  margin: 0 0 16px;
+  color: #ff8a7a;
+}
+
+.form-status {
+  margin: 0;
+  color: var(--text);
+}
+
+.user-code {
+  font-family: var(--mono);
+  font-size: 32px;
+  letter-spacing: 0.08em;
+  margin: 0 0 20px;
+}
+
+.decide {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.account-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 720px) {
+  .account {
+    padding-top: 64px;
+  }
+
+  .account h1 {
+    font-size: 36px;
+  }
+
+  .account-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

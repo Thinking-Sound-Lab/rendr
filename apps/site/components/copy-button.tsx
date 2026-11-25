@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export function CopyButton({ value }: { value: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export function CopyButton({ value }: { value: string }) {
         type="button"
         className="copy-btn"
         data-state={status === "copied" ? "done" : status}
-        aria-label={`Copy ${value}`}
+        aria-label={label ?? `Copy ${value}`}
         onClick={() => {
           // The clipboard API exists only on https pages (and localhost).
           if (!navigator.clipboard) return setStatus("failed");

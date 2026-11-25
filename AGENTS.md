@@ -76,6 +76,23 @@ local Mac.
   - `src/cloud` is cloud-neutral: services (`gpu-service.ts`, `setup.ts`) depend only on the interfaces
     in `machine.ts` and `setup.ts`. AWS implements them in `cloud/aws/`, and `factory.ts` is the only
     file that wires AWS in. A new cloud is new adapters plus a change to the factory, nothing else.
+- `packages/core/src/account`: signing the rendr command in to rendr's server, as `gh auth login` does. `rendr login`
+  starts a sign-in (`DeviceLogins`) and opens its approval page; the person approves its code on the website, and the
+  command's next poll gets an API key of its own, kept in `~/.rendr/credentials.json` (0600). The server keeps only
+  SHA-256s of keys and device codes, in an `AccountStore`. `routes.ts` is the server's side of the HTTP calls in
+  `api.ts` and `client.ts` the command's, so `test/account/` runs both against a store in memory. Balances are US
+  dollars in micros (`money.ts`). `RendrConfig.apiUrl` is the server: `RENDR_API_URL`, else what the build set, else
+  `http://localhost:3000`. Each call sends the command's version (`rendr-version`) and each answer names the newest
+  one published (`rendr-latest`, the downloads' `cli/latest`), so the command says "Run `rendr update`". The server
+  refuses commands older than `OLDEST_SUPPORTED_CLI` (`versions.ts`): raise it in any change that breaks older ones.
+  `/api/version`, which `rendr update` asks, is never refused.
+- `apps/site`: rendr's website (Next.js on Vercel), which is also the API the command calls (`app/api/`, thin
+  wrappers over `core/src/account/routes.ts`). People sign in with Supabase Auth (email link, Google when
+  `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The
+  dashboard's one step is a prompt to paste into an agent (`lib/prompt.ts`): it installs the command
+  (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
+  are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
+  browser gets no grants. `apps/site/.env.example` lists the settings.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
   command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
@@ -84,6 +101,9 @@ local Mac.
   `pnpm cli:build` (`scripts/build.ts`) bundles the CLI with esbuild into one archive per system with its
   own Node, plus `scripts/install.sh` as its `install`. The bundle keeps core's layout (`lib/` beside
   `blender/` and `cloud/`), so `coreDir()` works unchanged; ship any new runtime file the same way.
+  `RENDR_API_URL=https://<site> pnpm cli:build --all` builds a release that signs in to the website, and
+  `pnpm cli:release` (`scripts/release.ts`, over `cloud/aws/s3-downloads.ts`) publishes it where `/install` gets it:
+  `cli/<version>/` (never changed once published) and then `cli/latest`.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`.
 - `apps/desktop`: Electron app (electron-vite, React, react-markdown).
   - `src/main/chat`: the chat backends. `claude.ts` drives Claude through the Claude Agent SDK,
@@ -160,6 +180,8 @@ pnpm test                       # Blender integration tests skip if Blender isn'
 pnpm mcp                        # run the MCP server on stdio
 pnpm desktop                    # run the desktop app with hot reload
 pnpm desktop:smoke              # build the app and run its headless self-test
+pnpm site                       # the website and API on localhost:3000 (needs apps/site/.env.local)
+pnpm cli:release                # what publishing dist/ for the website's installer would do; --yes publishes
 ```
 
 The desktop self-test checks that the window loads, that the GPU status call answers (it reads AWS,
@@ -188,6 +210,9 @@ account. Ask before running it, and make every machine shut itself down when its
   after 7 days) and an S3 gateway endpoint on the default VPC's main route table (free). The bucket
   policy lets requests through that endpoint read and write `jobs/*` and `projects/*` without credentials, which S3
   counts as non-public, so Block Public Access stays on. Job machines carry no credentials.
+- `pnpm cli:release` without `--yes` only reads. With it, it creates on first use a bucket
+  `rendr-downloads-<account>-<region>`, the one public thing rendr makes: anyone may read `cli/*` (the rendr
+  command's builds), over HTTPS, and nothing else. It's separate from the job bucket, which stays private.
 - Machines live in the region's default VPC with a security group that allows no inbound traffic. A GPU
   machine switches itself off, which deletes it, after `idleStopMinutes` without Blender running and
   after `maxRunHours` in total, and a CloudWatch alarm deletes it if that timer ever fails. The setup

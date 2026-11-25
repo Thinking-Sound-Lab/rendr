@@ -19,6 +19,8 @@ export const SETUP_NAME = "rendr-gpu-setup";
 /** Machines started for a render job, and the job's storage. */
 export const JOB_ROLE = "gpu-job";
 export const JOB_NAME = "rendr-job";
+/** The bucket the website's installer downloads the rendr command from. */
+export const DOWNLOADS_ROLE = "downloads";
 
 /** Options shared by every AWS client: the region, and the user's own sign-in (SSO, keys, …). */
 export function clientOptions(settings: AwsSettings) {

@@ -2,6 +2,11 @@
 export { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, type RendrConfig } from "./config.ts";
 export { coreDir, setCoreDir } from "./paths.ts";
 
+// Accounts: signing in to rendr's server, and the server's side of it
+export * from "./account/index.ts";
+export { RendrApi, type RendrApiOptions } from "./account/client.ts";
+export { CREDENTIALS_FILE, LOGIN_FILE, RendrAccount, type LoginResult, type RendrAccountDeps } from "./account/sign-in.ts";
+
 // Blender on this computer
 export { LocalBlenderPacker, type ScenePacker } from "./blender/pack.ts";
 export { LocalBlenderScenes, type SceneReader } from "./blender/scenes.ts";
@@ -52,7 +57,8 @@ export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
 export { AGENT_WAIT_MS, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
 export { alreadyDownloaded, downloadFiles } from "./cloud/downloads.ts";
 export { describeMachine, machineTypeNamed, withOtherMachines } from "./cloud/capacity.ts";
-export { createGpu, type Gpu } from "./cloud/factory.ts";
+export { createDownloads, createGpu, type Gpu } from "./cloud/factory.ts";
+export { S3Downloads, type CliRelease, type DownloadsPlan } from "./cloud/aws/s3-downloads.ts";
 export { formatGpuStatus, formatSetupPlan, formatSetupResult } from "./cloud/format.ts";
 export { GpuService, type GpuServiceDeps, type GpuServiceOptions, type GpuState, type GpuStatus } from "./cloud/gpu-service.ts";
 export {

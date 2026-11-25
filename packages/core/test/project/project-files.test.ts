@@ -73,7 +73,7 @@ async function readyProject(w: World): Promise<string> {
 
 /**
  * Storage whose uploads of the keys `slow` picks never finish on their own, like a big file on a slow connection: the
- * clock moves on while they go, past any deadline.
+ * clock moves on while they go, past any deadline, once the quick ones going alongside have had time to finish.
  */
 function slowUploads(w: World, slow: (key: string) => boolean): () => void {
   const upload = FakeStorage.prototype.upload.bind(w.storage);
@@ -81,7 +81,7 @@ function slowUploads(w: World, slow: (key: string) => boolean): () => void {
     if (!slow(key)) return upload(key, file, options);
     return new Promise((_resolve, reject) => {
       options.signal?.addEventListener("abort", () => reject(options.signal!.reason));
-      w.clock.time += 10 * 60_000;
+      setTimeout(() => (w.clock.time += 10 * 60_000), 100);
     });
   };
   return () => (w.storage.upload = upload);
@@ -203,6 +203,7 @@ test("an upload stops at its deadline, counted from the call, says what's left, 
   fast();
   const second = await w.projects.upload(projectId, root, { waitMs: 60_000 });
   assert.deepEqual([second.sent, second.unchanged, second.pending], [["sets/square.blend"], ["props/crate.blend"], []]);
+  assert.match(formatProjectUpload(second), /1 file the project already had, unchanged, wasn't sent again: props\/crate\.blend/);
 });
 
 test("a file that fails to go up stops the upload and says the others are kept", async () => {
@@ -321,9 +322,10 @@ test("no step starts on a project while its scene is uploading, and an upload th
     // Uploads that hang, as if the command were still sending: its run is what the project is doing.
     w.storage.upload = () => new Promise(() => {});
     void w.projects.initFrom(scene);
+    // Once the project names the upload's run, it holds the project.
     for (let tries = 0; tries < 100; tries++) {
-      const key = [...w.storage.files.keys()].find((one) => one.endsWith("/status"));
-      if (key) return key.split("/")[1]!;
+      const key = [...w.storage.files.keys()].find((one) => one.endsWith("/project.json"));
+      if (key && JSON.parse(w.storage.files.get(key)!.toString()).latestRun) return key.split("/")[1]!;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     throw new Error("the upload never started");

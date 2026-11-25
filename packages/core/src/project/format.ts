@@ -62,7 +62,8 @@ export function formatProjectStart(start: ProjectStart): string {
   const lines = [
     `Project ${start.projectId} isn't ready yet: ${basename(start.file)} and the files it uses didn't finish uploading before this command's time ran out.`,
   ];
-  if (files.sent.length || files.unchanged.length) lines.push(`${count(files.sent.length + files.unchanged.length, "file")} of them are up.`);
+  const up = files.sent.length + files.unchanged.length;
+  if (up) lines.push(`${up} of them ${up === 1 ? "is" : "are"} up.`);
   if (files.pending.length) lines.push(`${count(files.pending.length, "file")} (${megabytes(files.pendingBytes)}) to go, then the scene (${megabytes(start.bytes)}).`);
   lines.push(
     `Run \`rendr project init ${start.projectId} --from "${start.file}" --yes\` to carry on: it doesn't read the scene again, ` +
@@ -77,7 +78,10 @@ export function formatProjectUpload(upload: ProjectUpload): string {
   if (upload.sent.length) {
     lines.push(`Uploaded ${count(upload.sent.length, "file")} (${megabytes(upload.sentBytes)}) to project ${upload.projectId}: ${names(upload.sent)}.`);
   }
-  if (upload.unchanged.length) lines.push(`${count(upload.unchanged.length, "file")} the project already had, unchanged, weren't sent again: ${names(upload.unchanged)}.`);
+  if (upload.unchanged.length) {
+    const had = upload.unchanged.length;
+    lines.push(`${count(had, "file")} the project already had, unchanged, ${had === 1 ? "wasn't" : "weren't"} sent again: ${names(upload.unchanged)}.`);
+  }
   if (upload.left.length) lines.push(`Left out: ${leftOut(upload.left)}.`);
   if (upload.pending.length) {
     lines.push(

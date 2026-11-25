@@ -26,12 +26,28 @@ local Mac.
  judged by the limits the machine reports from its image (`machines/<id>.json`), not rendr's config; otherwise rendr
  starts another, and switches the old one off only once the new step holds the project. A machine that can't record how
  a run ended switches itself off. A run's files are written before `project.json` names it.
+ `init --from` starts one from a .blend on the user's computer instead: `blender/scenes.ts` inspects it with local
+ Blender (as `rendr render` does) and refuses one saved by a newer Blender than the cloud's; `project/scene-files.ts`
+ plans every file it uses at its path from a top folder high enough for `//../` paths (never home or above it: files
+ out there go under `outside/`, and `relink_scene.py` saves a copy of the scene pointing at them and at its own full
+ paths). Its run (`from` in `run.json`, which machines skip) holds the project while rendr uploads, with status
+ "uploading" for `FROM_LEASE_MS`, so no step starts on half a scene; a stopped call carries on from what it saved in
+ `~/.rendr/projects/<id>/` without reading the scene again. `upload` sends more files, at paths relative to the scene's
+ folder (`sceneDir` in `project.json`), refusing a file and a folder at one path, and `files` lists or removes them.
+ Every file is listed in `files.json` (size, SHA-256) once it's in `files/`; unchanged ones aren't sent, and hashes
+ are kept on this computer so they aren't read again. Uploads stop at a deadline on the injected clock, counted from
+ the call, and carry on next call: `JobStorage.upload` with `resume` sends a big file in parts with SHA-256s and
+ resumes from the parts S3 lists (a refused listing starts again; render jobs don't resume or list). Each step puts the
+ project's files in its folder at their paths and the scene in `sceneDir`, fetching those whose SHA-256 changed or
+ whose copy there changed, deleting removed ones and skipping a file where a folder must go; exec packs only what isn't
+ a project file. Machines write what they notice (`rendr:` lines) to `runs/<run>/notes` as it happens and at the top of
+ `stdout`. `test/project/project-files.test.ts`, `scene-files.test.ts` and `test/cloud/s3-upload.test.ts` cover them.
  Previews (`still`) and renders use `cloud/render-blender.py`, the render machines' Blender side. EC2 caps a startup
  script at 16 KB, so machines download these programs: rendr puts them in `projects/<id>/machine/` and
  `jobs/<id>/render-blender.py` before it starts a machine. `src/cloud/downloads.ts` brings frames, videos and previews
  down for both, skipping files already there by size and time. A status call (`rendr job`, `rendr project status`)
  stops downloading at its deadline, keeping a stopped download's `.part` for the next call to carry on from
- (`JobStorage.download`); a job or render isn't done until what the user gets is here. `exec` packs the files the script loaded into the scene. A step is refused
+ (`JobStorage.download`); a job or render isn't done until what the user gets is here. `exec` packs the files the script loaded into the scene, except the project's files. A step is refused
  while the latest run is not done: `#begin` checks that and names the new run in `project.json` with a conditional
  write (`JobStorage.writeIf`), so of two steps started at once one is refused. A run whose machine couldn't start is
  recorded as failed; one rendr is still starting counts as running for `LISTING_GRACE_MS`. `cancel` asks the machine to

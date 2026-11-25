@@ -4,6 +4,7 @@ export { coreDir, setCoreDir } from "./paths.ts";
 
 // Blender on this computer
 export { LocalBlenderPacker, type ScenePacker } from "./blender/pack.ts";
+export { LocalBlenderScenes, type SceneReader } from "./blender/scenes.ts";
 export { blenderScriptsDir, findBlender, runBlenderScript } from "./blender/runner.ts";
 
 // Scenes: inspection and pre-render checks
@@ -86,18 +87,33 @@ export {
 } from "./cloud/setup.ts";
 
 // Cloud projects: one .blend, built, previewed and rendered on one GPU machine; model runs and LoRA training on the GPU image
-export { formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop } from "./project/format.ts";
+export {
+  formatGpuTask,
+  formatGpuTaskCancel,
+  formatGpuTaskPlan,
+  formatProjectCancel,
+  formatProjectPlan,
+  formatProjectFiles,
+  formatProjectRemoved,
+  formatProjectRun,
+  formatProjectStart,
+  formatProjectStop,
+  formatProjectUpload,
+} from "./project/format.ts";
 export {
   CloudProjects,
   type CloudProjectsDeps,
   type CloudProjectsOptions,
   type FrameSpan,
   type ProjectCancel,
+  type ProjectFiles,
   type ProjectPlan,
   type ProjectRecord,
   type ProjectRender,
   type ProjectRun,
+  type ProjectStart,
   type ProjectStop,
+  type ProjectUpload,
   type RunRecord,
 } from "./project/projects.ts";
 export { projectScript, taskScript, type GpuTaskKind, type ProjectAction } from "./project/scripts.ts";

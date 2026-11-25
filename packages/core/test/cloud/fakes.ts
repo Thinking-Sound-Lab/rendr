@@ -24,19 +24,39 @@ import {
   type SetupMachineSnapshot,
   type SetupState,
   type ScenePacker,
+  type SceneReader,
+  type SceneReport,
   type StoredFile,
 } from "@rendr/core";
 
-/** A clock whose sleeps return at once and move time forward. */
+/** A clock whose sleeps return at once and move time forward. Its timeouts abort when time moves past them. */
 export class FakeClock implements Clock {
-  time = Date.parse("2026-11-18T10:00:00Z");
+  #time = Date.parse("2026-11-18T10:00:00Z");
+  #timers: Array<{ at: number; stop: AbortController }> = [];
+
+  get time(): number {
+    return this.#time;
+  }
+
+  set time(value: number) {
+    this.#time = value;
+    for (const timer of this.#timers.filter((one) => one.at <= value)) timer.stop.abort(new DOMException("The deadline passed", "TimeoutError"));
+    this.#timers = this.#timers.filter((one) => one.at > value);
+  }
 
   now(): number {
-    return this.time;
+    return this.#time;
   }
 
   async sleep(ms: number): Promise<void> {
     this.time += ms;
+  }
+
+  timeout(ms: number): AbortSignal {
+    const stop = new AbortController();
+    this.#timers.push({ at: this.#time + Math.max(0, ms), stop });
+    this.time = this.#time; // A timeout of 0 has already passed.
+    return stop.signal;
   }
 }
 
@@ -237,7 +257,8 @@ export class FakeStorage implements JobStorage {
     return "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com";
   }
 
-  async upload(key: string, file: string): Promise<void> {
+  async upload(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+    options.signal?.throwIfAborted();
     this.files.set(key, readFileSync(file));
     this.#wrote(key);
   }
@@ -271,9 +292,62 @@ export class FakeStorage implements JobStorage {
     return [...this.files].filter(([key]) => key.startsWith(prefix)).map(([key, data]) => ({ key, size: data.length, modified: this.modified.get(key)! }));
   }
 
+  async remove(keys: string[]): Promise<void> {
+    for (const key of keys) {
+      this.files.delete(key);
+      this.modified.delete(key);
+    }
+  }
+
   async download(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
     options.signal?.throwIfAborted();
     writeFileSync(file, this.files.get(key)!);
+  }
+}
+
+/** A scene report, as inspect_scene.py prints one, for `file`. */
+export function sceneReport(file: string, overrides: Partial<SceneReport> = {}): SceneReport {
+  return {
+    file,
+    fileSizeBytes: 1000,
+    blenderVersion: "5.2.2",
+    savedWithVersion: "5.2",
+    scene: "Scene",
+    engine: "CYCLES",
+    frameStart: 1,
+    frameEnd: 48,
+    frameStep: 1,
+    fps: 24,
+    resolution: { x: 1920, y: 1080, percentage: 100 },
+    samples: 128,
+    cyclesDevice: "GPU",
+    hasCamera: true,
+    outputFormat: "PNG",
+    video: null,
+    usesSequencer: false,
+    hasAudio: false,
+    objectCount: 1,
+    externalFiles: [],
+    simulations: [],
+    notes: [],
+    ...overrides,
+  };
+}
+
+/** Reads scenes from the reports a test gives it (an empty one otherwise). Relinking copies the scene and keeps the paths. */
+export class FakeScenes implements SceneReader {
+  reports = new Map<string, SceneReport>();
+  inspected: string[] = [];
+  relinked: Array<{ file: string; out: string; paths: Record<string, string> }> = [];
+
+  async inspect(file: string): Promise<SceneReport> {
+    this.inspected.push(file);
+    return this.reports.get(file) ?? sceneReport(file);
+  }
+
+  async relink(file: string, out: string, paths: Record<string, string>): Promise<void> {
+    this.relinked.push({ file, out, paths });
+    writeFileSync(out, Buffer.concat([readFileSync(file), Buffer.from(`\nrelinked ${JSON.stringify(paths)}`)]));
   }
 }
 

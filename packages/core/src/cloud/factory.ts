@@ -5,6 +5,7 @@ import { SSMClient } from "@aws-sdk/client-ssm";
 import { STSClient } from "@aws-sdk/client-sts";
 
 import { LocalBlenderPacker } from "../blender/pack.ts";
+import { LocalBlenderScenes } from "../blender/scenes.ts";
 import { loadConfig, type RendrConfig } from "../config.ts";
 import { CloudProjects } from "../project/projects.ts";
 import { GpuTasks } from "../project/tasks.ts";
@@ -79,8 +80,8 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
       { machineType: config.machine, vcpuQuota: config.vcpuQuota, idleStopMinutes: config.idleStopMinutes },
     ),
     projects: new CloudProjects(
-      { machines: jobMachines, images, network, storage, alarm },
-      { machineType: config.machine, idleStopMinutes: config.idleStopMinutes, maxRunHours: config.maxRunHours },
+      { machines: jobMachines, images, network, storage, alarm, scenes: new LocalBlenderScenes() },
+      { machineType: config.machine, idleStopMinutes: config.idleStopMinutes, maxRunHours: config.maxRunHours, blenderVersion: config.cloudBlenderVersion },
     ),
     tasks: new GpuTasks(
       { machines: jobMachines, images, network, storage, alarm },

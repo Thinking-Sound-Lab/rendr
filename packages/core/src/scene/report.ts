@@ -13,6 +13,14 @@ export interface ExternalFile {
    * next to the scene instead (for an image sequence, its whole folder).
    */
   packable: boolean;
+  /** The path as the .blend keeps it: "//" for relative, which for a linked datablock is relative to its library. */
+  stored?: string;
+  /** For a datablock linked from another .blend: that .blend, which holds the path. Null for the scene's own. */
+  usedBy?: string | null;
+  /** Images only: FILE, SEQUENCE, MOVIE or TILED (UDIM), whose `path` has a <UDIM> or <UVTILE> token. */
+  source?: string;
+  /** Libraries only: linked through another linked .blend, which holds the path Blender follows. */
+  indirect?: boolean;
 }
 
 export interface Simulation {
@@ -24,6 +32,8 @@ export interface Simulation {
   onDisk: boolean;
   path: string | null;
   exists: boolean | null;
+  /** The path as the .blend keeps it, when on disk. */
+  stored?: string | null;
 }
 
 /** How the scene encodes its video, when it saves one. Values are Blender's names. */

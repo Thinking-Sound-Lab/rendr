@@ -1,5 +1,6 @@
 """Does each step rendr records for this machine: init, exec, preview and render, one at a time."""
 import collections
+import concurrent.futures
 import json
 import os
 import shutil
@@ -9,14 +10,24 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 
 project_url = sys.argv[1]
 WORK = "/scratch/project"
 SCENE = os.path.join(WORK, "scene.blend")  # As storage has it: only a saved step replaces it.
-# Each step's Blender opens STEP/scene.blend, not SCENE, so a script saving it can't change SCENE. Caches a step bakes
-# next to it (//blendcache_scene/, geometry-nodes bakes) stay in STEP for the next steps on this machine.
+# The files uploaded to the project are in STEP, at their paths from the top of the project's files, and the scene
+# each step opens is among them, in the scene's folder (the project's sceneDir): a copy or link of SCENE, so a script
+# saving it can't change SCENE. Caches a step bakes next to it (//blendcache_scene/, geometry-nodes bakes) stay in
+# STEP for the next steps on this machine.
 STEP = os.path.join(WORK, "step")
+# In the scene's folder: the scene a step opens, and the one it saves beside it, so the relative paths Blender writes
+# still point at the same files. No project file can have these. Kept in step with RESERVED in src/project/files.ts.
+RESERVED = ("scene.blend", "scene-out.blend")
+# The project's files in STEP, as this machine downloaded them: path -> {sha256, size, mtime}.
+FILES_HAD = os.path.join(WORK, "files.json")
+NOTES = {}  # Each run's notes, lines starting "rendr: ", for runs/<run>/notes and the top of its output.
+TAILS = {}  # Each log's end of what Blender printed, so a note added after it's written still comes first.
 MACHINE_ENV = "/etc/rendr/machine.env"  # The image's idle and max-hours limits.
 HELPER = os.path.join(WORK, "render-blender.py")
 BUSY = "/run/rendr-busy"
@@ -32,9 +43,11 @@ import bpy
 bpy.ops.wm.save_as_mainfile(filepath=os.environ["RENDR_SAVE"])
 """
 
-# Runs the agent's script, then saves. A SystemExit(0) still saves; any other error does not. Files the
-# script loaded from disk (an HDRI it downloaded, a texture) are packed in first, so a later machine has them.
+# Runs the agent's script, then saves. A SystemExit(0) still saves; any other error does not. The project's uploaded
+# files are around the scene on every machine, so they stay files. Anything else the script loaded from disk (an HDRI
+# it downloaded, a texture) is packed in first, so a later machine has it.
 WRAPPER = """
+import json
 import os
 import runpy
 import bpy
@@ -43,19 +56,101 @@ try:
 except SystemExit as error:
     if error.code not in (None, 0):
         raise
-packs = [("files", bpy.ops.file.pack_all)]
-if bpy.data.libraries:
-    packs.append(("linked .blend files", bpy.ops.file.pack_libraries))
+
+with open(os.environ["RENDR_FILES"]) as listed:
+    uploaded = {os.path.realpath(path) for path in json.load(listed)}
+folder = os.path.dirname(os.path.realpath(bpy.data.filepath))
+
+
+def files_of(item):
+    # The files on this disk an item uses, as Blender resolves its path: one, or a UDIM image's tiles. A linked
+    # datablock's path is from its library's folder; a .blend linked through another one has its path from the scene's.
+    path = getattr(item, "filepath", "")
+    if not path or path == "<builtin>" or getattr(item, "packed_file", None):
+        return []
+    base = None if isinstance(item, bpy.types.Library) else item.library
+    full = os.path.realpath(bpy.path.abspath(path, library=base))
+    if isinstance(item, bpy.types.Image) and item.source == "TILED":
+        tiles = []
+        for tile in item.tiles:
+            u, v = (tile.number - 1001) % 10 + 1, (tile.number - 1001) // 10 + 1
+            tiles.append(full.replace("<UDIM>", str(tile.number)).replace("<UVTILE>", f"u{u}_v{v}"))
+        return tiles
+    return [full]
+
+
+def shown(item):
+    # The path to tell the user: from the scene's folder, where uploads go, unless the scene keeps a full path.
+    if not item.filepath.startswith("//"):
+        return item.filepath
+    files = files_of(item)
+    return "//" + os.path.relpath(files[0] if len(files) == 1 else os.path.realpath(bpy.path.abspath(item.filepath, library=None if isinstance(item, bpy.types.Library) else item.library)), folder).replace(os.sep, "/")
+
+
+def is_uploaded(item):
+    return any(path in uploaded for path in files_of(item))
+
+
+def loose(items):
+    # This scene's own datablocks whose files are here, not packed and not the project's files.
+    return [item for item in items if item.library is None and files_of(item) and not is_uploaded(item) and all(os.path.exists(path) for path in files_of(item))]
+
+
+notes = []
+images = [image for image in bpy.data.images if image.source in {"FILE", "SEQUENCE", "MOVIE", "TILED"}]
+if not uploaded:
+    packs = [("files", bpy.ops.file.pack_all)]
+    if bpy.data.libraries:
+        packs.append(("linked .blend files", bpy.ops.file.pack_libraries))
+else:
+    # Blender packs images, sounds and fonts one by one; linked .blend files and volumes only all at once.
+    for item in loose([image for image in images if image.source in {"FILE", "TILED"}]) + loose(bpy.data.sounds) + loose(bpy.data.fonts):
+        try:
+            item.pack()
+        except RuntimeError as error:
+            notes.append(f"rendr: couldn't pack {shown(item)} into the scene: {error}")
+    kept = [item for items in (images, bpy.data.sounds, bpy.data.fonts, bpy.data.volumes) for item in items if item.library is None and is_uploaded(item)]
+    packs = []
+    for name, items, pack, safe in (
+        ("linked .blend files", bpy.data.libraries, bpy.ops.file.pack_libraries, not any(is_uploaded(lib) for lib in bpy.data.libraries)),
+        ("volumes", bpy.data.volumes, bpy.ops.file.pack_all, not kept),
+    ):
+        outside = [shown(item) for item in items if files_of(item) and not is_uploaded(item) and all(os.path.exists(path) for path in files_of(item))]
+        if outside and safe:
+            packs.append((name, pack))
+        elif outside:
+            notes.append(f"rendr: these {name} aren't the project's files, and Blender can't pack them without packing the project's too, so later steps won't find them: " + ", ".join(outside) + ". Upload them with rendr project upload.")
 for name, pack in packs:
     try:
         pack()
     except RuntimeError as error:
-        print(f"rendr: couldn't pack all of the scene's {name} into it: {error}")
-unpacked = [image.filepath for image in bpy.data.images if image.source in {"FILE", "SEQUENCE", "MOVIE"} and image.filepath and not image.packed_file]
+        notes.append(f"rendr: couldn't pack all of the scene's {name} into it: {error}")
+unpacked = [shown(image) for image in images if image.library is None and files_of(image) and not is_uploaded(image) and not image.packed_file]
 if unpacked:
-    print("rendr: these images aren't in the saved scene, so later steps won't find them: " + ", ".join(unpacked))
+    notes.append("rendr: these images aren't in the saved scene or the project's files, so later steps won't find them: " + ", ".join(unpacked))
+used = images + [item for items in (bpy.data.libraries, bpy.data.sounds, bpy.data.fonts, bpy.data.volumes, bpy.data.movieclips, bpy.data.cache_files) for item in items]
+missing = sorted({shown(item) for item in used if files_of(item) and not all(os.path.exists(path) for path in files_of(item))})
+if missing:
+    notes.append("rendr: the scene uses files that aren't on this machine: " + ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "") + ". Upload them with rendr project upload, at those paths relative to the scene's folder.")
+for note in notes:
+    print(note)
 bpy.ops.wm.save_as_mainfile(filepath=os.environ["RENDR_SAVE"])
 """
+
+
+def note(run, line):
+    """Records something the user should know about the run, at once, so status shows it while the run goes."""
+    NOTES.setdefault(run, []).append(line.rstrip("\n"))
+    try:
+        put(f"runs/{run}/notes", "\n".join(NOTES[run]).encode())
+    except Exception:
+        traceback.print_exc()
+
+
+def put_log(run, log):
+    """The run's notes, then the end of what Blender printed, kept to 32 KB: a long render's progress can't push a note out."""
+    head = "".join(line + "\n" for line in NOTES.get(run, [])).encode()[:16_000]
+    put(log, head + TAILS.get(log, b"")[-(32_000 - len(head)) :])
 
 
 def request(method, key, data=None, into=None, headers=None):
@@ -130,6 +225,128 @@ def fetch_scene():
     scene_version = response.get("ETag")
 
 
+def scene_folder(project):
+    """The scene's folder in STEP, and its path in the project's files."""
+    scene_dir = project.get("sceneDir") or ""
+    parts = scene_dir.split("/") if scene_dir else []
+    if "\\" in scene_dir or any(part in ("", ".", "..") for part in parts):
+        raise RuntimeError(f"the project's scene folder {scene_dir!r} isn't a folder in its files")
+    return os.path.join(STEP, *parts), scene_dir
+
+
+def project_file(path, scene_dir):
+    """Where the project's file at path goes in STEP; None if path isn't one, or is where the scene goes."""
+    parts = path.split("/")
+    if "\\" in path or any(part in ("", ".", "..") for part in parts):
+        return None
+    for name in RESERVED:
+        reserved = f"{scene_dir}/{name}" if scene_dir else name
+        if path == reserved or path.startswith(reserved + "/"):
+            return None
+    return os.path.join(STEP, *parts)
+
+
+def make_folder(folder):
+    """Makes folder, deleting a file that's in the way: one the project had, at a path that's a folder now."""
+    at = folder
+    while at.startswith(STEP + os.sep):
+        if os.path.isfile(at) or os.path.islink(at):
+            os.remove(at)
+            break
+        at = os.path.dirname(at)
+    os.makedirs(folder, exist_ok=True)
+
+
+def fetch_files(run, scene_dir):
+    """Puts the files uploaded to the project in STEP at their paths, so the scene's relative paths find them. Downloads
+    those that changed in storage, or here since this machine downloaded them (a script that saved over one: every step
+    starts from the uploaded copy, as on any other machine), a few at a time, and deletes those taken out of the
+    project. Returns where they are."""
+    listed = json.loads(stored("files.json") or "{}").get("files") or {}
+    try:
+        with open(FILES_HAD) as file:
+            had = {path: known for path, known in json.load(file).items() if isinstance(known, dict)}
+    except (OSError, ValueError, AttributeError):
+        had = {}
+    for path in [path for path in had if path not in listed]:
+        target = project_file(path, scene_dir)
+        if target and os.path.isfile(target):
+            os.remove(target)
+        del had[path]
+
+    # A file and a folder can't both be at one path: such a file is skipped, rather than fail every step.
+    folders = {"/".join(path.split("/")[:end]) for path in listed for end in range(1, path.count("/") + 1)}
+    here, wanted = [], []
+    for path, info in sorted(listed.items()):
+        target = project_file(path, scene_dir)
+        if target is None or path in folders:
+            why = "files are in a folder of that name" if target else "each step keeps the project's scene there"
+            note(run, f"rendr: skipped the project's file {path}: {why}. Take it out with rendr project files --remove {path}")
+            continue
+        here.append(target)
+        known = had.get(path) or {}
+        try:
+            stats = os.stat(target)
+            same = (known.get("sha256"), known.get("size"), known.get("mtime")) == (info.get("sha256"), stats.st_size, stats.st_mtime_ns)
+        except OSError:
+            same = False
+        if not same:
+            wanted.append((path, target, info))
+
+    def fetch(item):
+        path, target, info = item
+        make_folder(os.path.dirname(target))
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        try:
+            request("GET", "files/" + urllib.parse.quote(path), into=target + ".part")
+        except urllib.error.HTTPError as error:
+            if error.code in (403, 404):
+                raise RuntimeError(f"the project's file {path} is missing from storage: upload it again with rendr project upload") from None
+            raise
+        os.replace(target + ".part", target)
+        stats = os.stat(target)
+        return path, {"sha256": info.get("sha256"), "size": stats.st_size, "mtime": stats.st_mtime_ns}
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            for path, known in pool.map(fetch, wanted):
+                had[path] = known
+    finally:
+        with open(FILES_HAD + ".part", "w") as file:
+            json.dump(had, file)
+        os.replace(FILES_HAD + ".part", FILES_HAD)
+    return here
+
+
+def changed_files(run, folder):
+    """Notes the project's files a step changed here: the next step starts from the uploaded copy."""
+    try:
+        with open(FILES_HAD) as file:
+            had = json.load(file)
+    except (OSError, ValueError):
+        return
+    changed = []
+    for path, known in sorted(had.items()):
+        target = os.path.join(STEP, *path.split("/"))
+        try:
+            stats = os.stat(target)
+            if (stats.st_size, stats.st_mtime_ns) != (known.get("size"), known.get("mtime")):
+                changed.append("//" + os.path.relpath(target, folder).replace(os.sep, "/"))
+        except OSError:
+            changed.append("//" + os.path.relpath(target, folder).replace(os.sep, "/"))
+    if changed:
+        note(
+            run,
+            "rendr: the script changed the project's files " + ", ".join(changed) + " on this machine. Each step starts from the uploaded "
+            "copies, so the change won't last: save it under another name (it's packed into the scene), or upload the changed file.",
+        )
+        try:
+            put_log(run, f"runs/{run}/stdout")
+        except Exception:
+            traceback.print_exc()
+
+
 def save_scene(path):
     global scene_version
     scene_version = put_file("scene.blend", path)
@@ -160,12 +377,12 @@ def flags(blend, script, *args):
     return command + (["--", *map(str, args)] if args else [])
 
 
-def working_copy(writable):
-    """The scene for this step's Blender, named like it, so a video is named after the scene. A step that runs the
-    agent's script gets a copy. Previews and renders get a hard link: Blender saves by writing a new file and renaming
-    it over the old, which leaves SCENE as it was, and a link costs no copying."""
-    os.makedirs(STEP, exist_ok=True)
-    path = os.path.join(STEP, "scene.blend")
+def working_copy(folder, writable):
+    """The scene for this step's Blender, in the scene's folder, named like it, so a video is named after the scene. A
+    step that runs the agent's script gets a copy. Previews and renders get a hard link: Blender saves by writing a new
+    file and renaming it over the old, which leaves SCENE as it was, and a link costs no copying."""
+    make_folder(folder)
+    path = os.path.join(folder, "scene.blend")
     if os.path.lexists(path):
         os.remove(path)
     if not writable:
@@ -199,6 +416,9 @@ def blender(run, command, extra, label, log=None, on_line=None):
     lines = collections.deque(maxlen=4000)
     try:
         for line in process.stdout:
+            if line.startswith(b"rendr: "):
+                note(run, line.decode(errors="replace"))  # Kept at the top of the log, whatever comes after it.
+                continue
             lines.append(line)
             if on_line:
                 try:
@@ -209,8 +429,9 @@ def blender(run, command, extra, label, log=None, on_line=None):
         if process.poll() is None and sys.exc_info()[0] is not None:
             process.kill()
     process.wait()
+    TAILS[log] = b"".join(lines)
     try:
-        put(log, b"".join(lines)[-32_000:])
+        put_log(run, log)
     except Exception:
         traceback.print_exc()
     if cancelled.is_set():
@@ -235,10 +456,10 @@ def helper():
     return HELPER
 
 
-def render(run):
+def render(run, folder):
     rid, frames = run["id"], run.get("frames") or {}
-    folder = os.path.join(WORK, "runs", rid)
-    frames_dir, video_dir = os.path.join(folder, "frames"), os.path.join(folder, "video")
+    output = os.path.join(WORK, "runs", rid)
+    frames_dir, video_dir = os.path.join(output, "frames"), os.path.join(output, "video")
     os.makedirs(frames_dir, exist_ok=True)
     info = {"video": False}
 
@@ -253,7 +474,7 @@ def render(run):
 
     url = f"{project_url}/runs/{rid}"
     span = [frames.get(name, "-") for name in ("start", "end", "step")]
-    scene = working_copy(False)
+    scene = working_copy(folder, False)
     try:
         failure = blender(rid, flags(scene, helper(), "render", frames_dir, url, *span), {}, "render", on_line=on_line)
         if failure is None and info["video"]:
@@ -272,44 +493,48 @@ def render(run):
                 failure = made  # The run was cancelled, not just its video.
         return failure
     finally:
-        shutil.rmtree(folder, ignore_errors=True)  # Uploaded: the disk is kept for the next steps.
+        shutil.rmtree(output, ignore_errors=True)  # Uploaded: the disk is kept for the next steps.
 
 
-def step(run):
+def step(run, project):
     rid, action = run["id"], run["action"]
-    out = os.path.join(WORK, "scene-out.blend")
+    folder, scene_dir = scene_folder(project)
+    out = os.path.join(folder, "scene-out.blend")
+    make_folder(folder)
     if action == "init":
         failure = blender(rid, flags(None, write("save.py", SAVER)), {"RENDR_SAVE": out}, "init")
         if failure is None:
             save_scene(out)
         return failure
     fetch_scene()
+    files = write("files-here.json", json.dumps(fetch_files(rid, scene_dir)))
     if action == "exec":
         script = os.path.join(WORK, "script.py")
         request("GET", f"runs/{rid}/script.py", into=script)
-        failure = blender(rid, flags(working_copy(True), write("wrap.py", WRAPPER)), {"RENDR_SAVE": out, "RENDR_SCRIPT": script}, "exec")
+        failure = blender(rid, flags(working_copy(folder, True), write("wrap.py", WRAPPER)), {"RENDR_SAVE": out, "RENDR_SCRIPT": script, "RENDR_FILES": files}, "exec")
+        changed_files(rid, folder)
         if failure is None:
             save_scene(out)
         return failure
     if action == "preview":
         png = os.path.join(WORK, "preview.png")
         frame = run.get("frame")
-        failure = blender(rid, flags(working_copy(False), helper(), "still", WORK, project_url, "-" if frame is None else frame, "-", "-", png, PREVIEW_SAMPLES), {}, "preview")
+        failure = blender(rid, flags(working_copy(folder, False), helper(), "still", WORK, project_url, "-" if frame is None else frame, "-", "-", png, PREVIEW_SAMPLES), {}, "preview")
         if failure is None:
             put_file(f"runs/{rid}/preview.png", png)
         return failure
     if action == "render":
-        return render(run)
+        return render(run, folder)
     return f"unknown action {action}"
 
 
-def do(run):
+def do(run, project):
     rid = run["id"]
     open(BUSY, "w").close()  # The idle timer leaves the machine on while this exists.
     try:
         try:
             put(f"runs/{rid}/status", b"running")
-            failure = step(run)
+            failure = step(run, project)
         except Exception as error:
             traceback.print_exc()
             failure = str(error) or type(error).__name__
@@ -349,11 +574,14 @@ seen = set()
 idle_since = time.time()
 while True:
     try:
-        rid = json.loads(stored("project.json") or "{}").get("latestRun")
+        project = json.loads(stored("project.json") or "{}")
+        rid = project.get("latestRun")
         if rid and rid not in seen:
             run = json.loads(stored(f"runs/{rid}/run.json") or "{}")
             owner = run.get("machineId")
-            if owner and owner != me:
+            if run.get("from"):
+                seen.add(rid)  # A scene uploaded from the user's computer: there's nothing for a machine to do.
+            elif owner and owner != me:
                 seen.add(rid)  # Another machine's step.
             elif owner == me:
                 seen.add(rid)
@@ -362,7 +590,7 @@ while True:
                 elif stored(f"runs/{rid}/cancel") is not None:
                     put(f"runs/{rid}/status", b"failed cancelled")
                 else:
-                    do(run)
+                    do(run, project)
                 idle_since = time.time()
                 continue
             # No owner yet: rendr is still starting this machine and will name it.

@@ -23,15 +23,21 @@ def version_string(version):
     return ".".join(str(part) for part in version)
 
 
-def abspath(path):
-    return os.path.normpath(bpy.path.abspath(path)) if path else ""
+def abspath(path, library=None):
+    # A linked datablock's relative path is relative to its library's folder. A .blend linked through another one has
+    # its path relative to the scene, as Blender keeps it.
+    return os.path.normpath(bpy.path.abspath(path, library=library)) if path else ""
 
 
 def tile_paths(image, path):
-    # UDIM images store one file per tile, with a <UDIM> token in the path.
-    if "<UDIM>" not in path:
+    # UDIM images store one file per tile, with a <UDIM> (or <UVTILE>) token in the path.
+    if "<UDIM>" not in path and "<UVTILE>" not in path:
         return [path]
-    return [path.replace("<UDIM>", str(tile.number)) for tile in image.tiles]
+    paths = []
+    for tile in image.tiles:
+        u, v = (tile.number - 1001) % 10 + 1, (tile.number - 1001) // 10 + 1
+        paths.append(path.replace("<UDIM>", str(tile.number)).replace("<UVTILE>", f"u{u}_v{v}"))
+    return paths
 
 
 def packable(kind, datablock):
@@ -42,16 +48,37 @@ def packable(kind, datablock):
 
 
 def file_entry(kind, datablock, raw_path):
-    path = abspath(raw_path)
+    library = None if kind == "library" else datablock.library
+    path = abspath(raw_path, library)
     paths = tile_paths(datablock, path) if kind == "image" else [path]
-    return {
+    entry = {
         "kind": kind,
         "name": datablock.name,
         "path": path,
         "exists": bool(path) and all(os.path.exists(p) for p in paths),
         "packed": getattr(datablock, "packed_file", None) is not None,
         "packable": packable(kind, datablock),
+        "stored": raw_path,
+        "usedBy": abspath(library.filepath) if library else None,
     }
+    if kind == "image":
+        entry["source"] = datablock.source
+    return entry
+
+
+def direct_libraries():
+    """Names of the .blend files the scene links from itself. The others are linked through one of those, which holds
+    the path Blender follows to them."""
+    direct = set()
+    for name in dir(bpy.data):
+        collection = getattr(bpy.data, name, None)
+        if not isinstance(collection, bpy.types.bpy_prop_collection):
+            continue
+        for item in collection:
+            library = getattr(item, "library", None)
+            if library is not None and not getattr(item, "is_library_indirect", True):
+                direct.add(library.name)
+    return direct
 
 
 def external_files():
@@ -66,8 +93,11 @@ def external_files():
         files.append(file_entry("sound", sound, sound.filepath))
     for clip in bpy.data.movieclips:
         files.append(file_entry("movie", clip, clip.filepath))
+    direct = direct_libraries()
     for library in bpy.data.libraries:
-        files.append(file_entry("library", library, library.filepath))
+        entry = file_entry("library", library, library.filepath)
+        entry["indirect"] = library.name not in direct
+        files.append(entry)
     for volume in bpy.data.volumes:
         files.append(file_entry("volume", volume, volume.filepath))
     for cache in bpy.data.cache_files:
@@ -84,10 +114,13 @@ def default_cache_dir():
 def point_cache_entry(owner, cache):
     on_disk = cache.use_disk_cache or cache.use_external
     path = None
+    stored = None
     if cache.use_external:
         path = abspath(cache.filepath)
+        stored = cache.filepath
     elif cache.use_disk_cache:
         path = default_cache_dir()
+        stored = "//" + os.path.basename(path)
     return {
         "kind": "point_cache",
         "owner": owner,
@@ -95,6 +128,7 @@ def point_cache_entry(owner, cache):
         "onDisk": on_disk,
         "path": path,
         "exists": os.path.isdir(path) if path else None,
+        "stored": stored,
     }
 
 
@@ -119,6 +153,7 @@ def modifier_simulations(obj, modifier):
             "onDisk": True,
             "path": path,
             "exists": os.path.isdir(path),
+            "stored": settings.cache_directory,
         }]
     if modifier.type == "NODES" and hasattr(modifier, "bakes"):
         entries = []
@@ -137,6 +172,7 @@ def modifier_simulations(obj, modifier):
                 "onDisk": True,
                 "path": path,
                 "exists": os.path.isdir(path),
+                "stored": raw,
             })
         return entries
     return []

@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { CloudError, CloudProjects, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop, MACHINES, type GpuImage } from "@rendr/core";
 
-import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeStorage } from "../cloud/fakes.ts";
+import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeScenes, FakeStorage } from "../cloud/fakes.ts";
 
 const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
 const GPU = MACHINES["g7e.2xlarge"];
@@ -21,8 +21,17 @@ function world(options: { idleStopMinutes?: number } = {}) {
   const storage = new FakeStorage();
   const alarm = new FakeAlarm();
   const projects = new CloudProjects(
-    { machines, images, network, storage, alarm },
-    { machineType: "g7e.2xlarge", idleStopMinutes: options.idleStopMinutes ?? 15, maxRunHours: 6, pollMs: 1000, cancelWaitMs: 4000, clock },
+    { machines, images, network, storage, alarm, scenes: new FakeScenes() },
+    {
+      machineType: "g7e.2xlarge",
+      idleStopMinutes: options.idleStopMinutes ?? 15,
+      maxRunHours: 6,
+      blenderVersion: "5.2.2",
+      localDir: mkdtempSync(join(tmpdir(), "rendr-local-")),
+      pollMs: 1000,
+      cancelWaitMs: 4000,
+      clock,
+    },
   );
   return { clock, machines, images, network, storage, alarm, projects };
 }

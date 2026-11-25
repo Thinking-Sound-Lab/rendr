@@ -14,6 +14,7 @@ import { launchTarget, machineOutcome, newId, startMachine, waitUntil } from "..
 import type { SceneCheck } from "../scene/check-file.ts";
 import type { VideoOutput } from "../scene/report.ts";
 import { listUploadFiles, uploadRoots } from "../scene/uploads.ts";
+import { megabytes } from "../units.ts";
 import { estimateRange, estimateRender, measureFrameTimes, TEST_FRAMES, type Estimate, type FrameTimes, type MachineTimes } from "./estimate.ts";
 import { jobScript } from "./job-script.ts";
 import { knownFrameTimes, renderTimesKey, type RenderTimes } from "./times.ts";
@@ -498,6 +499,3 @@ function progressLine(progress: JobProgress): string {
   return `${progress.framesDownloaded} of ${progress.frameCount} frames in ${progress.outDir}`;
 }
 
-function megabytes(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}

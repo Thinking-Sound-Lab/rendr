@@ -67,7 +67,37 @@ def use_gpu():
         fail(f"Blender found no GPU, only {gpu.platform.renderer_get()}, so it stopped rather than render on the CPU")
 
 
+def report_missing():
+    """Names the files the scene uses that aren't on this machine: they'd render as missing (pink, or not there). A
+    relative path is named from the scene's folder, even one a linked .blend keeps from its own."""
+    folder = os.path.dirname(os.path.realpath(bpy.data.filepath))
+    used = [image for image in bpy.data.images if image.source in {"FILE", "SEQUENCE", "MOVIE", "TILED"}]
+    for items in (bpy.data.libraries, bpy.data.sounds, bpy.data.fonts, bpy.data.volumes, bpy.data.movieclips, bpy.data.cache_files):
+        used += list(items)
+    missing = set()
+    for item in used:
+        path = item.filepath
+        if not path or path == "<builtin>" or getattr(item, "packed_file", None):
+            continue
+        # A .blend linked through another one has its path relative to the scene, as Blender keeps it.
+        base = None if isinstance(item, bpy.types.Library) else item.library
+        full = os.path.realpath(bpy.path.abspath(path, library=base))
+        files = [full]
+        if isinstance(item, bpy.types.Image) and item.source == "TILED":
+            files = []
+            for tile in item.tiles:
+                u, v = (tile.number - 1001) % 10 + 1, (tile.number - 1001) // 10 + 1
+                files.append(full.replace("<UDIM>", str(tile.number)).replace("<UVTILE>", f"u{u}_v{v}"))
+        if not all(os.path.exists(file) for file in files):
+            missing.add("//" + os.path.relpath(full, folder).replace(os.sep, "/") if path.startswith("//") else path)
+    if missing:
+        names = sorted(missing)
+        more = f" and {len(names) - 20} more" if len(names) > 20 else ""
+        print("rendr: the scene uses files that aren't on this machine, so they're missing from the render: " + ", ".join(names[:20]) + more, flush=True)
+
+
 def render_frames():
+    report_missing()
     use_gpu()
     print(f"RENDR_FRAMES {start} {end} {step}", flush=True)
     settings = render.image_settings
@@ -136,6 +166,7 @@ def encode(video_dir):
 def still(path, max_samples):
     """One frame as a PNG at path: `first`, or "-" for the scene's current frame. Cycles at most max_samples, so a
     scene set up for its final render previews quickly."""
+    report_missing()
     use_gpu()
     if render.engine == "CYCLES":
         scene.cycles.samples = min(scene.cycles.samples, int(max_samples))

@@ -4,6 +4,7 @@ export { coreDir, setCoreDir } from "./paths.ts";
 
 // Blender on this computer
 export { LocalBlenderPacker, type ScenePacker } from "./blender/pack.ts";
+export { LocalBlenderScenes, type SceneReader } from "./blender/scenes.ts";
 export { blenderScriptsDir, findBlender, runBlenderScript } from "./blender/runner.ts";
 
 // Scenes: inspection and pre-render checks
@@ -92,18 +93,20 @@ export {
   formatGpuTaskPlan,
   formatProjectCancel,
   formatProjectPlan,
+  formatProjectFiles,
+  formatProjectRemoved,
   formatProjectRun,
   formatProjectStart,
   formatProjectStop,
   formatProjectUpload,
 } from "./project/format.ts";
-export { isProjectPath, localFiles, type FilesManifest, type LocalFile } from "./project/files.ts";
 export {
   CloudProjects,
   type CloudProjectsDeps,
   type CloudProjectsOptions,
   type FrameSpan,
   type ProjectCancel,
+  type ProjectFiles,
   type ProjectPlan,
   type ProjectRecord,
   type ProjectRender,

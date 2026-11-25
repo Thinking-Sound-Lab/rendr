@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import {
   formatProjectCancel,
+  formatProjectFiles,
+  formatProjectRemoved,
   formatProjectRun,
   formatProjectStart,
   formatProjectStop,
@@ -137,17 +139,17 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
     {
       title: "Upload files a cloud project's scene uses",
       description:
-        "Upload a file, or a folder with everything in it, from this computer to the project: linked .blend files " +
-        "(characters, props, sets), textures, HDRIs, caches. Each file keeps its path relative to the folder (under `to` " +
-        "if given), and every step's Blender finds it at that path beside the scene: link or append from //<path>, and a " +
-        "scene that already uses files by relative paths finds them as it is. Hidden files and .blend1 backups are left " +
-        "out. Files the project already has, unchanged, aren't sent again. A large upload stops before the call's time " +
-        "runs out and says what's left: call again with the same arguments to send the rest. Starts no machine; ask the " +
-        "user before uploading their files.",
+        "Upload a file, or a folder with everything in it, from this computer to the project, for scripts to link or " +
+        "append: .blend files (characters, props, sets), textures, HDRIs. A project started from a .blend already has " +
+        "the files that scene uses. Each file keeps its path relative to the folder (in `to` if given), and every step's " +
+        "Blender finds it at that path relative to the scene's folder: link or append from //<path>. Hidden files, .blend1 " +
+        "backups and the project's own scene are left out, and files the project already has, unchanged, aren't sent " +
+        "again. A large upload stops before the call's time runs out and says what's left: call again with the same " +
+        "arguments to send the rest. Starts no machine; ask the user before uploading their files.",
       inputSchema: {
         projectId: z.string().describe("Project id"),
         path: z.string().describe("The file or folder to upload, as an absolute path"),
-        to: z.string().optional().describe("Folder in the project to put the files in, relative to the scene's folder, like assets/chars. Omit for beside the scene"),
+        to: z.string().optional().describe("Folder to put the files in, relative to the scene's folder, like chars or ../assets. Omit for beside the scene"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
@@ -156,6 +158,47 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       try {
         if (!isAbsolute(path)) return failure(new Error(`"${path}" isn't an absolute path. Pass the full path of the file or folder to upload.`));
         return text(formatProjectUpload(await projects().upload(projectId, path, { into: to, waitMs: waitLeft(began) })));
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "project_files",
+    {
+      title: "List a cloud project's uploaded files",
+      description:
+        "The files uploaded to the project (project_init from a .blend, project_upload), by their path from the top of " +
+        "its files, with the scene's folder among them, so a script knows what it can link or append. Free to call.",
+      inputSchema: { projectId: z.string().describe("Project id") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ projectId }) => {
+      try {
+        return text(formatProjectFiles(await projects().files(projectId)));
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "project_remove_files",
+    {
+      title: "Take files out of a cloud project",
+      description:
+        "Take uploaded files out of the project: each path, or everything in it if it's a folder, as project_files lists " +
+        "them. They're deleted from storage, and the machine deletes its copies at its next step. Ask the user first.",
+      inputSchema: {
+        projectId: z.string().describe("Project id"),
+        paths: z.array(z.string()).min(1).describe("Files or folders, as project_files lists them"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ projectId, paths }) => {
+      try {
+        return text(formatProjectRemoved(await projects().removeFiles(projectId, paths)));
       } catch (error) {
         return failure(error);
       }
@@ -173,9 +216,9 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
         MACHINE +
         " Confirm with the user first. Never run Blender on this computer. Returns the project id and, if the machine " +
         "finished in time, that the scene is saved. With projectId, makes the scene of a project whose init didn't save one. " +
-        "With `from`, the scene is instead that .blend from this computer, uploaded as it is, and no machine starts; then " +
-        "upload the files it uses with project_upload. If its upload doesn't finish in time, call again with the projectId " +
-        "it gives and the same `from` to carry on.",
+        "With `from`, the scene is instead that .blend from this computer: rendr reads it with this computer's Blender " +
+        "(headless, its scripts off) and uploads it and every file it uses, and no machine starts. If its upload doesn't " +
+        "finish in time, call again with the projectId it gives and the same `from` to carry on.",
       inputSchema: {
         name: z.string().optional().describe("Project name. Default: Untitled"),
         projectId: z.string().optional().describe("An existing project with no scene, to make its scene again"),
@@ -192,7 +235,7 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
         if (from !== undefined) {
           if (!isAbsolute(from)) return failure(new Error(`"${from}" isn't an absolute path. Pass the full path of the .blend.`));
           const start = await cloud.initFrom(from, { name, projectId, machine, waitMs: waitLeft(began) });
-          if (!start.runId) return text(formatProjectStart(start));
+          if (!start.done) return text(formatProjectStart(start));
           started = { projectId: start.projectId, runId: start.runId };
         } else {
           started = await cloud.init(name, undefined, projectId, machine);

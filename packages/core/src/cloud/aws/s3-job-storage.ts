@@ -5,10 +5,10 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import {
-  AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateBucketCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadBucketCommand,
   ListMultipartUploadsCommand,
@@ -120,19 +120,21 @@ export class S3JobStorage implements JobStorage {
   }
 
   /**
-   * A small file goes up in one request. A big one goes up in parts, each with its SHA-256, a few at a time. Stopped,
-   * the parts stay in S3, and the next upload of the file to the key lists them and sends only the ones it doesn't
-   * find there with the same SHA-256: a file that changed since starts again. S3 deletes the parts of an upload
-   * nobody finished after a few days (LIFECYCLE).
+   * A small file goes up in one request. A big one goes up in parts, a few at a time, each with the SHA-256 of what was
+   * read for it. With `resume`, a stopped upload's parts stay in S3, and the next upload of the file to the key lists
+   * them and sends only those it doesn't find there with the same size and SHA-256: a file that changed since starts
+   * again, and so does one whose listing S3 refuses (a login allowed to upload but not to list uploads). S3 deletes the
+   * parts of an upload nobody finished after a few days (LIFECYCLE).
    */
-  async upload(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+  async upload(key: string, file: string, options: { signal?: AbortSignal; resume?: boolean } = {}): Promise<void> {
     const { bucket, owner } = await this.#bucket();
     const { signal } = options;
     const size = statSync(file).size;
     const partBytes = Math.max(PART_BYTES, Math.ceil(size / MAX_PARTS));
+    const sizeOf = (part: number) => Math.min(partBytes, size - (part - 1) * partBytes);
     const handle = await open(file, "r");
     try {
-      const read = (part: number) => readPart(handle, file, (part - 1) * partBytes, Math.min(partBytes, size - (part - 1) * partBytes));
+      const read = (part: number) => readPart(handle, file, (part - 1) * partBytes, sizeOf(part));
       if (size <= partBytes) {
         const body = await read(1);
         await call(this.#settings, "upload to S3", () =>
@@ -141,16 +143,21 @@ export class S3JobStorage implements JobStorage {
         return;
       }
 
-      const sums: string[] = [];
-      for (let part = 1; part <= Math.ceil(size / partBytes); part++) {
-        signal?.throwIfAborted();
-        sums.push(createHash("sha256").update(await read(part)).digest("base64"));
+      const count = Math.ceil(size / partBytes);
+      let resumed: { uploadId: string; parts: SentPart[] } | undefined;
+      if (options.resume) {
+        // A part S3 has counts only if it's what this file has there now.
+        const fits = async (part: SentPart) => part.number <= count && part.size === sizeOf(part.number) && part.sha256 === sha256(await read(part.number));
+        try {
+          resumed = await this.#resumable(bucket, owner, key, fits, signal);
+        } catch (error) {
+          signal?.throwIfAborted();
+          void error; // Listing isn't needed to upload: start again.
+        }
       }
-      const sizeOf = (part: number) => Math.min(partBytes, size - (part - 1) * partBytes);
-      const sent = new Map<number, string>();
-      const resumed = await this.#resumable(bucket, owner, key, (part) => sent.set(part.number, part.etag), (part) => part.sha256 === sums[part.number - 1] && part.size === sizeOf(part.number));
+      const sent = new Map<number, { etag: string; sha256: string }>(resumed?.parts.map((part) => [part.number, { etag: part.etag, sha256: part.sha256 }]));
       const uploadId =
-        resumed ??
+        resumed?.uploadId ??
         (
           await call(this.#settings, "upload to S3", () =>
             this.#s3.send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key, ChecksumAlgorithm: "SHA256", ExpectedBucketOwner: owner }), { abortSignal: signal }),
@@ -158,14 +165,15 @@ export class S3JobStorage implements JobStorage {
         ).UploadId;
       if (!uploadId) throw new Error("S3 didn't start the upload");
 
-      const queue = sums.map((_, index) => index + 1).filter((part) => !sent.has(part));
+      const queue = Array.from({ length: count }, (_, index) => index + 1).filter((part) => !sent.has(part));
       let failed = false;
       const worker = async () => {
         for (let part = queue.shift(); part !== undefined && !failed; part = queue.shift()) {
           try {
             signal?.throwIfAborted();
-            const body = await read(part);
             const number = part;
+            const body = await read(number);
+            const sum = sha256(body);
             const result = await call(this.#settings, "upload to S3", () =>
               this.#s3.send(
                 new UploadPartCommand({
@@ -175,13 +183,13 @@ export class S3JobStorage implements JobStorage {
                   PartNumber: number,
                   Body: body,
                   ChecksumAlgorithm: "SHA256",
-                  ChecksumSHA256: sums[number - 1],
+                  ChecksumSHA256: sum,
                   ExpectedBucketOwner: owner,
                 }),
                 { abortSignal: signal },
               ),
             );
-            sent.set(number, result.ETag ?? "");
+            sent.set(number, { etag: result.ETag ?? "", sha256: sum });
           } catch (error) {
             failed = true; // The other workers stop taking parts: what's sent is kept for the next upload.
             throw error;
@@ -191,7 +199,7 @@ export class S3JobStorage implements JobStorage {
       await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, queue.length) }, worker));
 
       // Not stopped by the signal: finishing takes a moment, and an upload stopped here would start again next time.
-      const parts = [...sent].sort(([a], [b]) => a - b).map(([PartNumber, ETag]) => ({ PartNumber, ETag, ChecksumSHA256: sums[PartNumber - 1] }));
+      const parts = [...sent].sort(([a], [b]) => a - b).map(([PartNumber, part]) => ({ PartNumber, ETag: part.etag, ChecksumSHA256: part.sha256 }));
       await call(this.#settings, "upload to S3", () =>
         this.#s3.send(new CompleteMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId: uploadId, MultipartUpload: { Parts: parts }, ExpectedBucketOwner: owner })),
       );
@@ -201,18 +209,18 @@ export class S3JobStorage implements JobStorage {
   }
 
   /**
-   * The newest unfinished upload of `key` whose parts all pass `fits`, after handing each of its parts to `found`.
-   * Others are left for S3 to delete (LIFECYCLE): one may be another upload's that's still going.
+   * The newest unfinished upload of `key` whose parts all pass `fits`, with its parts. Others are left for S3 to delete
+   * (LIFECYCLE): one may be another upload's that's still going.
    */
   async #resumable(
     bucket: string,
     owner: string,
     key: string,
-    found: (part: SentPart) => void,
-    fits: (part: SentPart) => boolean,
-  ): Promise<string | undefined> {
+    fits: (part: SentPart) => Promise<boolean>,
+    signal: AbortSignal | undefined,
+  ): Promise<{ uploadId: string; parts: SentPart[] } | undefined> {
     const listed = await call(this.#settings, "list S3 uploads", () =>
-      this.#s3.send(new ListMultipartUploadsCommand({ Bucket: bucket, Prefix: key, ExpectedBucketOwner: owner })),
+      this.#s3.send(new ListMultipartUploadsCommand({ Bucket: bucket, Prefix: key, ExpectedBucketOwner: owner }), { abortSignal: signal }),
     );
     const uploads = (listed.Uploads ?? [])
       .filter((upload) => upload.Key === key && upload.UploadId)
@@ -222,17 +230,24 @@ export class S3JobStorage implements JobStorage {
       let marker: string | undefined;
       do {
         const page = await call(this.#settings, "list S3 uploads", () =>
-          this.#s3.send(new ListPartsCommand({ Bucket: bucket, Key: key, UploadId: upload.UploadId, PartNumberMarker: marker, ExpectedBucketOwner: owner })),
+          this.#s3.send(new ListPartsCommand({ Bucket: bucket, Key: key, UploadId: upload.UploadId, PartNumberMarker: marker, ExpectedBucketOwner: owner }), {
+            abortSignal: signal,
+          }),
         );
         for (const part of page.Parts ?? []) {
           parts.push({ number: part.PartNumber ?? 0, etag: part.ETag ?? "", size: part.Size ?? -1, sha256: part.ChecksumSHA256 ?? "" });
         }
         marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
       } while (marker);
-      if (parts.every(fits)) {
-        parts.forEach(found);
-        return upload.UploadId;
+      let all = true;
+      for (const part of parts) {
+        signal?.throwIfAborted();
+        if (!(await fits(part))) {
+          all = false;
+          break;
+        }
       }
+      if (all) return { uploadId: upload.UploadId!, parts };
     }
     return undefined;
   }
@@ -292,6 +307,19 @@ export class S3JobStorage implements JobStorage {
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token);
     return files;
+  }
+
+  async remove(keys: string[]): Promise<void> {
+    const { bucket, owner } = await this.#bucket();
+    // S3 deletes up to 1,000 at once.
+    for (let at = 0; at < keys.length; at += 1000) {
+      const batch = keys.slice(at, at + 1000);
+      const result = await call(this.#settings, "delete from S3", () =>
+        this.#s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true }, ExpectedBucketOwner: owner })),
+      );
+      const [first] = result.Errors ?? [];
+      if (first) throw new CloudError("permission", `S3 didn't delete ${first.Key}: ${first.Message ?? first.Code ?? "unknown error"}`);
+    }
   }
 
   async download(key: string, file: string, options: { signal?: AbortSignal } = {}): Promise<void> {
@@ -368,6 +396,11 @@ interface SentPart {
   size: number;
   /** Base64, as S3 gives it. */
   sha256: string;
+}
+
+/** Base64, as S3 takes it. */
+function sha256(data: Buffer): string {
+  return createHash("sha256").update(data).digest("base64");
 }
 
 /** `length` bytes of the file from `start`. */

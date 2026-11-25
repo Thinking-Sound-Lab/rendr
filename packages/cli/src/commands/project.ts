@@ -6,7 +6,9 @@ import { parseArgs } from "node:util";
 import {
   createGpu,
   formatProjectCancel,
+  formatProjectFiles,
   formatProjectPlan,
+  formatProjectRemoved,
   formatProjectRun,
   formatProjectStart,
   formatProjectStop,
@@ -25,20 +27,22 @@ A project is a single scene in rendr's storage. Blender runs on the project's GP
 rendr's image, never on this computer. The first step starts the machine (a few minutes); it stays on for
 the next steps and switches itself off after its idle minutes with nothing to do. It's billed the whole time
 it's on: \`rendr project stop <id>\` switches it off now. Each step is a fresh Blender on the saved scene,
-with the files uploaded to the project beside it. Files a script loads from anywhere else are packed into
-the scene. Previews and renders use the GPU and the scene's own engine. Another step is refused while the
-latest run is still going.
+with the files uploaded to the project around it, at their paths relative to the scene's folder. Files a
+script loads from anywhere else are packed into the scene. Previews and renders use the GPU and the scene's
+own engine. Another step is refused while the latest run is still going.
 
 Usage
   rendr project init [--name <name>]              What creating a project would start. Starts nothing
   rendr project init --yes [--no-wait]            Create the project and its empty scene
   rendr project init <id> --yes [--no-wait]       Make the scene of a project whose init didn't save one
   rendr project init [<id>] --from <file.blend> --yes
-                                                  Start from a .blend on this computer: upload it as the
-                                                  scene. Starts no machine
+                                                  Start from a .blend on this computer: upload it and every
+                                                  file it uses (this computer's Blender reads it, headless,
+                                                  scripts off). Starts no machine
   rendr project upload <id> <file|folder> [--to <folder>]
-                                                  Upload files the scene uses (linked .blend files, textures),
-                                                  at their paths relative to the folder. Starts no machine
+                                                  Upload more files for scripts to link or append, at their
+                                                  paths relative to the folder. Starts no machine
+  rendr project files <id> [--remove <path>]...   List the project's uploaded files, or take some out
   rendr project exec <id> --script <file.py>      What running that script would start
   rendr project exec <id> --script <file.py> --yes [--no-wait]
                                                   Run it in headless Blender and save the scene
@@ -54,7 +58,9 @@ Usage
 Options
   --name <name>      Name for a new project (default: Untitled)
   --from <file>      The .blend to start the project from, uploaded as it is
-  --to <folder>      Where the uploaded files go, relative to the scene's folder (default: beside the scene)
+  --to <folder>      Where the uploaded files go, relative to the scene's folder, like chars or ../assets
+                     (default: beside the scene)
+  --remove <path>    A file or folder to take out of the project, as \`rendr project files\` lists it
   --script <file>    Blender Python to run. bpy is available; the scene is saved afterwards
   --frame <n>        Preview this frame instead of the scene's current frame
   --frames <a>-<b>   Render these frames instead of the scene's range
@@ -89,6 +95,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
       name: { type: "string" },
       from: { type: "string" },
       to: { type: "string" },
+      remove: { type: "string", multiple: true },
       script: { type: "string" },
       frame: { type: "string" },
       frames: { type: "string" },
@@ -107,12 +114,20 @@ export async function projectCommand(argv: string[]): Promise<number> {
     process.stdout.write(PROJECT_HELP);
     return action || values.help ? 0 : 2;
   }
-  if (!["init", "exec", "preview", "render", "status", "cancel", "stop", "pull", "upload"].includes(action) || positionals.length > (action === "upload" ? 3 : 2)) {
+  if (!["init", "exec", "preview", "render", "status", "cancel", "stop", "pull", "upload", "files"].includes(action) || positionals.length > (action === "upload" ? 3 : 2)) {
     process.stderr.write(`Unknown project command "${action}".\n\n${PROJECT_HELP}`);
     return 2;
   }
-  if ((values.from !== undefined && action !== "init") || (values.to !== undefined && action !== "upload")) {
-    process.stderr.write(`${values.from !== undefined ? "--from goes with rendr project init" : "--to goes with rendr project upload"}.\n\n${PROJECT_HELP}`);
+  const misplaced =
+    values.from !== undefined && action !== "init"
+      ? "--from goes with rendr project init"
+      : values.to !== undefined && action !== "upload"
+        ? "--to goes with rendr project upload"
+        : values.remove !== undefined && action !== "files"
+          ? "--remove goes with rendr project files"
+          : undefined;
+  if (misplaced) {
+    process.stderr.write(`${misplaced}.\n\n${PROJECT_HELP}`);
     return 2;
   }
   if (action === "upload" && !source) {
@@ -155,6 +170,16 @@ export async function projectCommand(argv: string[]): Promise<number> {
     report(values.json, upload, formatProjectUpload(upload));
     return 0;
   }
+  if (action === "files") {
+    if (values.remove?.length) {
+      const removed = await projects.removeFiles(id!, values.remove);
+      report(values.json, removed, formatProjectRemoved(removed));
+    } else {
+      const files = await projects.files(id!);
+      report(values.json, files, formatProjectFiles(files));
+    }
+    return 0;
+  }
   if (action === "pull") {
     const file = values.out ?? join(homedir(), ".rendr", "projects", id!, "scene.blend");
     await projects.pull(id!, file);
@@ -180,7 +205,7 @@ export async function projectCommand(argv: string[]): Promise<number> {
   let started: { projectId: string; runId: string };
   if (action === "init" && values.from !== undefined) {
     const start = await projects.initFrom(values.from, { name: values.name, projectId: id, machine, waitMs: commandWaitLeft(), onProgress: progress });
-    if (!start.runId) {
+    if (!start.done) {
       report(values.json, start, formatProjectStart(start));
       return 0;
     }

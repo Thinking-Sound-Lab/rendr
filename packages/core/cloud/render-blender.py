@@ -68,19 +68,28 @@ def use_gpu():
 
 
 def report_missing():
-    """Names the files the scene uses that aren't on this machine: they'd render as missing (pink, or not there)."""
-    files = [image for image in bpy.data.images if image.source in {"FILE", "SEQUENCE", "MOVIE", "TILED"}]
+    """Names the files the scene uses that aren't on this machine: they'd render as missing (pink, or not there). A
+    relative path is named from the scene's folder, even one a linked .blend keeps from its own."""
+    folder = os.path.dirname(os.path.realpath(bpy.data.filepath))
+    used = [image for image in bpy.data.images if image.source in {"FILE", "SEQUENCE", "MOVIE", "TILED"}]
     for items in (bpy.data.libraries, bpy.data.sounds, bpy.data.fonts, bpy.data.volumes, bpy.data.movieclips, bpy.data.cache_files):
-        files += list(items)
+        used += list(items)
     missing = set()
-    for item in files:
+    for item in used:
         path = item.filepath
-        if not path or path == "<builtin>" or getattr(item, "packed_file", None) or "<UDIM>" in path or "<UVTILE>" in path:
+        if not path or path == "<builtin>" or getattr(item, "packed_file", None):
             continue
         # A .blend linked through another one has its path relative to the scene, as Blender keeps it.
         base = None if isinstance(item, bpy.types.Library) else item.library
-        if not os.path.exists(bpy.path.abspath(path, library=base)):
-            missing.add(path)
+        full = os.path.realpath(bpy.path.abspath(path, library=base))
+        files = [full]
+        if isinstance(item, bpy.types.Image) and item.source == "TILED":
+            files = []
+            for tile in item.tiles:
+                u, v = (tile.number - 1001) % 10 + 1, (tile.number - 1001) // 10 + 1
+                files.append(full.replace("<UDIM>", str(tile.number)).replace("<UVTILE>", f"u{u}_v{v}"))
+        if not all(os.path.exists(file) for file in files):
+            missing.add("//" + os.path.relpath(full, folder).replace(os.sep, "/") if path.startswith("//") else path)
     if missing:
         names = sorted(missing)
         more = f" and {len(names) - 20} more" if len(names) > 20 else ""

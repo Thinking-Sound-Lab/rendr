@@ -26,6 +26,7 @@ const TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 const RUNTIME_FILES = [
   "blender/inspect_scene.py",
   "blender/pack_scene.py",
+  "blender/relink_scene.py",
   "cloud/bootstrap.sh",
   "cloud/render-job.sh",
   "cloud/render-blender.py",

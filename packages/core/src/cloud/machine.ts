@@ -110,10 +110,11 @@ export interface JobStorage {
    */
   prepare(routeId: string): Promise<string>;
   /**
-   * Uploads file to key. A big file goes up in parts: an upload stopped by `signal` keeps the parts it sent, and the
-   * next upload of the same file to the same key carries on from them (starting again if the file changed since).
+   * Uploads file to key. A big file goes up in parts. With `resume`, an upload stopped by `signal` keeps the parts it
+   * sent, and the next upload of the same file to the same key carries on from them (starting again if the file
+   * changed since). Without it, nothing is looked up first: for keys that are never uploaded twice.
    */
-  upload(key: string, file: string, options?: { signal?: AbortSignal }): Promise<void>;
+  upload(key: string, file: string, options?: { signal?: AbortSignal; resume?: boolean }): Promise<void>;
   write(key: string, text: string): Promise<void>;
   /** Undefined when there's no such file. */
   read(key: string): Promise<string | undefined>;
@@ -126,6 +127,8 @@ export interface JobStorage {
    */
   writeIf(key: string, text: string, version: string | undefined): Promise<boolean>;
   list(prefix: string): Promise<StoredFile[]>;
+  /** Deletes these files. One that isn't there is no error. */
+  remove(keys: string[]): Promise<void>;
   /**
    * Downloads key to file. Until it's complete it's file + ".part"; a download stopped by `signal` leaves that, and the
    * next download of the same key to the same file carries on from it (starting again if the file changed since).

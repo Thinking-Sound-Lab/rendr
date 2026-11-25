@@ -70,10 +70,13 @@ function put(key: string, text: string): void {
   writeFileSync(project(key), text);
 }
 
+/** The project's record, beyond its id and latest run: its scene's folder, for one. */
+let projectExtra: Record<string, unknown> = {};
+
 /** What rendr does to hand the machine a step: the run's files, then the project naming it. */
 function hand(run: string, action: string, extra: Record<string, unknown> = {}, owner = ME): void {
   put(`runs/${run}/run.json`, JSON.stringify({ id: run, projectId: "p-1", action, machineId: owner, ...extra }));
-  put("project.json", JSON.stringify({ id: "p-1", latestRun: run }));
+  put("project.json", JSON.stringify({ id: "p-1", latestRun: run, ...projectExtra }));
 }
 
 /** The run's status once the machine has finished it. */
@@ -252,8 +255,10 @@ test("the project's uploaded files are beside the scene: linked, not packed, and
   hand("r-20", "exec");
   assert.equal(await finished("r-20"), "done");
   const said = readFileSync(project("runs/r-20/stdout"), "utf8");
+  assert.match(said, /^rendr: /, "what rendr noticed comes first, whatever Blender printed after it");
   assert.match(said, /rendr: the scene uses files that aren't on this machine: \/\/tex\/ghost\.png\. Upload them with rendr project upload/);
   assert.doesNotMatch(said, /aren't on this machine: [^\n]*(mia|wood)/);
+  assert.match(readFileSync(project("runs/r-20/notes"), "utf8"), /rendr: the scene uses files that aren't on this machine: \/\/tex\/ghost\.png/, "and status reads it on its own");
 
   const look = [
     "import bpy",
@@ -280,11 +285,88 @@ test("the project's uploaded files are beside the scene: linked, not packed, and
   assert.equal(await finished("r-23"), "done");
   assert.match(readFileSync(project("runs/r-23/stdout"), "utf8"), /rendr: the scene uses files that aren't on this machine, so they're missing from the render: \/\/tex\/ghost\.png/);
 
+  // A script that saves over a project's file: the change is noted, and the next step has the uploaded copy again.
+  put("runs/r-25/script.py", "import bpy\nopen(bpy.path.abspath('//tex/wood.png'), 'wb').write(b'painted')\n");
+  hand("r-25", "exec");
+  assert.equal(await finished("r-25"), "done");
+  assert.match(readFileSync(project("runs/r-25/stdout"), "utf8"), /rendr: the script changed the project's files \/\/tex\/wood\.png on this machine/);
+  put("runs/r-26/script.py", "import bpy\nprint('RENDR_WOOD_BYTES', open(bpy.path.abspath('//tex/wood.png'), 'rb').read() == open(bpy.path.abspath('//tex/wood.png'), 'rb').read() and open(bpy.path.abspath('//tex/wood.png'), 'rb').read()[:4])\n");
+  hand("r-26", "exec");
+  assert.equal(await finished("r-26"), "done");
+  assert.match(readFileSync(project("runs/r-26/stdout"), "utf8"), /RENDR_WOOD_BYTES b'\\x89PNG'/);
+
+  // A file taken out of the project goes from the machine; a file where others need a folder is skipped, not fatal.
+  delete uploaded["tex/wood.png"];
+  uploaded["clash"] = { size: 1, sha256: "x" };
+  uploaded["clash/inside.png"] = { size: 1, sha256: "y" };
+  put("files/clash/inside.png", "y");
+  put("files.json", JSON.stringify({ files: uploaded }));
+  put("runs/r-27/script.py", "import bpy, os\nprint('RENDR_GONE', os.path.exists(bpy.path.abspath('//tex/wood.png')), os.path.exists(bpy.path.abspath('//clash/inside.png')))\n");
+  hand("r-27", "exec");
+  assert.equal(await finished("r-27"), "done");
+  const after = readFileSync(project("runs/r-27/stdout"), "utf8");
+  assert.match(after, /RENDR_GONE False True/);
+  assert.match(after, /rendr: skipped the project's file clash: files are in a folder of that name/);
+  for (const path of ["clash", "clash/inside.png"]) delete uploaded[path];
+  put("files.json", JSON.stringify({ files: uploaded }));
+
+  // UDIM tiles a script downloads are packed in, though the project has files of its own.
+  put(
+    "runs/r-28/script.py",
+    [
+      "import bpy, os, tempfile",
+      "folder = tempfile.mkdtemp()",
+      "for number in (1001, 1002):",
+      "    tile = bpy.data.images.new(f'tile{number}', 4, 4)",
+      "    tile.filepath_raw = os.path.join(folder, f'skin.{number}.png')",
+      "    tile.file_format = 'PNG'",
+      "    tile.save()",
+      "    bpy.data.images.remove(tile)",
+      "skin = bpy.data.images.load(os.path.join(folder, 'skin.1001.png'))",
+      "skin.source = 'TILED'",
+      "skin.name = 'skin'",
+      "skin.use_fake_user = True",
+    ].join("\n"),
+  );
+  hand("r-28", "exec");
+  assert.equal(await finished("r-28"), "done");
+  put("runs/r-29/script.py", "import bpy\nprint('RENDR_TILES', len(bpy.data.images['skin'].packed_files))\n");
+  hand("r-29", "exec");
+  assert.equal(await finished("r-29"), "done");
+  assert.match(readFileSync(project("runs/r-29/stdout"), "utf8"), /RENDR_TILES 2/);
+
   // A scene uploaded from the user's computer is a run with nothing for a machine to do.
   put("runs/r-24/run.json", JSON.stringify({ id: "r-24", projectId: "p-1", action: "init", from: "square.blend" }));
   put("project.json", JSON.stringify({ id: "p-1", latestRun: "r-24" }));
   await new Promise((resolve) => setTimeout(resolve, 3000));
   assert.equal(existsSync(project("runs/r-24/status")), false);
+});
+
+test("a scene in a folder of the project's files finds the files above it", { skip }, async () => {
+  // The project started from shots/sh010.blend, which links ../assets/mia.blend.
+  projectExtra = { sceneDir: "shots" };
+  upload("assets/mia.blend", character(["MiaBody"]).blend);
+  put(
+    "runs/r-30/script.py",
+    [
+      "import bpy, os",
+      "with bpy.data.libraries.load('//../assets/mia.blend', link=True, relative=True) as (source, linked):",
+      "    linked.collections = ['Mia']",
+      "bpy.context.scene.collection.children.link(linked.collections[0])",
+      "print('RENDR_WHERE', os.path.basename(os.path.dirname(bpy.data.filepath)))",
+    ].join("\n"),
+  );
+  hand("r-30", "exec");
+  assert.equal(await finished("r-30"), "done");
+  const said = readFileSync(project("runs/r-30/stdout"), "utf8");
+  assert.match(said, /RENDR_WHERE shots/);
+  assert.doesNotMatch(said, /aren't on this machine: [^\n]*assets\/mia/);
+
+  put("runs/r-31/script.py", "import bpy\nprint('RENDR_LIBS', sorted(lib.filepath for lib in bpy.data.libraries))\n");
+  hand("r-31", "exec");
+  assert.equal(await finished("r-31"), "done");
+  assert.match(readFileSync(project("runs/r-31/stdout"), "utf8"), /RENDR_LIBS \[[^\]]*'\/\/\.\.\/assets\/mia\.blend'/);
+  projectExtra = {};
 });
 
 test("a machine that can't record how a run ended switches itself off, rather than leave the project waiting", { skip }, async () => {

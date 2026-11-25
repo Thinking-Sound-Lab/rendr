@@ -37,7 +37,8 @@ rendr project stop <id>                     # switch the machine off now. The sc
 Write `shot.py` as ordinary Blender Python (`import bpy`). rendr runs it against the project's scene and saves
 afterwards. Files the script loads from the machine's disk (a texture or HDRI it downloaded) are packed into the
 saved scene, because a later machine won't have this one's disk; Blender's output names any it couldn't pack. The
-project's uploaded files (below) aren't packed: every machine has them. A
+project's uploaded files (below) aren't packed: every machine has them. Lines starting `rendr:` are what rendr noticed,
+like files the scene uses that the machine doesn't have; status shows them while a render is still going. A
 preview and a render use the scene's own engine on the GPU (a preview at most 128 Cycles samples) and don't change
 the saved scene. A render uploads each frame as it's written; `rendr project status <id> --out <folder>` downloads
 them, or just the video if the scene saves one. Don't start another step while `rendr project status` says a run is
@@ -47,24 +48,29 @@ again. `rendr project pull <id> --out scene.blend` downloads the scene.
 
 ## Start from files on this computer
 
-When the user already has a .blend, or assets the scene needs (characters, props, sets, textures, HDRIs), upload
-them. Don't rebuild them, and don't open them in this computer's Blender.
+When the user already has a .blend, or assets the scene needs (characters, props, sets, textures, HDRIs), start from
+them. Don't rebuild them.
 
 ```bash
 rendr project init --from shot.blend                  # what it would upload. Starts nothing
-rendr project init --from shot.blend --yes            # a project whose scene is shot.blend, as it is. Starts no machine
-rendr project upload <id> ~/episode                   # every file in the folder, at its path relative to it
-rendr project upload <id> ~/assets/mia.blend --to chars    # one file, at chars/mia.blend
+rendr project init --from shot.blend --yes            # the scene and every file it uses. Starts no machine
+rendr project upload <id> ~/assets/dog.blend --to ../assets   # more files, for scripts to link or append
+rendr project files <id>                              # what the project has; --remove <path> takes some out
 ```
 
-Each step's Blender has the project's files beside the scene, at their paths. A scene that uses files by relative
-paths (`//chars/mia.blend`) finds them as it is, so upload the folder the .blend sits in. A script links or appends
-them the same way: `bpy.data.libraries.load("//chars/mia.blend", link=True, relative=True)`. They stay separate
-files, so a new version uploaded later is what the next step uses. Hidden files and .blend1 backups are left out,
-and files the project already has, unchanged, aren't sent again. An upload stops before 90 seconds and says what's
-left: run the same command again until nothing is. If a step says the scene uses files that aren't on the machine,
-upload them at those paths; for an absolute path (`/Users/...`), upload the file and have an exec script point the
-scene at it (`library.filepath = "//chars/mia.blend"`, the same for an image).
+`init --from` opens the scene in this computer's Blender, headless with its scripts off, only to read it: it finds
+every file the scene uses (linked .blend files, textures, caches) and uploads them with it, at their paths relative to
+the scene's folder, so `//../assets/mia.blend` works too. Files further away, and full paths, are put under `outside/`,
+and the uploaded copy of the scene points at them; the user's file isn't changed. It refuses a scene saved by a newer
+Blender than the cloud's, and names what it can't fix: files missing on this computer, and full paths inside a linked
+.blend. Show those to the user.
+
+Each step's Blender has the project's files at their paths. A script links or appends one by its path relative to the
+scene's folder: `bpy.data.libraries.load("//../assets/dog.blend", link=True, relative=True)`. They stay separate
+files, so a new version uploaded later is what the next step uses, and a script's changes to one don't last (save it
+under another name). `upload` leaves out hidden files, .blend1 backups and the project's own scene, and doesn't send
+files the project already has. Uploads stop before 90 seconds and say what's left: run the same command again until
+nothing is. If a step says the scene uses files that aren't on the machine, upload them at those paths.
 
 Steps wait up to 90 seconds. The first one, and a long render, take longer: use `--no-wait`, then `rendr project
 status <id>` until it is done. Add `--json` when you want the project id, the scene key and the paths as JSON.

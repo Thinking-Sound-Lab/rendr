@@ -18,6 +18,7 @@ export const TOOLS_WITHOUT_ASKING = [
   "gpu_status",
   "gpu_stop",
   "project_status",
+  "project_files",
   "project_cancel",
   "project_stop",
   "model_status",

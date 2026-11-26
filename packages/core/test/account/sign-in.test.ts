@@ -60,7 +60,7 @@ test("without a browser, login returns the link at once; once approved, the next
   assert.equal(mode(files.login), 0o600);
   assert.equal(mode(join(files.login, "..")), 0o700);
 
-  assert.equal(await services.logins.approve(first.userCode, MIA), "approved");
+  assert.equal(await services.logins.approve(first.userCode, MIA, { typedCode: first.userCode }), "approved");
   const second = await account.login({ waitMs: 90_000 });
   assert.deepEqual(second, { status: "signed-in", email: MIA.email, apiUrl: SITE, already: false });
   assert.equal(existsSync(files.login), false);
@@ -80,7 +80,7 @@ test("with a browser, login waits for the approval and polls at the server's pac
   let polls = 0;
   const approveOnThirdPoll = services.logins.poll.bind(services.logins);
   services.logins.poll = async (code) => {
-    if (++polls === 3) await services.logins.approve(shownCode(services), MIA);
+    if (++polls === 3) await services.logins.approve(shownCode(services), MIA, { typedCode: shownCode(services) });
     return approveOnThirdPoll(code);
   };
 
@@ -133,7 +133,7 @@ test("a denied sign-in fails with what to do, and the next login starts afresh",
 test("logout revokes the key on the server and forgets it here", async () => {
   const { services, files, account, deps } = setUp();
   await account.login({ waitMs: 0 });
-  await services.logins.approve(shownCode(services), MIA);
+  await services.logins.approve(shownCode(services), MIA, { typedCode: shownCode(services) });
   await account.login({ waitMs: 90_000 });
   const token: string = JSON.parse(readFileSync(files.credentials, "utf8")).token;
 
@@ -152,7 +152,7 @@ test("logout revokes the key on the server and forgets it here", async () => {
 test("a key revoked on the website makes login sign in again", async () => {
   const { services, account } = setUp();
   await account.login({ waitMs: 0 });
-  await services.logins.approve(shownCode(services), MIA);
+  await services.logins.approve(shownCode(services), MIA, { typedCode: shownCode(services) });
   await account.login({ waitMs: 90_000 });
   const [key] = await services.keys.list(MIA.id);
   assert.ok(key);
@@ -165,7 +165,7 @@ test("a key revoked on the website makes login sign in again", async () => {
 test("a sign-in belongs to its server: another address isn't signed in", async () => {
   const { services, account, deps } = setUp();
   await account.login({ waitMs: 0 });
-  await services.logins.approve(shownCode(services), MIA);
+  await services.logins.approve(shownCode(services), MIA, { typedCode: shownCode(services) });
   await account.login({ waitMs: 90_000 });
   await assert.rejects(new RendrAccount({ ...deps, apiUrl: "http://localhost:3000" }).whoami(), /isn't signed in to rendr \(http:\/\/localhost:3000\)/);
 });
@@ -193,4 +193,23 @@ test("a server that can't be reached says so", async () => {
     assert.match(error.message, /Couldn't reach rendr at https:\/\/rendr.test \(fetch failed\)/);
     return true;
   });
+});
+
+test("a poll still going at the deadline is stopped, so login never outlasts the agent's shell", async () => {
+  const { services, clock, deps } = setUp({ browser: true });
+  const server = serverFetch(services);
+  const account = new RendrAccount({
+    ...deps,
+    fetch: async (input, init) => {
+      if (String(input).endsWith("/api/device/token")) {
+        // The server hangs; meanwhile the command's deadline comes.
+        clock.time += 120_000;
+        init?.signal?.throwIfAborted();
+        return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+      }
+      return server(input, init);
+    },
+  });
+  const result = await account.login({ waitMs: 90_000 });
+  assert.equal(result.status, "waiting");
 });

@@ -8,6 +8,7 @@ interface DeviceLoginRow {
   code_hash: string;
   user_code: string;
   client: string;
+  requested_from: string | null;
   status: DeviceLoginStatus;
   user_id: string | null;
   created_at: string;
@@ -50,6 +51,7 @@ function deviceLogin(row: DeviceLoginRow): DeviceLogin {
     codeHash: row.code_hash,
     userCode: row.user_code,
     client: row.client,
+    requestedFrom: row.requested_from ?? undefined,
     status: row.status,
     userId: row.user_id ?? undefined,
     createdAt: time(row.created_at),
@@ -84,6 +86,7 @@ export class SupabaseAccountStore implements AccountStore {
         code_hash: login.codeHash,
         user_code: login.userCode,
         client: login.client,
+        requested_from: login.requestedFrom ?? null,
         status: login.status,
         user_id: login.userId ?? null,
         created_at: iso(login.createdAt),
@@ -123,6 +126,16 @@ export class SupabaseAccountStore implements AccountStore {
 
   async removeDeviceLogins(expiredBefore: number): Promise<void> {
     check(await this.#db.from("device_logins").delete().lt("expires_at", iso(expiredBefore)), "clear old sign-ins");
+  }
+
+  async countDeviceLogins(requestedFrom: string, since: number): Promise<number> {
+    const result = await this.#db
+      .from("device_logins")
+      .select("code_hash", { count: "exact", head: true })
+      .eq("requested_from", requestedFrom)
+      .gte("created_at", iso(since));
+    check(result, "count sign-ins");
+    return result.count ?? 0;
   }
 
   async addApiKey(key: Omit<ApiKey, "id">): Promise<ApiKey> {

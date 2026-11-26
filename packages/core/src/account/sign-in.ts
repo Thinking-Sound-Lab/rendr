@@ -7,6 +7,7 @@ import { systemClock, type Clock } from "../cloud/clock.ts";
 import { CloudError } from "../cloud/errors.ts";
 import type { MeResponse } from "./api.ts";
 import { RendrApi } from "./client.ts";
+import { isSafeWebAddress } from "../web-address.ts";
 import { DEVICE_LOGIN_MS } from "./device-login.ts";
 
 /** This computer's key for rendr, readable only by its owner. */
@@ -81,12 +82,11 @@ export class RendrAccount {
 
   /**
    * Signs in, or carries on with the sign-in an earlier call started. When it starts one and can't open the
-   * browser, it returns the link at once (for an agent to show) unless `waitAfterStart`; otherwise it waits
-   * up to `waitMs` for the approval.
+   * browser, it returns the link at once, for an agent to show; otherwise it waits for the approval until
+   * `waitMs` from now. No request outlasts that: a poll still going then is stopped, and it says to run again.
    */
   async login(options: {
     waitMs: number;
-    waitAfterStart?: boolean;
     openBrowser?: boolean;
     onProgress?: (message: string) => void;
   }): Promise<LoginResult> {
@@ -115,16 +115,25 @@ export class RendrAccount {
         pending = { apiUrl: this.apiUrl, ...start };
         writePrivate(this.#files.login, pending);
         started = true;
-        opened = options.openBrowser !== false && isWebAddress(start.verificationUrl) && this.#openBrowser(start.verificationUrl);
+        opened = options.openBrowser !== false && isSafeWebAddress(start.verificationUrl) && this.#openBrowser(start.verificationUrl);
         onProgress(
           opened
             ? `Opened the sign-in page in the browser. Approve it there if it shows the code ${start.userCode}.`
             : `To sign in, open ${start.verificationUrl} and approve it if it shows the code ${start.userCode}.`,
         );
-        if (!opened && !options.waitAfterStart) return waiting(pending, opened);
+        if (!opened) return waiting(pending, opened);
       }
 
-      const result = await this.#api().pollLogin(pending.deviceCode);
+      const left = deadline - this.#clock.now();
+      if (left <= 0) return waiting(pending, opened);
+      const stop = this.#clock.timeout(left);
+      let result;
+      try {
+        result = await this.#api().pollLogin(pending.deviceCode, stop);
+      } catch (error) {
+        if (stop.aborted) return waiting(pending, opened);
+        throw error;
+      }
       if (result.status === "approved") {
         writePrivate(this.#files.credentials, { apiUrl: this.apiUrl, token: result.token, email: result.email } satisfies Credentials);
         rmSync(this.#files.login, { force: true });
@@ -201,14 +210,6 @@ export class RendrAccount {
 
 function waiting(pending: PendingLogin, browserOpened: boolean): LoginResult {
   return { status: "waiting", userCode: pending.userCode, verificationUrl: pending.verificationUrl, expiresAt: pending.expiresAt, browserOpened };
-}
-
-function isWebAddress(url: string): boolean {
-  try {
-    return ["https:", "http:"].includes(new URL(url).protocol);
-  } catch {
-    return false;
-  }
 }
 
 /** The system's own opener. On Linux only with a display, where xdg-open could otherwise start a text browser. */

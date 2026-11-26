@@ -13,7 +13,7 @@ export {
   type VersionResponse,
 } from "./api.ts";
 export { API_KEY_PREFIX, ApiKeys, newSecret, sha256 } from "./api-keys.ts";
-export { DEVICE_LOGIN_MS, DeviceLogins, normalizeUserCode, POLL_SECONDS, type ApproveResult, type DeviceLoginStart, type DeviceLoginView, type PollResult } from "./device-login.ts";
+export { DEVICE_LOGIN_MS, DeviceLogins, normalizeUserCode, POLL_SECONDS, SIGN_INS_PER_ADDRESS, type ApproveResult, type DeviceLoginStart, type DeviceLoginView, type PollResult } from "./device-login.ts";
 export { formatUsd, MICROS_PER_USD } from "./money.ts";
 export { describeMe, describeVersions, pollDeviceLogin, revokeOwnKey, startDeviceLogin, type AccountServices, type RouteResult } from "./routes.ts";
 export type { Account, AccountStore, ApiKey, DeviceLogin, DeviceLoginStatus } from "./store.ts";

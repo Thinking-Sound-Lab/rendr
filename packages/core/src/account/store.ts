@@ -14,6 +14,8 @@ export interface DeviceLogin {
   userCode: string;
   /** What asked to sign in, like "rendr on studio-mac". The command says so, and nothing checks it. */
   client: string;
+  /** The internet address the sign-in was started from, when the server knows it. */
+  requestedFrom?: string;
   status: DeviceLoginStatus;
   /** Who approved it. */
   userId?: string;
@@ -58,6 +60,8 @@ export interface AccountStore {
   ): Promise<boolean>;
   /** Deletes the sign-ins that expired before `time`. */
   removeDeviceLogins(expiredBefore: number): Promise<void>;
+  /** How many sign-ins were started from this address since `since`. */
+  countDeviceLogins(requestedFrom: string, since: number): Promise<number>;
 
   addApiKey(key: Omit<ApiKey, "id">): Promise<ApiKey>;
   apiKeyByHash(keyHash: string): Promise<ApiKey | undefined>;

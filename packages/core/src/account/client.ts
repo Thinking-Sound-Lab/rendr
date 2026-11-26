@@ -35,8 +35,9 @@ export class RendrApi {
     return this.#json("POST", API_PATHS.device, { client });
   }
 
-  pollLogin(deviceCode: string): Promise<DeviceTokenResponse> {
-    return this.#json("POST", API_PATHS.deviceToken, { deviceCode });
+  /** `signal` stops the request early, e.g. at the command's deadline; the call then rejects with its reason. */
+  pollLogin(deviceCode: string, signal?: AbortSignal): Promise<DeviceTokenResponse> {
+    return this.#json("POST", API_PATHS.deviceToken, { deviceCode }, signal);
   }
 
   me(): Promise<MeResponse> {
@@ -55,12 +56,14 @@ export class RendrApi {
   async installScript(): Promise<string> {
     const response = await this.#send("GET", API_PATHS.install);
     const text = await response.text();
-    if (!response.ok || !text.startsWith("#!/bin/sh")) throw new Error(`rendr's website didn't give its installer (${response.status} ${response.statusText}).`);
+    if (!response.ok || !text.startsWith("#!/bin/sh")) {
+      throw new CloudError("update-failed", `rendr's website didn't give its installer (${response.status} ${response.statusText}). Try again in a minute.`);
+    }
     return text;
   }
 
-  async #json<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const response = await this.#send(method, path, body);
+  async #json<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    const response = await this.#send(method, path, body, signal);
     const text = await response.text();
     let json: unknown;
     try {
@@ -74,10 +77,11 @@ export class RendrApi {
       throw new CloudError("sign-in", message ?? "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`.");
     }
     if (response.status === 426) throw new CloudError("outdated", message ?? "This rendr is too old for rendr's server. Run `rendr update`.");
-    throw new Error(message ?? `rendr's server answered ${response.status} ${response.statusText} to ${method} ${path}`);
+    if (response.status === 429) throw new CloudError("busy", message ?? "rendr's server is getting too many requests from here. Wait a few minutes and try again.");
+    throw new CloudError("server", message ?? `rendr's server answered ${response.status} ${response.statusText} to ${method} ${path}. Try again in a minute.`);
   }
 
-  async #send(method: string, path: string, body?: unknown): Promise<Response> {
+  async #send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
     if (this.#token) headers.authorization = `Bearer ${this.#token}`;
@@ -92,9 +96,10 @@ export class RendrApi {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(REQUEST_MS),
+        signal: signal ? AbortSignal.any([AbortSignal.timeout(REQUEST_MS), signal]) : AbortSignal.timeout(REQUEST_MS),
       });
     } catch (error) {
+      if (signal?.aborted) throw signal.reason;
       throw new CloudError("unreachable", `Couldn't reach rendr at ${this.apiUrl} (${errorText(error)}). Check the internet connection and try again.`);
     }
     const latest = response.headers.get(LATEST_HEADER);

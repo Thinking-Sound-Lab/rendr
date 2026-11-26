@@ -6,29 +6,26 @@ import { pipeline } from "node:stream/promises";
 
 import {
   CompleteMultipartUploadCommand,
-  CreateBucketCommand,
   CreateMultipartUploadCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
-  HeadBucketCommand,
   ListMultipartUploadsCommand,
   ListObjectsV2Command,
   ListPartsCommand,
   PutBucketLifecycleConfigurationCommand,
   PutBucketPolicyCommand,
-  PutBucketTaggingCommand,
   PutObjectCommand,
   PutPublicAccessBlockCommand,
   UploadPartCommand,
-  type BucketLocationConstraint,
   type LifecycleRule,
   type S3Client,
 } from "@aws-sdk/client-s3";
-import { GetCallerIdentityCommand, type STSClient } from "@aws-sdk/client-sts";
+import type { STSClient } from "@aws-sdk/client-sts";
 
 import { CloudError } from "../errors.ts";
 import type { JobStorage, StoredFile } from "../machine.ts";
-import { call, explainAwsError, JOB_ROLE, TAGS, type AwsSettings } from "./session.ts";
+import { AwsAccount, bucketExists, createBucket } from "./s3-buckets.ts";
+import { call, explainAwsError, JOB_ROLE, type AwsSettings } from "./session.ts";
 
 /** Job files are deleted after this many days, so storage never piles up. */
 const KEEP_DAYS = 7;
@@ -65,28 +62,18 @@ const LIFECYCLE: LifecycleRule[] = [
  */
 export class S3JobStorage implements JobStorage {
   #s3: S3Client;
-  #sts: STSClient;
   #settings: AwsSettings;
-  #account: Promise<string> | undefined;
+  #account: AwsAccount;
 
   constructor(s3: S3Client, sts: STSClient, settings: AwsSettings) {
     this.#s3 = s3;
-    this.#sts = sts;
     this.#settings = settings;
+    this.#account = new AwsAccount(sts, settings);
   }
 
   async prepare(routeId: string): Promise<string> {
     const { bucket, owner } = await this.#bucket();
-    try {
-      await this.#s3.send(new HeadBucketCommand({ Bucket: bucket, ExpectedBucketOwner: owner }));
-    } catch (error) {
-      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-      if (status === 403) {
-        throw new CloudError("permission", `rendr's storage name ${bucket} belongs to another AWS account, so rendr won't use it.`);
-      }
-      if (status !== 404) throw error;
-      await this.#create(bucket);
-    }
+    if (!(await bucketExists(this.#s3, bucket, owner, this.#settings))) await this.#create(bucket);
 
     // Set every time: the endpoint can change, and this is the only statement rendr's bucket needs.
     const policy = {
@@ -352,39 +339,19 @@ export class S3JobStorage implements JobStorage {
   }
 
   async #create(bucket: string): Promise<void> {
-    const { region } = this.#settings;
-    await call(this.#settings, "create S3 buckets", () =>
+    await createBucket(this.#s3, bucket, JOB_ROLE, this.#settings);
+    await call(this.#settings, "configure S3 buckets", () =>
       this.#s3.send(
-        new CreateBucketCommand({
-          Bucket: bucket,
-          // us-east-1 is S3's default and refuses being named.
-          CreateBucketConfiguration: region === "us-east-1" ? undefined : { LocationConstraint: region as BucketLocationConstraint },
-        }),
-      ),
-    );
-    await call(this.#settings, "configure S3 buckets", async () => {
-      await this.#s3.send(
         new PutPublicAccessBlockCommand({
           Bucket: bucket,
           PublicAccessBlockConfiguration: { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true },
         }),
-      );
-      await this.#s3.send(new PutBucketTaggingCommand({ Bucket: bucket, Tagging: { TagSet: [{ Key: TAGS.role, Value: JOB_ROLE }] } }));
-    });
+      ),
+    );
   }
 
   async #bucket(): Promise<{ bucket: string; owner: string }> {
-    this.#account ??= call(this.#settings, "read your AWS account", () => this.#sts.send(new GetCallerIdentityCommand({}))).then(
-      (identity) => {
-        if (!identity.Account) throw new Error("AWS didn't say which account you're signed in to");
-        return identity.Account;
-      },
-      (error: unknown) => {
-        this.#account = undefined; // Try again next time, e.g. after signing in.
-        throw error;
-      },
-    );
-    const owner = await this.#account;
+    const owner = await this.#account.id();
     return { bucket: `rendr-${owner}-${this.#settings.region}`, owner };
   }
 }

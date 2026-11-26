@@ -45,9 +45,16 @@ export async function updateSession(request: NextRequest) {
   return response;
 }
 
-/** A redirect that still carries the refreshed session's cookies. */
+/**
+ * A redirect that still carries the refreshed session's cookies, and the headers that keep caches from storing
+ * them (which would hand one person's session to another).
+ */
 function redirectKeepingCookies(url: URL, from: NextResponse): NextResponse {
   const redirect = NextResponse.redirect(url);
   for (const cookie of from.cookies.getAll()) redirect.cookies.set(cookie);
+  for (const name of ["cache-control", "expires", "pragma"]) {
+    const value = from.headers.get(name);
+    if (value !== null) redirect.headers.set(name, value);
+  }
   return redirect;
 }

@@ -1,6 +1,6 @@
 import { checkClientVersion, LATEST_HEADER, VERSION_HEADER, type RouteResult } from "@rendr/core/account";
 
-import { latestCliVersion } from "./versions";
+import { latestCliVersionNow } from "./versions";
 
 /**
  * Runs a route of rendr's API, answering JSON, and a message rather than a page when something breaks. A rendr
@@ -13,7 +13,7 @@ export async function answer(
   options: { refuseOld?: boolean } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = { "cache-control": "no-store" };
-  const latest = await latestCliVersion();
+  const latest = latestCliVersionNow();
   if (latest) headers[LATEST_HEADER] = latest;
   try {
     const refusal = options.refuseOld === false ? undefined : checkClientVersion(request.headers.get(VERSION_HEADER));

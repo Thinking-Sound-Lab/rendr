@@ -18,9 +18,9 @@ function awsError(name: string, status: number, message = name) {
 }
 
 /** S3 as the downloads bucket sees it. */
-function s3(options: { bucket?: "none" | "ours" | "untagged" | "other-account"; blockPublic?: boolean } = {}) {
+function s3(options: { bucket?: "none" | "ours" | "untagged" | "other-account"; blockPublic?: boolean; files?: string[] } = {}) {
   let bucket = options.bucket ?? "none";
-  const objects = new Map<string, { body: string; contentType?: string; cacheControl?: string }>();
+  const objects = new Map<string, { body: string; contentType?: string; cacheControl?: string }>((options.files ?? []).map((key) => [key, { body: "x" }]));
   const calls: Array<{ name: string; input: Record<string, any> }> = [];
   const client = {
     async send(command: { input: Record<string, any>; constructor: { name: string } }) {
@@ -49,6 +49,8 @@ function s3(options: { bucket?: "none" | "ours" | "untagged" | "other-account"; 
             throw awsError("AccessDenied", 403, "... because public policies are blocked by the BlockPublicPolicy block public access setting.");
           }
           return {};
+        case "ListObjectsV2":
+          return { KeyCount: Math.min(objects.size, input.MaxKeys ?? 1000) };
         case "GetObject": {
           const object = objects.get(input.Key);
           if (!object) throw awsError("NoSuchKey", 404);
@@ -120,7 +122,7 @@ test("publishing the same build again only moves latest; a different build under
 
 test("a bucket of that name that isn't rendr's downloads is left alone", async () => {
   for (const bucket of ["untagged", "other-account"] as const) {
-    const fake = s3({ bucket });
+    const fake = s3({ bucket, files: ["someone-elses.txt"] });
     const downloads = new S3Downloads(fake.client, sts, { region: "us-east-1" });
     await assert.rejects(downloads.publish(release()), (error: Error) => error instanceof CloudError && error.code === "permission");
     assert.ok(!fake.names().some((name) => name.startsWith("Put") || name === "CreateBucket"));
@@ -132,4 +134,16 @@ test("an account that blocks public buckets gets told what to change", async () 
   const downloads = new S3Downloads(fake.client, sts, { region: "us-east-1" });
   await assert.rejects(downloads.publish(release()), /blocks public S3 buckets.*Block Public Access settings for this account/);
   assert.ok(!fake.names().includes("PutObject"));
+});
+
+test("a bucket a publish made but couldn't tag is taken over while it's empty", async () => {
+  const fake = s3({ bucket: "untagged" });
+  const downloads = new S3Downloads(fake.client, sts, { region: "us-east-1" });
+  const plan = await downloads.plan(release());
+  assert.equal(plan.createBucket, false);
+  assert.equal(plan.adoptBucket, true);
+  await downloads.publish(release());
+  assert.ok(fake.names().includes("PutBucketTagging"));
+  assert.ok(!fake.names().includes("CreateBucket"));
+  assert.equal(fake.objects.get("cli/latest")?.body, "0.2.0\n");
 });

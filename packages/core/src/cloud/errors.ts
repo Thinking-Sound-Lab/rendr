@@ -16,6 +16,8 @@ export type CloudErrorCode =
   | "download-failed"
   | "unreachable"
   | "outdated"
+  | "server"
+  | "update-failed"
   | "invalid";
 
 /**

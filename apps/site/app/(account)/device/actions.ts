@@ -4,6 +4,7 @@ import { normalizeUserCode } from "@rendr/core/account";
 import { redirect } from "next/navigation";
 
 import { accountServices } from "../../../lib/accounts";
+import { clientAddress } from "../../../lib/site";
 import { currentUser } from "../../../lib/user";
 
 async function decide(form: FormData, approve: boolean): Promise<never> {
@@ -11,7 +12,10 @@ async function decide(form: FormData, approve: boolean): Promise<never> {
   const user = await currentUser();
   if (!user) redirect(`/login?${new URLSearchParams({ next: `/device?code=${code}` })}`);
   const { logins } = accountServices();
-  const result = approve ? await logins.approve(code, user) : await logins.deny(code);
+  const typed = form.get("typed");
+  const result = approve
+    ? await logins.approve(code, user, { approverAddress: await clientAddress(), typedCode: typeof typed === "string" ? typed : undefined })
+    : await logins.deny(code);
   redirect(`/device?${new URLSearchParams({ code, result })}`);
 }
 

@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { createDownloads, loadConfig, type CliRelease } from "@rendr/core";
+import { createDownloads, isLoopbackAddress, isSafeWebAddress, loadConfig, type CliRelease } from "@rendr/core";
+
+import { TARGETS } from "./targets.ts";
 
 /*
  * Publishes the rendr command that scripts/build.ts left in dist/ to rendr's downloads bucket in S3, where the
@@ -19,7 +21,6 @@ import { createDownloads, loadConfig, type CliRelease } from "@rendr/core";
  * It uses rendr's AWS settings (~/.rendr/config.json: awsProfile, region).
  */
 
-const TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 const dist = join(import.meta.dirname, "..", "..", "..", "dist");
 
 const { values } = parseArgs({ options: { yes: { type: "boolean", short: "y", default: false } } });
@@ -37,8 +38,7 @@ function read(name: string): string {
 
 const version = read("latest").trim();
 const apiUrl = read("api-url").trim();
-const { hostname } = new URL(apiUrl);
-if (hostname === "localhost" || hostname === "127.0.0.1" || !apiUrl.startsWith("https://")) {
+if (!isSafeWebAddress(apiUrl) || isLoopbackAddress(apiUrl)) {
   fail(`This build signs in to ${apiUrl}, not rendr's website. Build again with RENDR_API_URL=https://<rendr's website>.`);
 }
 const archives = read("SHA256SUMS.txt")

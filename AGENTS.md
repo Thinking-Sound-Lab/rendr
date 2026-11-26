@@ -78,11 +78,13 @@ local Mac.
     file that wires AWS in. A new cloud is new adapters plus a change to the factory, nothing else.
 - `packages/core/src/account`: signing the rendr command in to rendr's server, as `gh auth login` does. `rendr login`
   starts a sign-in (`DeviceLogins`) and opens its approval page; the person approves its code on the website, and the
-  command's next poll gets an API key of its own, kept in `~/.rendr/credentials.json` (0600). The server keeps only
-  SHA-256s of keys and device codes, in an `AccountStore`. `routes.ts` is the server's side of the HTTP calls in
+  command's next poll gets an API key of its own, kept in `~/.rendr/credentials.json` (0600). One click approves only
+  from the internet address the sign-in came from; from any other, the person types the command's code, so a link
+  someone sends them can't sign that someone in to their account. An address starts at most `SIGN_INS_PER_ADDRESS`
+  at a time. The server keeps only SHA-256s of keys and device codes, in an `AccountStore`. `routes.ts` is the server's side of the HTTP calls in
   `api.ts` and `client.ts` the command's, so `test/account/` runs both against a store in memory. Balances are US
   dollars in micros (`money.ts`). `RendrConfig.apiUrl` is the server: `RENDR_API_URL`, else what the build set, else
-  `http://localhost:3000`. Each call sends the command's version (`rendr-version`) and each answer names the newest
+  `http://localhost:3000`; it must be https, except on localhost (`web-address.ts`). Each call sends the command's version (`rendr-version`) and each answer names the newest
   one published (`rendr-latest`, the downloads' `cli/latest`), so the command says "Run `rendr update`". The server
   refuses commands older than `OLDEST_SUPPORTED_CLI` (`versions.ts`): raise it in any change that breaks older ones.
   `/api/version`, which `rendr update` asks, is never refused.
@@ -92,7 +94,9 @@ local Mac.
   dashboard's one step is a prompt to paste into an agent (`lib/prompt.ts`): it installs the command
   (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
-  browser gets no grants. `apps/site/.env.example` lists the settings.
+  browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
+  request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
+  `safeNext` keeps people on the site. `apps/site/.env.example` lists the settings; `apps/site/test` runs with `pnpm test`.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
   command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.

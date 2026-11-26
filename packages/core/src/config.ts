@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { CLOUD_BLENDER, MACHINES, type MachineType } from "./cloud/catalog.ts";
+import { isSafeWebAddress } from "./web-address.ts";
 
 export interface RendrConfig {
-  /** rendr's website, which is also the API the command signs in to and calls. */
+  /** rendr's website, which is also the API the command signs in to and calls. https, or http on localhost. */
   apiUrl: string;
   /** Blender version installed on the cloud render machines, one of CLOUD_BLENDER. Must match what scenes are saved with. */
   cloudBlenderVersion: string;
@@ -41,18 +42,10 @@ export const CONFIG_FILE = join(homedir(), ".rendr", "config.json");
 type Check = (value: unknown) => boolean;
 
 const isText: Check = (value) => typeof value === "string" && value.length > 0;
-const isWebAddress: Check = (value) => {
-  if (typeof value !== "string") return false;
-  try {
-    return ["https:", "http:"].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
-};
 const isCount: Check = (value) => Number.isInteger(value) && (value as number) > 0;
 
 const SETTINGS: Record<keyof RendrConfig, Check> = {
-  apiUrl: isWebAddress,
+  apiUrl: isSafeWebAddress,
   cloudBlenderVersion: (value) => typeof value === "string" && Object.hasOwn(CLOUD_BLENDER, value),
   region: isText,
   awsProfile: isText,
@@ -67,7 +60,9 @@ const SETTINGS: Record<keyof RendrConfig, Check> = {
 export function loadConfig(file = CONFIG_FILE, env: NodeJS.ProcessEnv = process.env): RendrConfig {
   const config: RendrConfig = { ...DEFAULT_CONFIG, ...readConfigFile(file) };
   if (env.RENDR_API_URL) {
-    if (!isWebAddress(env.RENDR_API_URL)) throw new Error(`RENDR_API_URL must be a web address, like https://rendr.example: ${env.RENDR_API_URL}`);
+    if (!isSafeWebAddress(env.RENDR_API_URL)) {
+      throw new Error(`RENDR_API_URL must be an https address, like https://rendr.example (http only for localhost): ${env.RENDR_API_URL}`);
+    }
     config.apiUrl = env.RENDR_API_URL;
   }
   if (env.RENDR_AWS_PROFILE) config.awsProfile = env.RENDR_AWS_PROFILE;

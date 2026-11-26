@@ -1,3 +1,4 @@
+import { CloudError } from "../cloud/errors.ts";
 import type { ApiError, DeviceStartResponse, DeviceTokenResponse, MeResponse, VersionResponse } from "./api.ts";
 import type { ApiKeys } from "./api-keys.ts";
 import type { DeviceLogins } from "./device-login.ts";
@@ -31,11 +32,25 @@ function field(body: unknown, name: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** POST /api/device. `siteUrl` is the website's own address, for the approval link. */
-export async function startDeviceLogin(services: AccountServices, body: unknown, siteUrl: string): Promise<RouteResult<DeviceStartResponse>> {
+/**
+ * POST /api/device. `siteUrl` is the website's own address, for the approval link; `requestedFrom` the internet
+ * address asking, when known.
+ */
+export async function startDeviceLogin(
+  services: AccountServices,
+  body: unknown,
+  siteUrl: string,
+  requestedFrom?: string,
+): Promise<RouteResult<DeviceStartResponse>> {
   const client = field(body, "client");
   if (client === undefined) return badRequest('Send {"client": "<what is signing in>"}.');
-  const start = await services.logins.start(client);
+  let start;
+  try {
+    start = await services.logins.start(client, requestedFrom);
+  } catch (error) {
+    if (error instanceof CloudError && error.code === "busy") return { status: 429, body: { error: error.message } };
+    throw error;
+  }
   const url = new URL("/device", siteUrl);
   url.searchParams.set("code", start.userCode);
   return {

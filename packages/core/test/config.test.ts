@@ -34,3 +34,12 @@ test("unknown settings and bad values are errors, not silently ignored", () => {
   assert.throws(() => loadConfig(configFile('{"idleStopMinutes": -1}'), {}), /invalid value/);
   assert.throws(() => loadConfig(configFile("{oops"), {}), /isn't valid JSON/);
 });
+
+test("rendr's address must be https, except on this computer", () => {
+  const missing = join(dir, "missing.json");
+  assert.equal(loadConfig(missing, { RENDR_API_URL: "https://rendr.example" }).apiUrl, "https://rendr.example");
+  assert.equal(loadConfig(missing, { RENDR_API_URL: "http://localhost:3000" }).apiUrl, "http://localhost:3000");
+  assert.equal(loadConfig(missing, { RENDR_API_URL: "http://127.0.0.1:3456" }).apiUrl, "http://127.0.0.1:3456");
+  assert.throws(() => loadConfig(missing, { RENDR_API_URL: "http://rendr.example" }), /must be an https address/);
+  assert.throws(() => loadConfig(configFile(JSON.stringify({ apiUrl: "http://rendr.example" })), {}), /"apiUrl" has an invalid value/);
+});

@@ -19,6 +19,9 @@ create table public.device_logins (
   user_code text not null unique,
   -- What asked to sign in, like "rendr on studio-mac", as the command said.
   client text not null,
+  -- The internet address it was started from, as Vercel saw it: one click approves only from there, and an
+  -- address may start only so many sign-ins at a time.
+  requested_from text,
   status text not null default 'pending' check (status in ('pending', 'approved', 'denied', 'used')),
   user_id uuid references auth.users (id) on delete cascade,
   created_at timestamptz not null default now(),
@@ -27,6 +30,7 @@ create table public.device_logins (
 );
 
 create index device_logins_expires_at on public.device_logins (expires_at);
+create index device_logins_requested_from on public.device_logins (requested_from, created_at);
 
 create table public.api_keys (
   id uuid primary key default gen_random_uuid(),

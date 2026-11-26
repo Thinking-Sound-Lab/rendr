@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { build } from "esbuild";
 
+import { TARGETS } from "./targets.ts";
+
 /*
  * Packs the rendr command into one archive per system that runs without Node, pnpm or this repo:
  *
@@ -24,7 +26,6 @@ import { build } from "esbuild";
  * The command signs in to RENDR_API_URL; without it, to the site on the computer it runs on (pnpm site).
  */
 
-const TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 /** Files in packages/core that the CLI reads at run time. */
 const RUNTIME_FILES = [
   "blender/inspect_scene.py",

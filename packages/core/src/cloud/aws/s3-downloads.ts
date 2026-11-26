@@ -1,21 +1,11 @@
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  CreateBucketCommand,
-  GetBucketTaggingCommand,
-  GetObjectCommand,
-  HeadBucketCommand,
-  PutBucketPolicyCommand,
-  PutBucketTaggingCommand,
-  PutObjectCommand,
-  PutPublicAccessBlockCommand,
-  type BucketLocationConstraint,
-  type S3Client,
-} from "@aws-sdk/client-s3";
-import { GetCallerIdentityCommand, type STSClient } from "@aws-sdk/client-sts";
+import { GetObjectCommand, PutBucketPolicyCommand, PutObjectCommand, PutPublicAccessBlockCommand, type S3Client } from "@aws-sdk/client-s3";
+import type { STSClient } from "@aws-sdk/client-sts";
 
 import { CloudError } from "../errors.ts";
+import { AwsAccount, bucketExists, bucketRole, createBucket, isEmptyBucket, tagBucket } from "./s3-buckets.ts";
 import { call, DOWNLOADS_ROLE, explainAwsError, TAGS, type AwsSettings } from "./session.ts";
 
 /** Everything public in the bucket is under this folder, and only that. */
@@ -36,6 +26,8 @@ export interface DownloadsPlan {
   /** What the website's RENDR_DOWNLOAD_URL is set to: the folder its installer reads. */
   url: string;
   createBucket: boolean;
+  /** The bucket is there, empty and untagged (a publish stopped between making and tagging it): it's tagged now. */
+  adoptBucket: boolean;
   /** The version installers get now, if any. */
   current?: string;
   /** This version is published already, with the same files: only `latest` is written. */
@@ -52,25 +44,25 @@ export interface DownloadsPlan {
  */
 export class S3Downloads {
   #s3: S3Client;
-  #sts: STSClient;
   #settings: AwsSettings;
+  #account: AwsAccount;
 
   constructor(s3: S3Client, sts: STSClient, settings: AwsSettings) {
     this.#s3 = s3;
-    this.#sts = sts;
     this.#settings = settings;
+    this.#account = new AwsAccount(sts, settings);
   }
 
   /** Reads only: what publishing `release` would create and upload. */
   async plan(release: CliRelease): Promise<DownloadsPlan> {
     const { bucket, owner } = await this.#bucket();
     const url = `https://${bucket}.s3.${this.#settings.region}.amazonaws.com/${FOLDER}`;
-    const exists = await this.#exists(bucket, owner);
+    const state = await this.#state(bucket, owner);
     const sums = readFileSync(join(release.dir, SUMS), "utf8");
 
     let current: string | undefined;
     let alreadyPublished = false;
-    if (exists) {
+    if (state === "ours") {
       current = (await this.#read(bucket, owner, `${FOLDER}/latest`))?.trim();
       const published = await this.#read(bucket, owner, `${FOLDER}/${release.version}/${SUMS}`);
       if (published !== undefined && published !== sums) {
@@ -86,7 +78,8 @@ export class S3Downloads {
     return {
       bucket,
       url,
-      createBucket: !exists,
+      createBucket: state === "missing",
+      adoptBucket: state === "untagged-empty",
       current,
       alreadyPublished,
       uploads: [
@@ -102,7 +95,10 @@ export class S3Downloads {
     const { owner } = await this.#bucket();
     if (plan.createBucket) {
       onProgress(`Creating ${plan.bucket}`);
-      await this.#create(plan.bucket);
+      await createBucket(this.#s3, plan.bucket, DOWNLOADS_ROLE, this.#settings);
+    } else if (plan.adoptBucket) {
+      onProgress(`Tagging ${plan.bucket} as rendr's downloads`);
+      await tagBucket(this.#s3, plan.bucket, DOWNLOADS_ROLE, this.#settings);
     }
     await this.#allowPublicReads(plan.bucket, owner);
 
@@ -125,22 +121,6 @@ export class S3Downloads {
       );
     }
     return plan;
-  }
-
-  async #create(bucket: string): Promise<void> {
-    const { region } = this.#settings;
-    await call(this.#settings, "create S3 buckets", () =>
-      this.#s3.send(
-        new CreateBucketCommand({
-          Bucket: bucket,
-          // us-east-1 is S3's default and refuses being named.
-          CreateBucketConfiguration: region === "us-east-1" ? undefined : { LocationConstraint: region as BucketLocationConstraint },
-        }),
-      ),
-    );
-    await call(this.#settings, "tag S3 buckets", () =>
-      this.#s3.send(new PutBucketTaggingCommand({ Bucket: bucket, Tagging: { TagSet: [{ Key: TAGS.role, Value: DOWNLOADS_ROLE }] } })),
-    );
   }
 
   /** Set on every publish, so the bucket's rules are always these: anyone reads cli/*, over HTTPS; nothing else. */
@@ -188,27 +168,16 @@ export class S3Downloads {
     }
   }
 
-  /** False when there's no such bucket. Refuses a bucket of that name that isn't rendr's downloads. */
-  async #exists(bucket: string, owner: string): Promise<boolean> {
-    try {
-      await this.#s3.send(new HeadBucketCommand({ Bucket: bucket, ExpectedBucketOwner: owner }));
-    } catch (error) {
-      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-      if (status === 404) return false;
-      if (status === 403) throw new CloudError("permission", `The S3 bucket name ${bucket} belongs to another AWS account, so rendr won't use it.`);
-      throw explainAwsError(error, this.#settings, "read S3 buckets");
-    }
-    let role: string | undefined;
-    try {
-      const tags = await this.#s3.send(new GetBucketTaggingCommand({ Bucket: bucket, ExpectedBucketOwner: owner }));
-      role = tags.TagSet?.find((tag) => tag.Key === TAGS.role)?.Value;
-    } catch (error) {
-      if ((error as { name?: string }).name !== "NoSuchTagSet") throw explainAwsError(error, this.#settings, "read S3 bucket tags");
-    }
-    if (role !== DOWNLOADS_ROLE) {
-      throw new CloudError("permission", `The S3 bucket ${bucket} isn't tagged ${TAGS.role}=${DOWNLOADS_ROLE}, so rendr won't change it.`);
-    }
-    return true;
+  /**
+   * "missing", "ours" (tagged as rendr's downloads), or "untagged-empty": made by a publish that stopped before
+   * tagging it, which the next publish takes over. Refuses any other bucket of that name.
+   */
+  async #state(bucket: string, owner: string): Promise<"missing" | "ours" | "untagged-empty"> {
+    if (!(await bucketExists(this.#s3, bucket, owner, this.#settings))) return "missing";
+    const role = await bucketRole(this.#s3, bucket, owner, this.#settings);
+    if (role === DOWNLOADS_ROLE) return "ours";
+    if (role === undefined && (await isEmptyBucket(this.#s3, bucket, owner, this.#settings))) return "untagged-empty";
+    throw new CloudError("permission", `The S3 bucket ${bucket} isn't tagged ${TAGS.role}=${DOWNLOADS_ROLE} and has files in it, so rendr won't change it.`);
   }
 
   /** The object's text, or undefined when there's none. */
@@ -223,8 +192,7 @@ export class S3Downloads {
   }
 
   async #bucket(): Promise<{ bucket: string; owner: string }> {
-    const identity = await call(this.#settings, "read your AWS account", () => this.#sts.send(new GetCallerIdentityCommand({})));
-    if (!identity.Account) throw new Error("AWS didn't say which account you're signed in to");
-    return { bucket: `rendr-downloads-${identity.Account}-${this.#settings.region}`, owner: identity.Account };
+    const owner = await this.#account.id();
+    return { bucket: `rendr-downloads-${owner}-${this.#settings.region}`, owner };
   }
 }

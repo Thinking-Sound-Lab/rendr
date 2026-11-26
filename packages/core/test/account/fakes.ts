@@ -53,6 +53,10 @@ export class MemoryAccountStore implements AccountStore {
     for (const [hash, login] of this.logins) if (login.expiresAt < expiredBefore) this.logins.delete(hash);
   }
 
+  async countDeviceLogins(requestedFrom: string, since: number): Promise<number> {
+    return [...this.logins.values()].filter((login) => login.requestedFrom === requestedFrom && login.createdAt >= since).length;
+  }
+
   async addApiKey(key: Omit<ApiKey, "id">): Promise<ApiKey> {
     const saved = { ...key, id: randomUUID() };
     this.keys.set(saved.id, saved);
@@ -110,6 +114,8 @@ export function serverFetch(
   services: AccountServices,
   onRequest: (path: string) => void = () => {},
   versions: { latest?: string; oldest?: string } = {},
+  /** The internet address the server sees requests come from. */
+  address?: string,
 ): typeof fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -124,7 +130,7 @@ export function serverFetch(
     if (refusal) return answer(refusal);
     const route =
       url.pathname === API_PATHS.device && init?.method === "POST"
-        ? await startDeviceLogin(services, body, url.origin)
+        ? await startDeviceLogin(services, body, url.origin, address)
         : url.pathname === API_PATHS.deviceToken && init?.method === "POST"
           ? await pollDeviceLogin(services, body)
           : url.pathname === API_PATHS.me && init?.method === "GET"

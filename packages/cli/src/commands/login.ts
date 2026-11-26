@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { DEVICE_LOGIN_MS, type LoginResult } from "@rendr/core";
+import type { LoginResult } from "@rendr/core";
 
 import { rendrAccount } from "../account.ts";
 import { commandWaitLeft } from "../wait.ts";
@@ -14,7 +14,6 @@ The key it gets is kept in ~/.rendr/credentials.json, readable only by you.
 
 Usage
   rendr login                 Sign in, or say who's signed in already
-  rendr login --wait          Wait until the sign-in is approved or its code runs out (10 minutes)
 
 Options
   --no-browser   Print the link instead of opening the browser
@@ -28,7 +27,6 @@ export async function loginCommand(argv: string[]): Promise<number> {
     args: argv,
     allowPositionals: true,
     options: {
-      wait: { type: "boolean", default: false },
       "no-browser": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -40,8 +38,7 @@ export async function loginCommand(argv: string[]): Promise<number> {
   }
 
   const result = await rendrAccount().login({
-    waitMs: values.wait ? 2 * DEVICE_LOGIN_MS : commandWaitLeft(),
-    waitAfterStart: values.wait,
+    waitMs: commandWaitLeft(),
     openBrowser: !values["no-browser"],
     onProgress: (message) => process.stderr.write(`${message}\n`),
   });

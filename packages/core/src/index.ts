@@ -1,6 +1,7 @@
 // Config
 export { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, type RendrConfig } from "./config.ts";
 export { coreDir, setCoreDir } from "./paths.ts";
+export { isLoopbackAddress, isSafeWebAddress } from "./web-address.ts";
 
 // Accounts: signing in to rendr's server, and the server's side of it
 export * from "./account/index.ts";

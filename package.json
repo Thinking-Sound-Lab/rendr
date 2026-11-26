@@ -17,7 +17,7 @@
     "site": "pnpm --filter @rendr/site dev",
     "site:build": "pnpm --filter @rendr/site build",
     "typecheck": "tsc && pnpm --filter @rendr/desktop typecheck && pnpm --filter @rendr/site typecheck",
-    "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "test": "node --test \"packages/*/test/**/*.test.ts\" \"apps/site/test/**/*.test.ts\"",
     "desktop:smoke": "pnpm --filter @rendr/desktop smoke"
   },
   "devDependencies": {

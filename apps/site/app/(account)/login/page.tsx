@@ -1,4 +1,4 @@
-import { safeNext } from "../../../lib/next-path";
+import { param, safeNext } from "../../../lib/next-path";
 import { signInWithEmail, signInWithGoogle } from "./actions";
 
 const PROBLEMS: Record<string, string> = {
@@ -8,9 +8,11 @@ const PROBLEMS: Record<string, string> = {
   link: "That sign-in link didn't work: it may have expired, or been opened in another browser. Ask for a new one here.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { next: asked, sent, error } = await searchParams;
-  const next = safeNext(asked);
+export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = await searchParams;
+  const next = safeNext(param(query.next));
+  const sent = param(query.sent);
+  const error = param(query.error);
   const forDevice = next.startsWith("/device");
   const problem = error ? PROBLEMS[error] : undefined;
 

@@ -14,8 +14,16 @@ export interface DeviceLogin {
   userCode: string;
   /** What asked to sign in, like "rendr on studio-mac". The command says so, and nothing checks it. */
   client: string;
-  /** The internet address the sign-in was started from, when the server knows it. */
+  /**
+   * The network the sign-in was started from, when the server knows it: the IPv4 address, or an IPv6 address's
+   * /64, like "2001:db8:1:2::/64", which is one home or office (see `networkOf`).
+   */
   requestedFrom?: string;
+  /**
+   * SHA-256 of the key the command made for itself. Once the sign-in is approved, the command's poll adds the key
+   * to the person's account; the key itself never leaves the command.
+   */
+  keyHash: string;
   status: DeviceLoginStatus;
   /** Who approved it. */
   userId?: string;
@@ -45,8 +53,12 @@ export interface Account {
 }
 
 export interface AccountStore {
-  /** Adds a sign-in. Fails if its user code is taken. */
-  addDeviceLogin(login: DeviceLogin): Promise<void>;
+  /**
+   * Adds a sign-in, unless `limit.count` sign-ins were started from its `requestedFrom` since `limit.since`.
+   * Counting and adding are one step in the store, so requests at once can't all count fewer than the limit.
+   * "code-taken" when its user code or code hash is taken already.
+   */
+  addDeviceLogin(login: DeviceLogin, limit: { since: number; count: number }): Promise<"added" | "busy" | "code-taken">;
   deviceLoginByCode(userCode: string): Promise<DeviceLogin | undefined>;
   deviceLoginByHash(codeHash: string): Promise<DeviceLogin | undefined>;
   /**
@@ -60,9 +72,7 @@ export interface AccountStore {
   ): Promise<boolean>;
   /** Deletes the sign-ins that expired before `time`. */
   removeDeviceLogins(expiredBefore: number): Promise<void>;
-  /** How many sign-ins were started from this address since `since`. */
-  countDeviceLogins(requestedFrom: string, since: number): Promise<number>;
-
+  /** Adds a key, or, when there's one with its hash already, returns that one unchanged. */
   addApiKey(key: Omit<ApiKey, "id">): Promise<ApiKey>;
   apiKeyByHash(keyHash: string): Promise<ApiKey | undefined>;
   /** The user's keys that aren't revoked, newest first. */

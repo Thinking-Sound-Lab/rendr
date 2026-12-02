@@ -18,7 +18,10 @@ export function newSecret(): string {
   return randomBytes(32).toString("base64url");
 }
 
-/** The keys the rendr command signs in with. A key is shown once, when it's made; only its hash is kept. */
+/**
+ * The keys the rendr command signs in with. Only their hashes are kept: the command makes its own key and sends
+ * only the hash (`adopt`), and a key made here (`create`) is shown once.
+ */
 export class ApiKeys {
   #store: AccountStore;
   #clock: Clock;
@@ -32,6 +35,11 @@ export class ApiKeys {
     const token = API_KEY_PREFIX + newSecret();
     const key = await this.#store.addApiKey({ userId, keyHash: sha256(token), name, createdAt: this.#clock.now() });
     return { token, key };
+  }
+
+  /** The key a command made for itself, by its SHA-256: added to the user's keys, or the one added already. */
+  adopt(userId: string, keyHash: string, name: string): Promise<ApiKey> {
+    return this.#store.addApiKey({ userId, keyHash, name, createdAt: this.#clock.now() });
   }
 
   /** The key in an `Authorization: Bearer rendr_...` header, or undefined when there's none or it's revoked. */

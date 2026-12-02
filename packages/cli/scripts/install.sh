@@ -16,11 +16,13 @@ home=$prefix/share/rendr
 bin=$prefix/bin
 mkdir -p "$prefix/share" "$bin"
 
-# Copy beside the old install, then swap, so a failed copy never leaves a broken one.
-rm -rf "$home.new"
+# Copy beside the old install, then swap with two renames, so a failed or stopped copy never leaves a broken one,
+# and there's always a whole rendr in place but for the instant between the renames.
+rm -rf "$home.new" "$home.old"
 cp -R "$src" "$home.new"
-rm -rf "$home"
+if [ -e "$home" ]; then mv "$home" "$home.old"; fi
 mv "$home.new" "$home"
+rm -rf "$home.old"
 
 # Remove first: a link left by `pnpm cli:link` would otherwise be written through, into the repo.
 rm -f "$bin/rendr"

@@ -81,9 +81,10 @@ main(process.argv.slice(2)).then(
     noticeUpdate();
     process.exit(code);
   },
-  (error: Error) => {
+  (error: Error & { code?: string }) => {
     process.stderr.write(`rendr: ${error.message}\n`);
     noticeUpdate();
-    process.exit(1);
+    // An option the command doesn't take is wrong usage, not a failure.
+    process.exit(error.code?.startsWith("ERR_PARSE_ARGS") ? 2 : 1);
   },
 );

@@ -20,7 +20,7 @@ export interface AccountServices {
 
 const NOT_SIGNED_IN: RouteResult<never> = {
   status: 401,
-  body: { error: "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`." },
+  body: { error: "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`.", code: "sign-in" },
 };
 
 function badRequest(error: string): RouteResult<never> {
@@ -43,12 +43,16 @@ export async function startDeviceLogin(
   requestedFrom?: string,
 ): Promise<RouteResult<DeviceStartResponse>> {
   const client = field(body, "client");
-  if (client === undefined) return badRequest('Send {"client": "<what is signing in>"}.');
+  const keyHash = field(body, "keyHash");
+  if (client === undefined || keyHash === undefined) {
+    return badRequest('Send {"client": "<what is signing in>", "keyHash": "<SHA-256 of the key the command made, in hex>"}.');
+  }
   let start;
   try {
-    start = await services.logins.start(client, requestedFrom);
+    start = await services.logins.start(client, keyHash, requestedFrom);
   } catch (error) {
     if (error instanceof CloudError && error.code === "busy") return { status: 429, body: { error: error.message } };
+    if (error instanceof CloudError && error.code === "invalid") return badRequest(error.message);
     throw error;
   }
   const url = new URL("/device", siteUrl);
@@ -71,7 +75,7 @@ export async function pollDeviceLogin(services: AccountServices, body: unknown):
   if (!deviceCode) return badRequest('Send {"deviceCode": "<the code /api/device gave>"}.');
   const result = await services.logins.poll(deviceCode);
   if (result.status !== "approved") return { status: 200, body: { status: result.status } };
-  return { status: 200, body: { status: "approved", token: result.token, email: result.account.email } };
+  return { status: 200, body: { status: "approved", email: result.account.email } };
 }
 
 /** GET /api/me */

@@ -26,7 +26,8 @@ it prints, and run `rendr login` again once they say they've approved it. It car
 the user for a password or key: the sign-in page is the only way in. `rendr logout` signs this computer out.
 
 When rendr says a newer version is out, run `rendr update`, then carry on. If a command says this rendr is too old,
-run `rendr update` and run the command again. A skill change reaches you in the next chat; `rendr guide` prints the
+run `rendr update` and run the command again. If `rendr update` says it's still updating (a slow download carries on
+by itself), run it again in a minute. A skill change reaches you in the next chat; `rendr guide` prints the
 current one now.
 
 Never run Blender on this computer yourself (`blender`, `blender -b`, or a local bpy script). The scene lives in

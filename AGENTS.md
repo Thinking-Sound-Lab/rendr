@@ -77,17 +77,23 @@ local Mac.
     in `machine.ts` and `setup.ts`. AWS implements them in `cloud/aws/`, and `factory.ts` is the only
     file that wires AWS in. A new cloud is new adapters plus a change to the factory, nothing else.
 - `packages/core/src/account`: signing the rendr command in to rendr's server, as `gh auth login` does. `rendr login`
-  starts a sign-in (`DeviceLogins`) and opens its approval page; the person approves its code on the website, and the
-  command's next poll gets an API key of its own, kept in `~/.rendr/credentials.json` (0600). One click approves only
-  from the internet address the sign-in came from; from any other, the person types the command's code, so a link
-  someone sends them can't sign that someone in to their account. An address starts at most `SIGN_INS_PER_ADDRESS`
-  at a time. The server keeps only SHA-256s of keys and device codes, in an `AccountStore`. `routes.ts` is the server's side of the HTTP calls in
+  makes an API key of its own, starts a sign-in (`DeviceLogins`) with only the key's SHA-256, and opens its approval
+  page; the person approves its code on the website, and the command's poll hears that its key works now, which it
+  keeps in `~/.rendr/credentials.json` (0600). No answer carries a secret, so one lost on the way (a poll stopped at
+  the deadline) is asked for again. One click approves only from the network the sign-in came from (an IPv4 address or
+  an IPv6 /64, `networkOf`); from any other, the person types the code their own command shows. That stops a click on
+  a link someone sent, not a person talked into typing that someone's code or someone on their network, so the page
+  warns them. A network starts at most `SIGN_INS_PER_ADDRESS` at a time, counted and added in one step (Postgres's
+  `add_device_login`). The server keeps only SHA-256s of keys and device codes, in an `AccountStore`. Only rendr's own
+  401s (`code: "sign-in"`) make the command forget its key; one from a proxy in front of the site doesn't. `routes.ts` is the server's side of the HTTP calls in
   `api.ts` and `client.ts` the command's, so `test/account/` runs both against a store in memory. Balances are US
   dollars in micros (`money.ts`). `RendrConfig.apiUrl` is the server: `RENDR_API_URL`, else what the build set, else
   `http://localhost:3000`; it must be https, except on localhost (`web-address.ts`). Each call sends the command's version (`rendr-version`) and each answer names the newest
   one published (`rendr-latest`, the downloads' `cli/latest`), so the command says "Run `rendr update`". The server
   refuses commands older than `OLDEST_SUPPORTED_CLI` (`versions.ts`): raise it in any change that breaks older ones.
-  `/api/version`, which `rendr update` asks, is never refused.
+  `/api/version`, which `rendr update` asks, is never refused. `rendr update` runs the website's installer in a session
+  of its own (`~/.rendr/update/`), so it carries on past the command's 90 s wait or an agent stopping it; a later
+  `rendr update` waits for it and says how it went. Any installed version newer than the old one counts as updated.
 - `apps/site`: rendr's website (Next.js on Vercel), which is also the API the command calls (`app/api/`, thin
   wrappers over `core/src/account/routes.ts`). People sign in with Supabase Auth (email link, Google when
   `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The
@@ -107,7 +113,8 @@ local Mac.
   `blender/` and `cloud/`), so `coreDir()` works unchanged; ship any new runtime file the same way.
   `RENDR_API_URL=https://<site> pnpm cli:build --all` builds a release that signs in to the website, and
   `pnpm cli:release` (`scripts/release.ts`, over `cloud/aws/s3-downloads.ts`) publishes it where `/install` gets it:
-  `cli/<version>/` (never changed once published) and then `cli/latest`.
+  `cli/<version>/` (never changed once published) and then `cli/latest`. The systems it's built for are core's
+  `CLI_TARGETS` (`account/targets.ts`), which the build, the release and the website's installer share.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`.
 - `apps/desktop`: Electron app (electron-vite, React, react-markdown).
   - `src/main/chat`: the chat backends. `claude.ts` drives Claude through the Claude Agent SDK,
@@ -216,7 +223,9 @@ account. Ask before running it, and make every machine shut itself down when its
   counts as non-public, so Block Public Access stays on. Job machines carry no credentials.
 - `pnpm cli:release` without `--yes` only reads. With it, it creates on first use a bucket
   `rendr-downloads-<account>-<region>`, the one public thing rendr makes: anyone may read `cli/*` (the rendr
-  command's builds), over HTTPS, and nothing else. It's separate from the job bucket, which stays private.
+  command's builds), over HTTPS, and nothing else. It's separate from the job bucket, which stays private. Every
+  bucket rendr makes blocks public access before it's tagged (`createBucket`); the downloads bucket is opened for its
+  policy only after.
 - Machines live in the region's default VPC with a security group that allows no inbound traffic. A GPU
   machine switches itself off, which deletes it, after `idleStopMinutes` without Blender running and
   after `maxRunHours` in total, and a CloudWatch alarm deletes it if that timer ever fails. The setup

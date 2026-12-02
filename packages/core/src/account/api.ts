@@ -23,6 +23,11 @@ export const API_PATHS = {
 export interface DeviceStartRequest {
   /** What's signing in, shown on the approval page, like "rendr on studio-mac". */
   client: string;
+  /**
+   * SHA-256, in lowercase hex, of the key the command made for itself (`rendr_` and 43 base64url characters). It
+   * works once the sign-in is approved; the key itself never leaves the command.
+   */
+  keyHash: string;
 }
 
 export interface DeviceStartResponse {
@@ -39,9 +44,8 @@ export interface DeviceTokenRequest {
   deviceCode: string;
 }
 
-export type DeviceTokenResponse =
-  | { status: "pending" | "slow_down" | "denied" | "expired" }
-  | { status: "approved"; token: string; email: string };
+/** "approved": the command's key works now, for this account. Every poll until it expires says so again. */
+export type DeviceTokenResponse = { status: "pending" | "slow_down" | "denied" | "expired" } | { status: "approved"; email: string };
 
 export interface MeResponse {
   email: string;
@@ -60,4 +64,9 @@ export interface VersionResponse {
 
 export interface ApiError {
   error: string;
+  /**
+   * "sign-in": the key sent is unknown or revoked, so the command forgets it. Only rendr's own routes say so: a
+   * 401 without it came from something in front of them (a proxy, a deployment's protection).
+   */
+  code?: "sign-in";
 }

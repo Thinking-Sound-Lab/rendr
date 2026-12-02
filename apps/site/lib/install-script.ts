@@ -1,3 +1,10 @@
+import { CLI_TARGETS } from "@rendr/core/account";
+
+/** `case` arms for each system rendr is built for, from what `uname -s`-`uname -m` says there. */
+const SYSTEMS = Object.entries(CLI_TARGETS)
+  .map(([target, unames]) => `  ${unames.join(" | ")}) target=${target} ;;`)
+  .join("\n");
+
 /**
  * The script behind `curl -fsSL <site>/install | sh`: downloads the rendr command built by
  * packages/cli/scripts/build.ts from `downloads`, where packages/cli/scripts/release.ts put it (`latest`, and
@@ -17,10 +24,7 @@ set -eu
 
 base='${base}'
 case "$(uname -s)-$(uname -m)" in
-  Darwin-arm64) target=darwin-arm64 ;;
-  Darwin-x86_64) target=darwin-x64 ;;
-  Linux-x86_64) target=linux-x64 ;;
-  Linux-aarch64 | Linux-arm64) target=linux-arm64 ;;
+${SYSTEMS}
   *) echo "rendr doesn't run on $(uname -s) $(uname -m)." >&2; exit 1 ;;
 esac
 

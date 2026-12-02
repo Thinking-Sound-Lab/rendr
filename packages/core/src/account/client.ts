@@ -31,8 +31,9 @@ export class RendrApi {
     this.#onLatestVersion = options.onLatestVersion ?? (() => {});
   }
 
-  startLogin(client: string): Promise<DeviceStartResponse> {
-    return this.#json("POST", API_PATHS.device, { client });
+  /** `keyHash`: SHA-256 of the key this command made, which works once the sign-in is approved. */
+  startLogin(client: string, keyHash: string): Promise<DeviceStartResponse> {
+    return this.#json("POST", API_PATHS.device, { client, keyHash });
   }
 
   /** `signal` stops the request early, e.g. at the command's deadline; the call then rejects with its reason. */
@@ -72,9 +73,15 @@ export class RendrApi {
       json = undefined;
     }
     if (response.ok && json !== undefined) return json as T;
-    const message = (json as ApiError | undefined)?.error;
+    const refusal = typeof json === "object" && json !== null ? (json as Partial<ApiError>) : undefined;
+    const message = typeof refusal?.error === "string" ? refusal.error : undefined;
     if (response.status === 401) {
-      throw new CloudError("sign-in", message ?? "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`.");
+      // Only rendr's own routes say the key is no good; a 401 from anything in front of them leaves it be.
+      if (refusal?.code === "sign-in") throw new CloudError("sign-in", message ?? "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`.");
+      throw new CloudError(
+        "server",
+        `Something in front of rendr's server at ${this.apiUrl} refused ${method} ${path} (401 ${response.statusText}), so this computer's sign-in is kept. Check that RENDR_API_URL is rendr's website, and try again in a minute.`,
+      );
     }
     if (response.status === 426) throw new CloudError("outdated", message ?? "This rendr is too old for rendr's server. Run `rendr update`.");
     if (response.status === 429) throw new CloudError("busy", message ?? "rendr's server is getting too many requests from here. Wait a few minutes and try again.");

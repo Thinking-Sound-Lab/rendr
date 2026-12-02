@@ -27,9 +27,15 @@ export class MemoryAccountStore implements AccountStore {
   keys = new Map<string, ApiKey>();
   accounts = new Map<string, Account>();
 
-  async addDeviceLogin(login: DeviceLogin): Promise<void> {
-    if ([...this.logins.values()].some((one) => one.userCode === login.userCode)) throw new Error("duplicate user code");
+  /** Counts and adds with no await in between, so it's one step, as Supabase's add_device_login is. */
+  async addDeviceLogin(login: DeviceLogin, limit: { since: number; count: number }): Promise<"added" | "busy" | "code-taken"> {
+    const all = [...this.logins.values()];
+    if (login.requestedFrom !== undefined && all.filter((one) => one.requestedFrom === login.requestedFrom && one.createdAt >= limit.since).length >= limit.count) {
+      return "busy";
+    }
+    if (all.some((one) => one.userCode === login.userCode || one.codeHash === login.codeHash)) return "code-taken";
     this.logins.set(login.codeHash, { ...login });
+    return "added";
   }
 
   async deviceLoginByCode(userCode: string): Promise<DeviceLogin | undefined> {
@@ -53,11 +59,9 @@ export class MemoryAccountStore implements AccountStore {
     for (const [hash, login] of this.logins) if (login.expiresAt < expiredBefore) this.logins.delete(hash);
   }
 
-  async countDeviceLogins(requestedFrom: string, since: number): Promise<number> {
-    return [...this.logins.values()].filter((login) => login.requestedFrom === requestedFrom && login.createdAt >= since).length;
-  }
-
   async addApiKey(key: Omit<ApiKey, "id">): Promise<ApiKey> {
+    const existing = [...this.keys.values()].find((one) => one.keyHash === key.keyHash);
+    if (existing) return { ...existing };
     const saved = { ...key, id: randomUUID() };
     this.keys.set(saved.id, saved);
     return { ...saved };

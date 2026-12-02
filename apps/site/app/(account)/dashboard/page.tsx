@@ -17,8 +17,10 @@ export default async function DashboardPage() {
   if (!user) redirect("/login?next=/dashboard");
 
   const { store, keys } = accountServices();
-  await store.saveAccount(user.id, user.email); // A first visit makes the account.
   const [account, devices, origin] = await Promise.all([store.account(user.id), keys.list(user.id), siteOrigin()]);
+  // Approving the first sign-in makes the account; until then the balance is $0.00. Written only on a first visit
+  // or a changed email, so a page view isn't a write.
+  if (user.email && account?.email !== user.email) await store.saveAccount(user.id, user.email);
   const prompt = agentPrompt(origin);
 
   return (

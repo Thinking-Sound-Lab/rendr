@@ -15,7 +15,6 @@ import {
   PutBucketLifecycleConfigurationCommand,
   PutBucketPolicyCommand,
   PutObjectCommand,
-  PutPublicAccessBlockCommand,
   UploadPartCommand,
   type LifecycleRule,
   type S3Client,
@@ -338,16 +337,9 @@ export class S3JobStorage implements JobStorage {
     rmSync(version, { force: true });
   }
 
+  /** The bucket, private (createBucket blocks public access before anything else can fail). */
   async #create(bucket: string): Promise<void> {
     await createBucket(this.#s3, bucket, JOB_ROLE, this.#settings);
-    await call(this.#settings, "configure S3 buckets", () =>
-      this.#s3.send(
-        new PutPublicAccessBlockCommand({
-          Bucket: bucket,
-          PublicAccessBlockConfiguration: { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true },
-        }),
-      ),
-    );
   }
 
   async #bucket(): Promise<{ bucket: string; owner: string }> {

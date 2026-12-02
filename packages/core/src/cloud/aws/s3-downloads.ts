@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { GetObjectCommand, PutBucketPolicyCommand, PutObjectCommand, PutPublicAccessBlockCommand, type S3Client } from "@aws-sdk/client-s3";
 import type { STSClient } from "@aws-sdk/client-sts";
 
+import { systemClock, type Clock } from "../clock.ts";
 import { CloudError } from "../errors.ts";
 import { AwsAccount, bucketExists, bucketRole, createBucket, isEmptyBucket, tagBucket } from "./s3-buckets.ts";
 import { call, DOWNLOADS_ROLE, explainAwsError, TAGS, type AwsSettings } from "./session.ts";
@@ -11,6 +12,12 @@ import { call, DOWNLOADS_ROLE, explainAwsError, TAGS, type AwsSettings } from ".
 /** Everything public in the bucket is under this folder, and only that. */
 const FOLDER = "cli";
 const SUMS = "SHA256SUMS.txt";
+/**
+ * S3 applies a change to a bucket's Block Public Access a moment after it answers, and until then refuses the
+ * public-read policy: it's tried this many times, this far apart, before the account's own setting is blamed.
+ */
+const POLICY_TRIES = 6;
+const POLICY_RETRY_MS = 5_000;
 
 /** A build of the rendr command, as packages/cli/scripts/build.ts leaves it in dist/. */
 export interface CliRelease {
@@ -46,11 +53,13 @@ export class S3Downloads {
   #s3: S3Client;
   #settings: AwsSettings;
   #account: AwsAccount;
+  #clock: Clock;
 
-  constructor(s3: S3Client, sts: STSClient, settings: AwsSettings) {
+  constructor(s3: S3Client, sts: STSClient, settings: AwsSettings, clock: Clock = systemClock) {
     this.#s3 = s3;
     this.#settings = settings;
     this.#account = new AwsAccount(sts, settings);
+    this.#clock = clock;
   }
 
   /** Reads only: what publishing `release` would create and upload. */
@@ -155,16 +164,24 @@ export class S3Downloads {
         },
       ],
     };
-    try {
-      await this.#s3.send(new PutBucketPolicyCommand({ Bucket: bucket, Policy: JSON.stringify(policy), ExpectedBucketOwner: owner }));
-    } catch (error) {
-      if (/BlockPublicPolicy|public policies are blocked/i.test(error instanceof Error ? error.message : String(error))) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.#s3.send(new PutBucketPolicyCommand({ Bucket: bucket, Policy: JSON.stringify(policy), ExpectedBucketOwner: owner }));
+        return;
+      } catch (error) {
+        if (!/BlockPublicPolicy|public policies are blocked/i.test(error instanceof Error ? error.message : String(error))) {
+          throw explainAwsError(error, this.#settings, "set S3 bucket policies");
+        }
+        // The bucket's own setting may not have taken effect yet.
+        if (attempt < POLICY_TRIES) {
+          await this.#clock.sleep(POLICY_RETRY_MS);
+          continue;
+        }
         throw new CloudError(
           "permission",
-          `This AWS account blocks public S3 buckets, so ${bucket} can't let installers download rendr. In the S3 console, under "Block Public Access settings for this account", turn off the two settings about bucket policies, then publish again.`,
+          `S3 refuses to let installers download rendr from ${bucket}: Block Public Access is on. It's most likely on for the whole AWS account: in the S3 console, under "Block Public Access settings for this account", turn off the two settings about bucket policies, then publish again. If they're off already, publish again in a minute.`,
         );
       }
-      throw explainAwsError(error, this.#settings, "set S3 bucket policies");
     }
   }
 

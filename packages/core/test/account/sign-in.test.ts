@@ -213,3 +213,51 @@ test("a poll still going at the deadline is stopped, so login never outlasts the
   const result = await account.login({ waitMs: 90_000 });
   assert.equal(result.status, "waiting");
 });
+
+test("a poll stopped at the deadline after the server approved loses nothing: the next login signs in", async () => {
+  const { services, clock, deps, files } = setUp({ browser: true });
+  const server = serverFetch(services);
+  let hang = true;
+  const account = new RendrAccount({
+    ...deps,
+    fetch: async (input, init) => {
+      if (hang && String(input).endsWith("/api/device/token")) {
+        // The person approves, the server answers "approved", and the answer is still on its way at the deadline.
+        await services.logins.approve(shownCode(services), MIA, { typedCode: shownCode(services) });
+        await server(input, init);
+        clock.time += 120_000;
+        init?.signal?.throwIfAborted();
+        return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+      }
+      return server(input, init);
+    },
+  });
+  assert.equal((await account.login({ waitMs: 90_000 })).status, "waiting");
+  assert.equal(existsSync(files.credentials), false);
+
+  hang = false;
+  assert.deepEqual(await account.login({ waitMs: 90_000 }), { status: "signed-in", email: MIA.email, apiUrl: SITE, already: false });
+  assert.equal((await services.keys.list(MIA.id)).length, 1);
+  assert.equal((await account.whoami()).email, MIA.email);
+});
+
+test("a 401 from something in front of rendr's server keeps this computer's sign-in", async () => {
+  const { services, files, account, deps } = setUp();
+  await account.login({ waitMs: 0 });
+  await services.logins.approve(shownCode(services), MIA, { typedCode: shownCode(services) });
+  await account.login({ waitMs: 90_000 });
+
+  const guarded = new RendrAccount({
+    ...deps,
+    fetch: async () => new Response("<html>Authentication Required</html>", { status: 401, statusText: "Unauthorized", headers: { "content-type": "text/html" } }),
+  });
+  await assert.rejects(guarded.whoami(), (error: Error) => {
+    assert.ok(error instanceof CloudError);
+    assert.equal(error.code, "server");
+    assert.match(error.message, /Something in front of rendr's server.*sign-in is kept/);
+    return true;
+  });
+  await assert.rejects(guarded.login({ waitMs: 0 }), /Something in front of rendr's server/);
+  assert.equal(existsSync(files.credentials), true);
+  assert.equal((await account.whoami()).email, MIA.email);
+});

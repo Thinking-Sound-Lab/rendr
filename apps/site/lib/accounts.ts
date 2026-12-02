@@ -9,6 +9,7 @@ interface DeviceLoginRow {
   user_code: string;
   client: string;
   requested_from: string | null;
+  key_hash: string;
   status: DeviceLoginStatus;
   user_id: string | null;
   created_at: string;
@@ -52,6 +53,7 @@ function deviceLogin(row: DeviceLoginRow): DeviceLogin {
     userCode: row.user_code,
     client: row.client,
     requestedFrom: row.requested_from ?? undefined,
+    keyHash: row.key_hash,
     status: row.status,
     userId: row.user_id ?? undefined,
     createdAt: time(row.created_at),
@@ -80,20 +82,24 @@ export class SupabaseAccountStore implements AccountStore {
     this.#db = db;
   }
 
-  async addDeviceLogin(login: DeviceLogin): Promise<void> {
-    check(
-      await this.#db.from("device_logins").insert({
-        code_hash: login.codeHash,
-        user_code: login.userCode,
-        client: login.client,
-        requested_from: login.requestedFrom ?? null,
-        status: login.status,
-        user_id: login.userId ?? null,
-        created_at: iso(login.createdAt),
-        expires_at: iso(login.expiresAt),
+  async addDeviceLogin(login: DeviceLogin, limit: { since: number; count: number }): Promise<"added" | "busy" | "code-taken"> {
+    // Counted and added in one step, in Postgres (supabase/migrations/*_device_login_keys.sql).
+    const outcome = check(
+      await this.#db.rpc("add_device_login", {
+        p_code_hash: login.codeHash,
+        p_user_code: login.userCode,
+        p_client: login.client,
+        p_requested_from: login.requestedFrom ?? null,
+        p_key_hash: login.keyHash,
+        p_created_at: iso(login.createdAt),
+        p_expires_at: iso(login.expiresAt),
+        p_since: iso(limit.since),
+        p_limit: limit.count,
       }),
       "save a sign-in",
     );
+    if (outcome === "added" || outcome === "busy" || outcome === "code-taken") return outcome;
+    throw new Error(`Supabase's add_device_login answered ${JSON.stringify(outcome)}`);
   }
 
   async deviceLoginByCode(userCode: string): Promise<DeviceLogin | undefined> {
@@ -128,27 +134,17 @@ export class SupabaseAccountStore implements AccountStore {
     check(await this.#db.from("device_logins").delete().lt("expires_at", iso(expiredBefore)), "clear old sign-ins");
   }
 
-  async countDeviceLogins(requestedFrom: string, since: number): Promise<number> {
-    const result = await this.#db
-      .from("device_logins")
-      .select("code_hash", { count: "exact", head: true })
-      .eq("requested_from", requestedFrom)
-      .gte("created_at", iso(since));
-    check(result, "count sign-ins");
-    return result.count ?? 0;
-  }
-
   async addApiKey(key: Omit<ApiKey, "id">): Promise<ApiKey> {
-    const row = check(
+    // A key with this hash already (a second poll for one sign-in) is left as it is.
+    check(
       await this.#db
         .from("api_keys")
-        .insert({ user_id: key.userId, key_hash: key.keyHash, name: key.name, created_at: iso(key.createdAt) })
-        .select()
-        .single<ApiKeyRow>(),
+        .upsert({ user_id: key.userId, key_hash: key.keyHash, name: key.name, created_at: iso(key.createdAt) }, { onConflict: "key_hash", ignoreDuplicates: true }),
       "save a key",
     );
-    if (!row) throw new Error("Supabase saved a key but returned no row");
-    return apiKey(row);
+    const saved = await this.apiKeyByHash(key.keyHash);
+    if (!saved) throw new Error("Supabase saved a key but can't find it");
+    return saved;
   }
 
   async apiKeyByHash(keyHash: string): Promise<ApiKey | undefined> {

@@ -8,6 +8,7 @@ import { CloudError } from "../cloud/errors.ts";
 import type { MeResponse } from "./api.ts";
 import { RendrApi } from "./client.ts";
 import { isSafeWebAddress } from "../web-address.ts";
+import { API_KEY_PREFIX, newSecret, sha256 } from "./api-keys.ts";
 import { DEVICE_LOGIN_MS } from "./device-login.ts";
 
 /** This computer's key for rendr, readable only by its owner. */
@@ -23,6 +24,8 @@ interface Credentials {
 
 interface PendingLogin {
   apiUrl: string;
+  /** The key this command made for the sign-in, which works once it's approved. Only its hash was sent. */
+  token: string;
   deviceCode: string;
   userCode: string;
   verificationUrl: string;
@@ -83,7 +86,8 @@ export class RendrAccount {
   /**
    * Signs in, or carries on with the sign-in an earlier call started. When it starts one and can't open the
    * browser, it returns the link at once, for an agent to show; otherwise it waits for the approval until
-   * `waitMs` from now. No request outlasts that: a poll still going then is stopped, and it says to run again.
+   * `waitMs` from now. No request outlasts that: a poll still going then is stopped, and it says to run again. The
+   * key is this command's own, so a poll stopped after the server approved loses nothing: the next one hears it.
    */
   async login(options: {
     waitMs: number;
@@ -111,8 +115,9 @@ export class RendrAccount {
     let opened = false;
     for (;;) {
       if (!pending) {
-        const start = await this.#api().startLogin(this.#client);
-        pending = { apiUrl: this.apiUrl, ...start };
+        const token = API_KEY_PREFIX + newSecret();
+        const start = await this.#api().startLogin(this.#client, sha256(token));
+        pending = { apiUrl: this.apiUrl, token, ...start };
         writePrivate(this.#files.login, pending);
         started = true;
         opened = options.openBrowser !== false && isSafeWebAddress(start.verificationUrl) && this.#openBrowser(start.verificationUrl);
@@ -135,7 +140,7 @@ export class RendrAccount {
         throw error;
       }
       if (result.status === "approved") {
-        writePrivate(this.#files.credentials, { apiUrl: this.apiUrl, token: result.token, email: result.email } satisfies Credentials);
+        writePrivate(this.#files.credentials, { apiUrl: this.apiUrl, token: pending.token, email: result.email } satisfies Credentials);
         rmSync(this.#files.login, { force: true });
         return { status: "signed-in", email: result.email, apiUrl: this.apiUrl, already: false };
       }
@@ -202,7 +207,7 @@ export class RendrAccount {
   /** The sign-in an earlier call started with this server, unless it can't be collected any more. */
   #pending(): PendingLogin | undefined {
     const pending = readJson<PendingLogin>(this.#files.login);
-    if (pending?.apiUrl !== this.apiUrl || typeof pending.deviceCode !== "string") return undefined;
+    if (pending?.apiUrl !== this.apiUrl || typeof pending.deviceCode !== "string" || typeof pending.token !== "string") return undefined;
     // Approving it gives the command more time, so only the server knows for sure until then.
     return Date.parse(pending.expiresAt ?? "") + DEVICE_LOGIN_MS > this.#clock.now() ? (pending as PendingLogin) : undefined;
   }

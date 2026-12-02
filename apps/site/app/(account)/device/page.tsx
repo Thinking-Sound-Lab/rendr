@@ -26,8 +26,9 @@ function ago(time: number): string {
 
 /**
  * Where `rendr login` sends its person: they approve (or deny) the command's sign-in for their account. One
- * click from the network the sign-in came from; from anywhere else, they type the code their command shows,
- * so a link someone else sent them can't sign that someone in to their account.
+ * click from the network the sign-in came from; from anywhere else, they type the code their own command shows,
+ * and the page says never to type one someone gave them. Someone who sends a person a link knows its code, so
+ * this guards against a click, not against a person told what to type (see DeviceLogins).
  */
 export default async function DevicePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
@@ -92,7 +93,7 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
         <strong>{login.client}</strong> asks to use rendr as {user.email}, spending its balance on cloud GPUs. It was
         started {ago(login.startedAt)}
         {login.requestedFrom ? ` from ${login.requestedFrom}` : ""}. Approve only if you just ran <code>rendr login</code>{" "}
-        (or asked your agent to).
+        (or asked your agent to). If someone sent you this link, deny it: approving would let them spend your balance.
       </p>
       {result === "needs-code" && (
         <p className="form-error" role="alert">
@@ -116,8 +117,9 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
       ) : (
         <>
           <p className="note">
-            This sign-in came from another network than this browser. If it&apos;s yours, type the code your rendr command
-            shows. If someone sent you this link, deny it.
+            This sign-in came from another network than this browser. If it&apos;s yours, type the code your own rendr
+            command printed, in your terminal or your agent&apos;s reply. Never type a code someone sent you or read out to
+            you, even one who says they&apos;re from rendr.
           </p>
           <form action={approveDevice} className="form">
             <input type="hidden" name="code" value={login.userCode} />

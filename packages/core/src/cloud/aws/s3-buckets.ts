@@ -4,6 +4,7 @@ import {
   HeadBucketCommand,
   ListObjectsV2Command,
   PutBucketTaggingCommand,
+  PutPublicAccessBlockCommand,
   type BucketLocationConstraint,
   type S3Client,
 } from "@aws-sdk/client-s3";
@@ -53,7 +54,11 @@ export async function bucketExists(s3: S3Client, bucket: string, owner: string, 
   }
 }
 
-/** Creates the bucket in the settings' region, tagged with what it's for (TAGS.role). */
+/**
+ * Creates the bucket in the settings' region, blocks all public access to it, and then tags it with what it's for
+ * (TAGS.role). The block comes before the tag, so a bucket whose tagging failed is private all the same; the
+ * downloads bucket opens what it shares only once it's tagged (S3Downloads).
+ */
 export async function createBucket(s3: S3Client, bucket: string, role: string, settings: AwsSettings): Promise<void> {
   await call(settings, "create S3 buckets", () =>
     s3.send(
@@ -61,6 +66,14 @@ export async function createBucket(s3: S3Client, bucket: string, role: string, s
         Bucket: bucket,
         // us-east-1 is S3's default and refuses being named.
         CreateBucketConfiguration: settings.region === "us-east-1" ? undefined : { LocationConstraint: settings.region as BucketLocationConstraint },
+      }),
+    ),
+  );
+  await call(settings, "configure S3 buckets", () =>
+    s3.send(
+      new PutPublicAccessBlockCommand({
+        Bucket: bucket,
+        PublicAccessBlockConfiguration: { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true },
       }),
     ),
   );

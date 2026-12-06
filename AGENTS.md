@@ -102,7 +102,11 @@ local Mac.
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
-  `safeNext` keeps people on the site. `apps/site/.env.example` lists the settings; `apps/site/test` runs with `pnpm test`.
+  `safeNext` keeps people on the site. The home page's GPU prices are core's catalog times `MARKUP`
+  (`components/prices.tsx`), and its pictures are renders made on rendr (`public/renders/`, named in
+  `components/renders.ts`): the hero loops a muted train video, which stays still for people who ask for less motion. It sells cloud GPUs, with Blender ready and open-source models "coming soon"
+  (`components/features.tsx`, `questions.tsx`) until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
+  the settings; `apps/site/test` runs with `pnpm test`.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
   command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.

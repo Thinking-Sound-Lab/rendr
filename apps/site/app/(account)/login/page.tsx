@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <section className="account-card">
-      <h1>sign in to rendr</h1>
+      <h1>Sign in to rendr</h1>
       <p className="note">
         {forDevice ? "Sign in to approve the rendr command that asked to sign in." : "Sign in to set up your agent and see your balance."}
       </p>
@@ -36,18 +36,18 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <form action={signInWithEmail} className="form">
             <input type="hidden" name="next" value={next} />
             <label className="field">
-              <span>email</span>
+              <span>Email</span>
               <input type="email" name="email" required autoComplete="email" placeholder="you@example.com" />
             </label>
             <button type="submit" className="button">
-              email me a sign-in link
+              Email me a sign-in link
             </button>
           </form>
           {process.env.RENDR_GOOGLE_SIGN_IN === "on" && (
             <form action={signInWithGoogle} className="form">
               <input type="hidden" name="next" value={next} />
               <button type="submit" className="button button-quiet">
-                continue with Google
+                Continue with Google
               </button>
             </form>
           )}

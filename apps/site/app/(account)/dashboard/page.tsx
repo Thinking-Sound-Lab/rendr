@@ -26,8 +26,8 @@ export default async function DashboardPage() {
   return (
     <>
       <section className="account-step" aria-labelledby="step-title">
-        <p className="step-label">set up</p>
-        <h1 id="step-title">paste this into your agent</h1>
+        <p className="step-label">Set up</p>
+        <h1 id="step-title">Paste this into your agent</h1>
         <p className="note">
           Claude Code, Codex, or any agent that can run terminal commands. It installs rendr and signs it in to this
           account: approve the sign-in when the page opens in this browser.
@@ -42,13 +42,13 @@ export default async function DashboardPage() {
 
       <section className="account-grid">
         <div className="account-card">
-          <h2>balance</h2>
+          <h2>Balance</h2>
           <p className="balance">{formatUsd(account?.balanceMicros ?? 0)}</p>
           <p className="note">GPU time comes out of this by the second, while a machine is on. Adding funds is coming soon.</p>
         </div>
 
         <div className="account-card">
-          <h2>signed-in devices</h2>
+          <h2>Signed-in devices</h2>
           {devices.length === 0 ? (
             <p className="note">None yet. Your agent signs in with the prompt above.</p>
           ) : (
@@ -65,7 +65,7 @@ export default async function DashboardPage() {
                   <form action={revokeDevice}>
                     <input type="hidden" name="id" value={device.id} />
                     <button type="submit" className="button button-quiet button-small">
-                      sign out
+                      Sign out
                     </button>
                   </form>
                 </li>
@@ -79,7 +79,7 @@ export default async function DashboardPage() {
         <span>{user.email}</span>
         <form action={signOut}>
           <button type="submit" className="link-button">
-            sign out of the website
+            Sign out of the website
           </button>
         </form>
       </footer>

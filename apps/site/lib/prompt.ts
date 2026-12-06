@@ -1,6 +1,6 @@
 /** What the dashboard asks people to paste into their agent. It holds no secret: it's the same for everyone. */
 export function agentPrompt(origin: string): string {
-  return `Set up rendr for me. rendr lets you build Blender scenes and render them on cloud GPUs.
+  return `Set up rendr for me. rendr gives you cloud GPUs: today you can build Blender scenes and render them there.
 
 1. Install the rendr command: curl -fsSL ${origin}/install | sh
    It installs to ~/.local/bin/rendr. If \`rendr\` isn't found afterwards, use that path.

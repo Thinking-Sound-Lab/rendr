@@ -40,18 +40,18 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
 
   if (result === "approved") {
     return (
-      <Done title="signed in">
+      <Done title="Signed in">
         rendr is signed in to {user.email}. Go back to your agent: it finishes by itself, or tell it you&apos;ve approved
         the sign-in.
       </Done>
     );
   }
-  if (result === "denied") return <Done title="denied">Nothing was signed in. You can close this page.</Done>;
+  if (result === "denied") return <Done title="Denied">Nothing was signed in. You can close this page.</Done>;
 
   if (!code) {
     return (
       <section className="account-card">
-        <h1>approve a sign-in</h1>
+        <h1>Approve a sign-in</h1>
         <p className="note">Enter the code the rendr command showed.</p>
         {typed && (
           <p className="form-error" role="alert">
@@ -60,11 +60,11 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
         )}
         <form method="get" action="/device" className="form">
           <label className="field">
-            <span>code</span>
+            <span>Code</span>
             <input name="code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="BCDF-GHJK" />
           </label>
           <button type="submit" className="button">
-            continue
+            Continue
           </button>
         </form>
       </section>
@@ -72,23 +72,23 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
   }
 
   const login = await accountServices().logins.describe(code);
-  if (!login) return <Done title="no such code">No sign-in has the code {code}. Run `rendr login` again for a new one.</Done>;
-  if (login.status === "expired") return <Done title="code expired">The code {code} has run out. Run `rendr login` again for a new one.</Done>;
-  if (login.status !== "pending") return <Done title="already decided">The sign-in with the code {code} was already approved or denied.</Done>;
+  if (!login) return <Done title="No such code">No sign-in has the code {code}. Run `rendr login` again for a new one.</Done>;
+  if (login.status === "expired") return <Done title="Code expired">The code {code} has run out. Run `rendr login` again for a new one.</Done>;
+  if (login.status !== "pending") return <Done title="Already decided">The sign-in with the code {code} was already approved or denied.</Done>;
 
   const oneClick = DeviceLogins.oneClick(login, await clientAddress());
   const deny = (
     <form action={denyDevice}>
       <input type="hidden" name="code" value={login.userCode} />
       <button type="submit" className="button button-quiet">
-        deny
+        Deny
       </button>
     </form>
   );
 
   return (
     <section className="account-card">
-      <h1>approve this sign-in?</h1>
+      <h1>Approve this sign-in?</h1>
       <p className="note">
         <strong>{login.client}</strong> asks to use rendr as {user.email}, spending its balance on cloud GPUs. It was
         started {ago(login.startedAt)}
@@ -108,7 +108,7 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
             <form action={approveDevice}>
               <input type="hidden" name="code" value={login.userCode} />
               <button type="submit" className="button">
-                approve
+                Approve
               </button>
             </form>
             {deny}
@@ -124,12 +124,12 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
           <form action={approveDevice} className="form">
             <input type="hidden" name="code" value={login.userCode} />
             <label className="field">
-              <span>code from your rendr command</span>
+              <span>Code from your rendr command</span>
               <input name="typed" required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="BCDF-GHJK" />
             </label>
             <div className="decide">
               <button type="submit" className="button">
-                approve
+                Approve
               </button>
             </div>
           </form>

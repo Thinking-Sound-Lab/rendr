@@ -5,9 +5,9 @@ import "@fontsource-variable/geist-mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "rendr · a blender your agent can run",
+  title: "rendr · cloud GPUs your agent can run",
   description:
-    "rendr is for 3D YouTube creators. An agent builds a Blender scene in the cloud, and one preview frame comes back. The same GPU image renders the scene, runs an open-source model, and trains a LoRA. The machine, the bucket, and the bill stay in your AWS account, and the machine deletes itself when the job ends.",
+    "Your agent starts an NVIDIA GPU in the cloud, does the work there, and switches it off. Blender is ready today; open-source models come next. Billed by the second from a balance in US dollars.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

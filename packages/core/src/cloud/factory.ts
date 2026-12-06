@@ -18,6 +18,7 @@ import { Ec2JobMachines } from "./aws/ec2-job-machines.ts";
 import { Ec2RenderMachines } from "./aws/ec2-render-machines.ts";
 import { Ec2SetupMachines } from "./aws/ec2-setup-machines.ts";
 import { CloudWatchIdleAlarm } from "./aws/idle-alarm.ts";
+import { S3Downloads } from "./aws/s3-downloads.ts";
 import { S3JobStorage } from "./aws/s3-job-storage.ts";
 import { clientOptions, type AwsSettings } from "./aws/session.ts";
 import { GpuService } from "./gpu-service.ts";
@@ -88,4 +89,11 @@ export function createGpu(config: RendrConfig = loadConfig()): Gpu {
       { machineType: config.machine, idleStopMinutes: config.idleStopMinutes },
     ),
   };
+}
+
+/** Where the website's installer downloads the rendr command from, in this AWS account. For releasing rendr. */
+export function createDownloads(config: RendrConfig = loadConfig()): S3Downloads {
+  const settings: AwsSettings = { region: config.region, profile: config.awsProfile };
+  const options = clientOptions(settings);
+  return new S3Downloads(new S3Client(options), new STSClient(options), settings);
 }

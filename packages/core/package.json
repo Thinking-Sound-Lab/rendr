@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./catalog": "./src/cloud/catalog.ts"
+    "./catalog": "./src/cloud/catalog.ts",
+    "./account": "./src/account/index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.1170.0",

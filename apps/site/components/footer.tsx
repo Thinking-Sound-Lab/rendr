@@ -1,15 +1,33 @@
+import { Mark } from "./mark";
+
+const columns = [
+  { title: "Product", links: [["#product", "How it works"], ["#pricing", "Pricing"], ["#questions", "Questions"]] },
+  { title: "Account", links: [["/login", "Sign in"], ["/dashboard", "Dashboard"]] },
+] as const;
+
 export function Footer() {
   return (
     <footer className="footer">
-      <div className="footer-row">
-        <p>rendr · the computer an agent builds on.</p>
-        <nav aria-label="footer">
-          <a href="#product">product</a>
-          <a href="#cli">cli</a>
-          <a href="#prices">prices</a>
-        </nav>
+      <div className="wrap footer-grid">
+        <div className="footer-brand">
+          <a className="brand" href="#top">
+            <Mark size={18} />
+            rendr
+          </a>
+          <p>© {new Date().getFullYear()} rendr</p>
+        </div>
+        {columns.map((column) => (
+          <nav className="footer-col" key={column.title} aria-label={column.title}>
+            <p>{column.title}</p>
+            {column.links.map(([href, label]) => (
+              <a key={href} href={href}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        ))}
       </div>
-      <p className="legal">Blender is a trademark of the Blender Foundation. rendr is not part of it.</p>
+      <p className="wrap legal">Blender is a trademark of the Blender Foundation. rendr is not part of it.</p>
     </footer>
   );
 }

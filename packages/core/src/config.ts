@@ -3,8 +3,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { CLOUD_BLENDER, MACHINES, type MachineType } from "./cloud/catalog.ts";
+import { isSafeWebAddress } from "./web-address.ts";
 
 export interface RendrConfig {
+  /** rendr's website, which is also the API the command signs in to and calls. https, or http on localhost. */
+  apiUrl: string;
   /** Blender version installed on the cloud render machines, one of CLOUD_BLENDER. Must match what scenes are saved with. */
   cloudBlenderVersion: string;
   region: string;
@@ -22,6 +25,8 @@ export interface RendrConfig {
 }
 
 export const DEFAULT_CONFIG: RendrConfig = {
+  // The build sets rendr's address (scripts/build.ts); run from the repo, it's the site on this computer (pnpm site).
+  apiUrl: process.env.RENDR_DEFAULT_API_URL || "http://localhost:3000",
   cloudBlenderVersion: "5.2.2",
   region: "us-east-1",
   vcpuQuota: 32,
@@ -40,6 +45,7 @@ const isText: Check = (value) => typeof value === "string" && value.length > 0;
 const isCount: Check = (value) => Number.isInteger(value) && (value as number) > 0;
 
 const SETTINGS: Record<keyof RendrConfig, Check> = {
+  apiUrl: isSafeWebAddress,
   cloudBlenderVersion: (value) => typeof value === "string" && Object.hasOwn(CLOUD_BLENDER, value),
   region: isText,
   awsProfile: isText,
@@ -50,9 +56,15 @@ const SETTINGS: Record<keyof RendrConfig, Check> = {
   diskGb: isCount,
 };
 
-/** DEFAULT_CONFIG, then ~/.rendr/config.json, then the RENDR_AWS_PROFILE and RENDR_AWS_REGION variables. */
+/** DEFAULT_CONFIG, then ~/.rendr/config.json, then the RENDR_API_URL, RENDR_AWS_PROFILE and RENDR_AWS_REGION variables. */
 export function loadConfig(file = CONFIG_FILE, env: NodeJS.ProcessEnv = process.env): RendrConfig {
   const config: RendrConfig = { ...DEFAULT_CONFIG, ...readConfigFile(file) };
+  if (env.RENDR_API_URL) {
+    if (!isSafeWebAddress(env.RENDR_API_URL)) {
+      throw new Error(`RENDR_API_URL must be an https address, like https://rendr.example (http only for localhost): ${env.RENDR_API_URL}`);
+    }
+    config.apiUrl = env.RENDR_API_URL;
+  }
   if (env.RENDR_AWS_PROFILE) config.awsProfile = env.RENDR_AWS_PROFILE;
   if (env.RENDR_AWS_REGION) config.region = env.RENDR_AWS_REGION;
   return config;

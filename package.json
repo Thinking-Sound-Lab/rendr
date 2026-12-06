@@ -10,13 +10,14 @@
     "rendr": "node packages/cli/src/main.ts",
     "cli:link": "node packages/cli/scripts/link.ts",
     "cli:build": "node packages/cli/scripts/build.ts",
+    "cli:release": "node packages/cli/scripts/release.ts",
     "mcp": "node packages/mcp/src/main.ts",
     "desktop": "pnpm --filter @rendr/desktop dev",
     "desktop:build": "pnpm --filter @rendr/desktop build",
     "site": "pnpm --filter @rendr/site dev",
     "site:build": "pnpm --filter @rendr/site build",
     "typecheck": "tsc && pnpm --filter @rendr/desktop typecheck && pnpm --filter @rendr/site typecheck",
-    "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "test": "node --test \"packages/*/test/**/*.test.ts\" \"apps/site/test/**/*.test.ts\"",
     "desktop:smoke": "pnpm --filter @rendr/desktop smoke"
   },
   "devDependencies": {

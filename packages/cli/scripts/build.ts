@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { build } from "esbuild";
 
+import { TARGETS } from "./targets.ts";
+
 /*
  * Packs the rendr command into one archive per system that runs without Node, pnpm or this repo:
  *
@@ -18,10 +20,12 @@ import { build } from "esbuild";
  *     install          installs it for the current user; see scripts/install.sh
  *   dist/SHA256SUMS.txt
  *
- * Usage: pnpm cli:build [--all | <platform>-<arch> ...]   (default: this computer's system)
+ *   dist/latest      the version, and dist/api-url the website it signs in to, for scripts/release.ts
+ *
+ * Usage: RENDR_API_URL=<rendr's website> pnpm cli:build [--all | <platform>-<arch> ...]   (default: this computer's system)
+ * The command signs in to RENDR_API_URL; without it, to the site on the computer it runs on (pnpm site).
  */
 
-const TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 /** Files in packages/core that the CLI reads at run time. */
 const RUNTIME_FILES = [
   "blender/inspect_scene.py",
@@ -47,6 +51,9 @@ const args = process.argv.slice(2);
 const targets = args.includes("--all") ? TARGETS : args.length ? args : [`${process.platform}-${process.arch}`];
 for (const target of targets) if (!TARGETS.includes(target)) throw new Error(`Unknown system "${target}". Choose from ${TARGETS.join(", ")}.`);
 
+const apiUrl = process.env.RENDR_API_URL;
+if (!apiUrl) console.warn("RENDR_API_URL isn't set, so this build signs in to http://localhost:3000. Set it to rendr's website for a release.");
+
 mkdirSync(cache, { recursive: true });
 const bundle = join(cache, `rendr-${version}.mjs`);
 await build({
@@ -58,7 +65,10 @@ await build({
   target: "node24",
   // Some dependencies are CommonJS and call require() for Node's built-in modules.
   banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
-  define: { "process.env.RENDR_VERSION": JSON.stringify(version) },
+  define: {
+    "process.env.RENDR_VERSION": JSON.stringify(version),
+    ...(apiUrl ? { "process.env.RENDR_DEFAULT_API_URL": JSON.stringify(apiUrl) } : {}),
+  },
   logLevel: "warning",
 });
 
@@ -88,6 +98,8 @@ for (const target of targets) {
   console.log(`Built dist/${archive}`);
 }
 writeFileSync(join(dist, "SHA256SUMS.txt"), `${sums.join("\n")}\n`);
+writeFileSync(join(dist, "latest"), `${version}\n`);
+writeFileSync(join(dist, "api-url"), `${apiUrl ?? "http://localhost:3000"}\n`);
 
 /** Node's executable for `target`, downloaded once into the cache and checked against nodejs.org's checksums. */
 async function nodeBinary(target: string): Promise<string> {

@@ -1,48 +1,85 @@
 import type { ReactNode } from "react";
-import { Shot } from "./shots";
+import { CLOUD_BLENDER } from "@rendr/core/catalog";
+import { STILLS } from "./renders";
 
-function Feature({
-  flip = false,
+export const BLENDER = Object.keys(CLOUD_BLENDER).at(-1) ?? "5.2";
+
+function Card({
+  kicker,
   title,
   children,
-  shot,
+  image,
+  wide = false,
+  soon = false,
+  className,
 }: {
-  flip?: boolean;
+  kicker: string;
   title: string;
-  children: ReactNode;
-  shot: "exec" | "preview" | "jobs" | "account" | "farm";
+  children?: ReactNode;
+  /** A still from a render made on rendr, behind the card's top. */
+  image?: { src: string; label: string };
+  wide?: boolean;
+  soon?: boolean;
+  className?: string;
 }) {
   return (
-    <article className={flip ? "feature flip" : "feature"}>
-      <div className="still">
-        <Shot id={shot} kind={shot} />
-      </div>
-      <div className="copy">
-        <h2>{title}</h2>
-        <p>{children}</p>
+    <article className={["card", wide ? "card-wide" : "", className ?? ""].filter(Boolean).join(" ")}>
+      {image ? (
+        <div className="card-art">
+          <img src={image.src} alt="" loading="lazy" decoding="async" />
+          <span className="card-art-label">{image.label}</span>
+        </div>
+      ) : null}
+      <div className="card-body">
+        <p className="eyebrow">
+          {kicker}
+          {soon ? <span className="soon">Coming soon</span> : null}
+        </p>
+        <h3>{title}</h3>
+        {children}
       </div>
     </article>
   );
 }
 
+/** What open-source model work will look like once the image has PyTorch (see GPU_TASKS_ON_IMAGE in @rendr/core). */
+const modelKinds = ["Image generation", "Video generation", "Speech to text", "Language models", "LoRA training"];
+
 export function Features() {
   return (
-    <section className="features" id="product" aria-label="What rendr does">
-      <Feature shot="exec" title="no blender of its own.">
-        <code>rendr project init</code> starts the scene in your account. <code>rendr project exec</code> runs Python inside headless Blender on the project's GPU machine, which stays on between steps. The .blend lives in your S3.
-      </Feature>
-      <Feature shot="preview" flip title="one frame comes back.">
-        <code>rendr project preview</code> returns a single frame, rendered on the GPU. The agent looks, changes the scene, and asks again.
-      </Feature>
-      <Feature shot="jobs" title="one image. three jobs.">
-        The same GPU and the same machine image do three jobs. <code>rendr render</code> renders the scene, <code>rendr model run</code> runs an open-source model, and <code>rendr lora train</code> trains a LoRA. A project builds, previews and renders on one GPU machine, so nothing boots twice.
-      </Feature>
-      <Feature shot="account" flip title="it deletes itself.">
-        A cloud coding agent, ChatGPT, or Cursor drives the CLI. The machine, the bucket, and the bill stay in your AWS account, and the machine deletes itself when the job ends.
-      </Feature>
-      <Feature shot="farm" title="a farm only renders.">
-        A farm renders a finished file you upload. rendr is the computer the agent builds on, then renders on, then trains on.
-      </Feature>
+    <section className="section" id="product" aria-labelledby="product-title">
+      <div className="section-head">
+        <h2 id="product-title">An NVIDIA GPU, set up and waiting.</h2>
+        <p className="section-lede">Every machine starts from rendr&apos;s image with the NVIDIA driver and CUDA installed, runs your agent&apos;s work, and switches off when it&apos;s done.</p>
+      </div>
+      <div className="card-grid">
+        <Card wide kicker="Blender" title="Build, preview and render scenes." image={{ src: STILLS.passing, label: "Rendered on rendr" }}>
+          <p className="card-text">Your agent writes the scene as Blender Python, checks GPU previews in Cycles or EEVEE, and renders the frames. Ready today.</p>
+        </Card>
+        <Card wide soon kicker="Open-source models" title="Run models on the same GPUs." className="card-models">
+          <ul className="model-kinds" aria-label="Planned">
+            {modelKinds.map((kind) => (
+              <li key={kind}>{kind}</li>
+            ))}
+          </ul>
+          <p className="card-text">PyTorch on CUDA, for models from Hugging Face and LoRAs of your own style. Not on the machines yet.</p>
+        </Card>
+        <Card kicker="Many GPUs" title="Split a job across machines.">
+          <p className="card-text">A render starts as many machines as AWS has free and shares the frames among them.</p>
+        </Card>
+        <Card kicker="On every machine" title="Installed and ready.">
+          <ul className="chips" aria-label="Installed">
+            <li className="chip">NVIDIA driver</li>
+            <li className="chip">CUDA</li>
+            <li className="chip">Python</li>
+            <li className="chip">Blender {BLENDER}</li>
+            <li className="chip chip-soon">PyTorch, soon</li>
+          </ul>
+        </Card>
+        <Card kicker="Your files" title="Send files up, get results back.">
+          <p className="card-text">Upload what a job needs, like a .blend and its textures. Frames and videos download when they&apos;re done.</p>
+        </Card>
+      </div>
     </section>
   );
 }

@@ -11,6 +11,25 @@ description: >-
 `rendr` is a command on PATH. It never prompts, prints text (or JSON with `--json`, with progress on stderr),
 and exits 0 when done, 1 when something failed or isn't ready (the message says what to do), 2 on wrong usage.
 
+## Sign in
+
+rendr is signed in to the user's rendr account, whose balance pays for the cloud GPUs. `rendr whoami` says who's
+signed in and the balance. If it isn't signed in:
+
+```bash
+rendr login     # opens the sign-in page in the user's browser and waits up to 90 s for them to approve it
+rendr whoami    # the account and its balance
+```
+
+If `rendr login` prints a link instead of opening the browser, or stops waiting, show the user the link and the code
+it prints, and run `rendr login` again once they say they've approved it. It carries on with the same code. Never ask
+the user for a password or key: the sign-in page is the only way in. `rendr logout` signs this computer out.
+
+When rendr says a newer version is out, run `rendr update`, then carry on. If a command says this rendr is too old,
+run `rendr update` and run the command again. If `rendr update` says it's still updating (a slow download carries on
+by itself), run it again in a minute. A skill change reaches you in the next chat; `rendr guide` prints the
+current one now.
+
 Never run Blender on this computer yourself (`blender`, `blender -b`, or a local bpy script). The scene lives in
 the cloud as one .blend. The project's GPU machine builds it, previews it and renders it.
 

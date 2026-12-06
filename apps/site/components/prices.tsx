@@ -1,36 +1,75 @@
-import { MACHINES, SNAPSHOT_USD_PER_GB_MONTH } from "@rendr/core/catalog";
+import { MACHINES, type Machine } from "@rendr/core/catalog";
 
-/** rendr's default GPU, the one `rendr render` and `rendr gpu start` use unless the config names another. */
+/**
+ * What a customer pays per hour for a machine: AWS's on-demand price times this. Billing will own the real
+ * figure; until then the site shows the plan's minimum markup (AWS plus 50%).
+ */
+const MARKUP = 1.5;
+
+/** The GPU a project uses unless the agent picks another. */
 export const DEFAULT_GPU = MACHINES["g7e.2xlarge"];
-const OTHER_GPU = MACHINES["g6e.xlarge"];
+/** The cheapest GPU, for light jobs. */
+export const DRAFT_GPU = MACHINES["g6.xlarge"];
 
-/** A price as the catalog has it, without trailing zeros: $3.3631, $1.861, $0.05. */
-export function dollars(value: number): string {
-  return `$${value}`;
+/** A machine's price per hour, rounded up to the cent so it never dips under the markup. */
+export function hourly(machine: Machine): number {
+  return Math.ceil(machine.onDemandUsdPerHour * MARKUP * 100) / 100;
 }
 
-const cells = [
-  { kicker: OTHER_GPU.instanceType, figure: dollars(OTHER_GPU.onDemandUsdPerHour), caption: `an hour · ${OTHER_GPU.gpu}, ${OTHER_GPU.gpuMemoryGb} GB` },
-  { kicker: "default", figure: dollars(DEFAULT_GPU.onDemandUsdPerHour), caption: `an hour · ${DEFAULT_GPU.gpu}, ${DEFAULT_GPU.gpuMemoryGb} GB` },
-  { kicker: "the image", figure: dollars(SNAPSHOT_USD_PER_GB_MONTH), caption: "per GB-month, kept between renders" },
-];
+export function usd(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+const NOTES: Record<keyof typeof MACHINES, string> = {
+  "g6.xlarge": "Previews and light jobs",
+  "g5.xlarge": "An older 24 GB card",
+  "g6e.xlarge": "More memory for bigger jobs",
+  "g7e.2xlarge": "The most memory. The default.",
+};
+
+const rows = Object.values(MACHINES).sort((a, b) => a.onDemandUsdPerHour - b.onDemandUsdPerHour);
 
 export function Prices() {
   return (
-    <section className="prices" id="prices" aria-labelledby="prices-title">
-      <h2 id="prices-title">prices.</h2>
-      <div className="price-grid">
-        {cells.map((cell) => (
-          <div className="price" key={cell.figure}>
-            <p className="kicker">{cell.kicker}</p>
-            <p className="figure">{cell.figure}</p>
-            <p className="caption">{cell.caption}</p>
-          </div>
-        ))}
+    <section className="section" id="pricing" aria-labelledby="pricing-title">
+      <div className="section-head">
+        <h2 id="pricing-title">One rate per GPU.</h2>
+        <p className="section-lede">The rate covers the whole machine. It comes out of your balance by the second, only while the machine is on.</p>
       </div>
-      <p className="fine">
-        You pay AWS on-demand in us-east-1 for the hours a machine is up. The default machine is a {DEFAULT_GPU.instanceType}. The image stays between renders and is billed for the disk it uses. A project builds, previews and renders on one GPU machine, which switches itself off after a few idle minutes and deletes itself.
-      </p>
+      <div className="price-card">
+        <table className="price-table">
+          <caption className="visually-hidden">rendr's GPUs and their price per hour</caption>
+          <thead>
+            <tr>
+              <th scope="col">GPU</th>
+              <th scope="col">Memory</th>
+              <th scope="col" className="col-cpus">
+                CPUs
+              </th>
+              <th scope="col">Per hour</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((machine) => (
+              <tr key={machine.instanceType} className={machine === DEFAULT_GPU ? "is-default" : undefined}>
+                <th scope="row">
+                  <span className="price-name">{machine.gpu}</span>
+                  <span className="price-note">{NOTES[machine.instanceType]}</span>
+                </th>
+                <td>{machine.gpuMemoryGb} GB VRAM</td>
+                <td className="col-cpus">{machine.vcpus} CPUs</td>
+                <td className="price-rate">
+                  <b>{usd(hourly(machine))}</b>
+                  <span>/h</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="price-fine">
+          US dollars, from a balance you top up ($10 to start). Machines run in AWS us-east-1. When one type has none free, your agent tells you which others do and what they cost.
+        </p>
+      </div>
     </section>
   );
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-import { ApiKeys, CloudError, GPU_PATHS, MACHINE_CREDENTIALS_PATH, STORAGE_PROXY_ADDRESS, VERSION_HEADER } from "@rendr/core";
+import { ApiKeys, CloudError, GPU_PATHS, MACHINE_CREDENTIALS_PATH, partPlan, STORAGE_PROXY_ADDRESS, VERSION_HEADER } from "@rendr/core";
 
 import { MemoryAccountStore } from "../../core/test/account/fakes.ts";
 import { FakeClock } from "../../core/test/cloud/fakes.ts";
@@ -93,7 +93,7 @@ test("conditional writes keep their meaning: one of two writers wins", async () 
   assert.equal((await call(mia, GPU_PATHS.writeIf, { key: "projects/p-1/project.json", text: "d", version })).body.written, false);
 });
 
-test("getting ready to start a machine needs $10; storing more needs more than $0; removing never needs anything", async () => {
+test("getting ready to start a machine needs $10; uploading needs more than $0; records and removing never need anything", async () => {
   const { call, person, store } = world();
   const mia = await person(MIA, 9_990_000);
   const refused = await call(mia, GPU_PATHS.prepare);
@@ -104,10 +104,13 @@ test("getting ready to start a machine needs $10; storing more needs more than $
   assert.deepEqual((await call(mia, GPU_PATHS.prepare)).body, { address: STORAGE_PROXY_ADDRESS });
 
   await call(mia, GPU_PATHS.write, { key: "projects/p-1/a", text: "x" });
-  store.accounts.get(MIA)!.balanceMicros = 0;
-  const write = await call(mia, GPU_PATHS.write, { key: "projects/p-1/b", text: "x" });
-  assert.deepEqual([write.status, write.body.code], [402, "balance"]);
-  assert.equal((await call(mia, GPU_PATHS.uploadWhole, { key: "projects/p-1/c", size: 10 })).body.code, "balance");
+  store.accounts.get(MIA)!.balanceMicros = -200_000;
+  // At $0 or below a customer can still stop and cancel what they started, which writes records.
+  assert.equal((await call(mia, GPU_PATHS.write, { key: "projects/p-1/runs/r-1/cancel", text: "x" })).status, 200);
+  assert.equal((await call(mia, GPU_PATHS.writeIf, { key: "projects/p-1/project.json", text: "{}" })).body.written, true);
+  const upload = await call(mia, GPU_PATHS.uploadWhole, { key: "projects/p-1/c", size: 10 });
+  assert.deepEqual([upload.status, upload.body.code], [402, "balance"]);
+  assert.equal((await call(mia, GPU_PATHS.uploadStart, { key: "projects/p-1/d", size: 10 ** 9 })).body.code, "balance");
   assert.equal((await call(mia, GPU_PATHS.remove, { keys: ["projects/p-1/a"] })).status, 200);
 });
 
@@ -135,6 +138,59 @@ test("presigned uploads are signed for their exact size, and parts for their che
   assert.equal(part.headers["content-length"], String(8 * 1024 * 1024));
   const wrong = await call(mia, GPU_PATHS.uploadPart, { key: "projects/p-1/big.vdb", size, uploadId, number: 3, partSize: 16 * 1024 * 1024, sha256 });
   assert.equal(wrong.body.code, "invalid", "a part of another size than the file's split gives");
+});
+
+test("an upload in parts counts its whole size when it starts, and its parts are signed only for that size", async () => {
+  const MiB = 1024 * 1024;
+  const { call, person, store, cloud } = world({ storageQuotaBytes: 100 * MiB });
+  const mia = await person(MIA, 20 * DOLLARS);
+  const leo = await person(LEO, 20 * DOLLARS);
+  const key = "projects/p-1/fluid.vdb";
+  const sha256 = Buffer.alloc(32, 1).toString("base64");
+
+  const small = (await call(mia, GPU_PATHS.uploadStart, { key, size: 1 })).body.uploadId;
+  const huge = 5 * 1024 ** 4;
+  const lie = await call(mia, GPU_PATHS.uploadPart, { key, size: huge, uploadId: small, number: 1, partSize: partPlan(huge).partBytes, sha256 });
+  assert.deepEqual([lie.status, lie.body.code], [400, "invalid"], "a part can't be signed for a bigger file than the upload started for");
+  assert.equal((await call(mia, GPU_PATHS.uploadComplete, { key, size: 0, uploadId: small, parts: [] })).body.code, "invalid");
+
+  const big = (await call(mia, GPU_PATHS.uploadStart, { key, size: 60 * MiB })).body.uploadId;
+  assert.equal(store.stored.get(MIA), 60 * MiB + 1, "counted when it starts, before any part is sent");
+  const again = await call(mia, GPU_PATHS.uploadStart, { key: "projects/p-1/other.vdb", size: 60 * MiB });
+  assert.deepEqual([again.status, again.body.code], [429, "storage-quota"], "uploads under way count, even after a recount");
+
+  const theirs = await call(leo, GPU_PATHS.uploadPart, { key, size: 60 * MiB, uploadId: big, number: 1, partSize: 16 * MiB, sha256 });
+  assert.deepEqual([theirs.status, theirs.body.code], [404, "not-found"]);
+  const unfinished = (await call(mia, GPU_PATHS.uploadUnfinished, { key })).body.uploads;
+  assert.deepEqual(unfinished.map((one: { uploadId: string; size: number }) => [one.uploadId, one.size]).sort(), [[big, 60 * MiB], [small, 1]].sort());
+  cloud.storage.uploads.set("up-not-ours", { key: `projects/${MIA}/p-1/fluid.vdb`, initiated: 0, parts: new Map() });
+  assert.equal((await call(mia, GPU_PATHS.uploadUnfinished, { key })).body.uploads.length, 2, "only uploads the server started are resumed");
+});
+
+test("a download is counted from where it carries on, and its address fetches only that, for a couple of minutes", async () => {
+  const { call, person, store, cloud, clock } = world();
+  const mia = await person(MIA, 20 * DOLLARS);
+  await cloud.storage.write(`projects/${MIA}/p-1/out/frame.png`, "x".repeat(1000));
+  const { request } = (await call(mia, GPU_PATHS.download, { key: "projects/p-1/out/frame.png", offset: 990 })).body;
+  assert.deepEqual(store.downloads.get(MIA)?.bytes, 10);
+  assert.equal(request.headers.range, "bytes=990-");
+  assert.equal((await cloud.storage.s3Fetch(request.url)).status, 403, "the whole file, though 10 bytes were counted");
+  const rest = await cloud.storage.s3Fetch(request.url, { headers: { range: "bytes=990-" } });
+  assert.deepEqual([rest.status, (await rest.arrayBuffer()).byteLength], [206, 10]);
+  clock.time += 3 * 60_000;
+  assert.equal((await cloud.storage.s3Fetch(request.url, { headers: { range: "bytes=990-" } })).status, 403, "and not for long");
+});
+
+test("one key may make a burst of requests, is then told it's busy, and gets room back as time goes by", async () => {
+  const { call, person, clock } = world();
+  const mia = await person(MIA, 20 * DOLLARS);
+  const list = () => call(mia, GPU_PATHS.list, { prefix: "projects/" });
+  for (let at = 0; at < 300; at++) assert.equal((await list()).status, 200);
+  const busy = await list();
+  assert.deepEqual([busy.status, busy.body.code], [429, "busy"]);
+  clock.time += 1000;
+  for (let at = 0; at < 100; at++) assert.equal((await list()).status, 200);
+  assert.equal((await list()).body.code, "busy");
 });
 
 test("a start needs $10 and room under the vCPU cap, and its machine gets the storage preamble, tags and alarm", async () => {
@@ -189,12 +245,30 @@ test("a start the cloud turns down, or whose alarm can't be made, leaves nothing
 });
 
 test("starts are checked whatever the client sends", async () => {
-  const { call, person } = world();
+  const { call, person, store } = world();
   const mia = await person(MIA, 50 * DOLLARS);
   assert.equal((await call(mia, GPU_PATHS.launch, job({ machineType: "p5.48xlarge" }))).body.code, "invalid");
   assert.equal((await call(mia, GPU_PATHS.launch, job({ subnetId: "subnet-elsewhere" }))).body.code, "invalid");
   assert.equal((await call(mia, GPU_PATHS.launch, job({ startupScript: undefined }))).body.code, "invalid");
   assert.equal((await call(mia, GPU_PATHS.launch, job({ launchId: "again" }))).body.code, "invalid");
+  const noNewline = await call(mia, GPU_PATHS.launch, job({ startupScript: "#!/bin/bash" }));
+  assert.deepEqual([noNewline.status, noNewline.body.code], [400, "invalid"], "a #! line with nothing after it is the client's mistake");
+  assert.equal(store.machines.size, 0, "and nothing was reserved for it");
+});
+
+test("a start makes sure machines can reach storage, and is refused before anything is reserved if they can't", async () => {
+  const { call, person, cloud, store, clock } = world({ maxVcpusPerCustomer: 16 });
+  const mia = await person(MIA, 50 * DOLLARS);
+  cloud.routeError = new Error("RequestLimitExceeded");
+  assert.equal((await call(mia, GPU_PATHS.launch, job())).status, 500);
+  assert.deepEqual([cloud.launches.length, store.machines.size], [0, 0]);
+  cloud.routeError = undefined;
+  assert.equal((await call(mia, GPU_PATHS.launch, job())).status, 200);
+  assert.equal((await call(mia, GPU_PATHS.launch, job())).status, 200);
+  assert.deepEqual(cloud.routesChecked, ["vpc-1"], "checked once for a few minutes");
+  clock.time += 6 * 60_000;
+  assert.equal((await call(mia, GPU_PATHS.launch, job())).status, 200);
+  assert.deepEqual(cloud.routesChecked, ["vpc-1", "vpc-1"], "and again after");
 });
 
 test("a customer lists and deletes only their own machines", async () => {
@@ -333,4 +407,52 @@ test("a machine gets storage credentials for its own customer while it's on and 
   clock.time += 7 * 3_600_000;
   assert.equal((await ask()).status, 403, "past max hours");
   void server;
+});
+
+test("one machine whose metering fails doesn't stop the others from being charged or switched off", async () => {
+  const { server, clock, cloud, store, person, balance } = world();
+  await person(MIA, 50 * DOLLARS);
+  await person(LEO, 50 * DOLLARS);
+  const mia = await server.machines.launch(MIA, { ...job(), kind: "job" } as never);
+  await server.machines.launch(LEO, { ...job(), kind: "job" } as never);
+  // A customer deleted while their machine ran: no account, and a lost row, so the meter finds it with no record.
+  const GONE = "11111111-2222-4333-8444-555555555555";
+  cloud.machines.push({ id: "i-orphan", type: "g6.xlarge", state: "running", launchedAt: clock.now(), userId: GONE, role: "gpu-job", jobId: "p-9", launchId: randomUUID() });
+  const charge = store.chargeMachine.bind(store);
+  const miaLaunch = [...store.machines.values()].find((one) => one.instanceId === mia.id)!.launchId;
+  store.chargeMachine = async (launchId, until) => {
+    if (launchId === miaLaunch) throw new Error("Couldn't charge a machine in Supabase: timeout");
+    return charge(launchId, until);
+  };
+  clock.time += 10 * 60_000;
+  const report = await server.meter.once();
+  assert.equal(report.failed, 1);
+  assert.equal(balance(LEO), 50 * DOLLARS - Math.round((10 * G6_PER_HOUR) / 60), "Leo's machine was charged all the same");
+  assert.equal(balance(MIA), 50 * DOLLARS, "Mia's is charged next time, for the whole time");
+  assert.equal(cloud.machines.find((one) => one.id === "i-orphan")!.state, "terminated", "nobody pays for the orphan, so it's off");
+});
+
+test("two server tasks finding the same machine with no record at once: one adopts it, and neither switches it off", async () => {
+  const { server, clock, cloud, store, person, balance } = world();
+  const other = createGpuServer({ store, cloud, clock, settings: SETTINGS, log: () => {} });
+  await person(MIA, 50 * DOLLARS);
+  cloud.machines.push({ id: "i-lost", type: "g6.xlarge", state: "running", launchedAt: clock.now(), userId: MIA, role: "gpu-job", jobId: "p-1", launchId: randomUUID() });
+  clock.time += 10 * 60_000;
+  const [a, b] = await Promise.all([server.meter.once(), other.meter.once()]);
+  assert.equal(a.adopted + b.adopted, 1);
+  assert.equal(a.switchedOff + b.switchedOff, 0);
+  assert.equal(cloud.machines[0]!.state, "running");
+  await server.meter.once();
+  assert.equal(balance(MIA), 50 * DOLLARS - Math.round((10 * G6_PER_HOUR) / 60), "charged once, from its launch");
+});
+
+test("a machine with no record whose type isn't in the catalog is switched off, not run for free", async () => {
+  const { server, clock, cloud, store, person } = world();
+  await person(MIA, 50 * DOLLARS);
+  cloud.machines.push({ id: "i-old", type: "g5.48xlarge", state: "running", launchedAt: clock.now(), userId: MIA, role: "gpu", launchId: randomUUID() });
+  clock.time += 10 * 60_000;
+  const report = await server.meter.once();
+  assert.deepEqual([report.adopted, report.switchedOff], [0, 1]);
+  assert.equal(cloud.machines[0]!.state, "terminated");
+  assert.equal(store.machines.size, 0);
 });

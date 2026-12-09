@@ -88,6 +88,20 @@ test("a payment that doesn't match its top-up adds nothing", async () => {
   }
 });
 
+test("refunding or disputing a payment that added nothing takes nothing off the balance", async () => {
+  const { topUps, store, balance, pay } = world();
+  store.accounts.get(MIA.id)!.balanceMicros = 50_000_000;
+  const { paid } = await pay(2500);
+  const payment = paid as Extract<PaymentEvent, { kind: "paid" }>;
+  payment.totalCents += 100;
+  assert.equal(await topUps.apply(payment), "mismatch");
+  assert.equal(await topUps.apply({ kind: "refunded", refundId: "ref_1", paymentId: payment.paymentId }), "not-credited");
+  assert.equal(await topUps.apply({ kind: "dispute-taken", disputeId: "dsp_1", paymentId: payment.paymentId }), "not-credited");
+  assert.equal(await topUps.apply({ kind: "dispute-restored", disputeId: "dsp_1", paymentId: payment.paymentId }), "not-credited");
+  assert.equal(balance(), 50_000_000, "the $25 never added isn't taken from the $50 they had");
+  assert.equal(store.entries.length, 0);
+});
+
 test("a payment for no top-up of rendr's is left alone", async () => {
   const { topUps } = world();
   assert.equal(await topUps.apply({ kind: "paid", paymentId: "pay_x", topUpId: "nope", currency: "USD", totalCents: 1000, taxCents: 0 }), "unknown");

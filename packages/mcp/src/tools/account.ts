@@ -28,10 +28,14 @@ export function registerAccountTools(server: McpServer, account: () => { whoami(
     async () => {
       try {
         const me = await account().whoami();
-        const start = me.canStart
-          ? "That's enough for rendr to start a GPU machine."
-          : `rendr starts a GPU machine only with ${me.minimumToStart} or more. The user can top up at ${me.topUpUrl}.`;
-        return text(`Signed in to rendr as ${me.email}. Balance: ${me.balance}. ${start}`);
+        // A website from before balances says nothing about starting: then say nothing either.
+        const start =
+          me.canStart === true
+            ? " That's enough for rendr to start a GPU machine."
+            : me.canStart === false && me.minimumToStart && me.topUpUrl
+              ? ` rendr starts a GPU machine only with ${me.minimumToStart} or more. The user can top up at ${me.topUpUrl}.`
+              : "";
+        return text(`Signed in to rendr as ${me.email}. Balance: ${me.balance}.${start}`);
       } catch (error) {
         return failure(error);
       }

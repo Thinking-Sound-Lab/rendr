@@ -137,8 +137,11 @@ export interface BalanceStore {
   markTopUpMismatch(id: string, paymentId: string): Promise<void>;
   /** Marks a pending top-up paid and adds it to the balance. "already" when it isn't pending. */
   creditTopUp(id: string, paymentId: string, paidTotalCents: number, at: number): Promise<"credited" | "already" | "missing">;
-  /** Takes up to `amountMicros` of a paid top-up back off the balance, never more than is left of it. */
-  takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing">;
+  /**
+   * Takes up to `amountMicros` of a paid top-up back off the balance, never more than is left of it. "unpaid" when the
+   * top-up never added anything (pending, or a payment that didn't match it): there's nothing to take back.
+   */
+  takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing" | "unpaid">;
   /** Gives back what the entry `takeRef` took (a dispute won or withdrawn). "missing" when nothing was taken. */
   restoreTakeBack(topUpId: string, takeRef: string, ref: string, at: number): Promise<"added" | "duplicate" | "missing">;
   /** Adds an entry not tied to a top-up, like credit granted by hand. */
@@ -174,6 +177,16 @@ export interface MachineRecord {
   endedReason?: MachineEndReason;
 }
 
+/** An upload in parts the GPU server started for a customer: its parts are signed only for this size. */
+export interface UploadRecord {
+  uploadId: string;
+  userId: string;
+  /** The object's key in the bucket, the customer's folder included. */
+  key: string;
+  size: number;
+  startedAt: number;
+}
+
 /** The GPU server's records of machines, and of what each customer stores and downloads. */
 export interface MachineStore {
   /**
@@ -190,8 +203,12 @@ export interface MachineStore {
   openMachines(): Promise<MachineRecord[]>;
   /** Records the instance a reservation got. Charging starts at `at` (the first time only). */
   machineLaunched(launchId: string, instanceId: string, at: number): Promise<void>;
-  /** Records a machine running that rendr has no row for (a lost insert): charged from `launchedAt`. */
-  adoptMachine(machine: MachineRecord): Promise<"added" | "known">;
+  /**
+   * Records a machine running that rendr has no row for (a lost insert): charged from `launchedAt`. If there's a row
+   * for its launch id or instance already: "open" while it hasn't ended (another server task adopted it just now),
+   * "ended" once it has. "no-account": its customer is gone, so nobody pays for it.
+   */
+  adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account">;
   seenMachines(launchIds: string[], at: number): Promise<void>;
   /** Ends a machine's row, unless it has ended already. */
   endMachine(launchId: string, reason: MachineEndReason, at: number): Promise<void>;
@@ -203,6 +220,14 @@ export interface MachineStore {
   storedBytes(userId: string): Promise<number>;
   addStoredBytes(userId: string, bytes: number): Promise<void>;
   setStoredBytes(userId: string, bytes: number): Promise<void>;
+  /** Counts `bytes` more as stored if that keeps the customer within `quotaBytes`, in one step. False, counting nothing, if not. */
+  reserveStorage(userId: string, bytes: number, quotaBytes: number): Promise<boolean>;
+  /** Records an upload in parts that has started, counted as stored at its whole size until it finishes. */
+  addUpload(upload: UploadRecord): Promise<void>;
+  upload(uploadId: string): Promise<UploadRecord | undefined>;
+  removeUpload(uploadId: string): Promise<void>;
+  /** The declared sizes of the customer's unfinished uploads started since `since`. */
+  uploadBytes(userId: string, since: number): Promise<number>;
   /** Counts a download of `bytes` against the customer's `limit` for `day` (YYYY-MM-DD, UTC). False, counting nothing, if it's over. */
   countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean>;
 }

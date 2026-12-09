@@ -34,6 +34,7 @@ export type {
   MachineStore,
   TopUp,
   TopUpStatus,
+  UploadRecord,
 } from "./store.ts";
 export {
   checkTopUpCents,

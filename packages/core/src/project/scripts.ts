@@ -2,8 +2,6 @@ import { isSafeStorageUrl, startupScript } from "../cloud/startup-script.ts";
 
 /* The values rendr fills into the scripts a project machine and a GPU task machine run. */
 
-/** Plain https addresses only: the value goes into the script as it is. */
-
 export type ProjectAction = "init" | "exec" | "preview" | "render";
 
 /**

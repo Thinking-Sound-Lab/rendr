@@ -19,6 +19,8 @@ import type { StorageBackend } from "./cloud.ts";
 import { nothingLeft, tooLowToStart } from "./messages.ts";
 
 const GB = 1024 ** 3;
+/** S3 deletes an unfinished upload within a week (packages/infra's lifecycle); one older than this counts for nothing. */
+const UPLOAD_DAYS_MS = 8 * 24 * 3_600_000;
 
 export interface StorageLimits {
   storageQuotaBytes: number;
@@ -28,9 +30,12 @@ export interface StorageLimits {
 
 /**
  * Each customer's files, in their own folder of rendr's bucket (scopeKey). Anyone signed in can read and list their
- * own files, and delete them. Storing more needs a balance above $0 and room under the customer's quota; getting ready
- * to start a machine (prepare) needs what starting one does, $10. Bodies go straight between the customer and S3 by
- * presigned requests, each signed for its exact size, so what the server counts is what S3 takes.
+ * own files, and delete them. Getting ready to start a machine (prepare) needs what starting one does, $10; uploading
+ * needs a balance above $0. Everything stored counts against the customer's quota, checked and counted in one step
+ * (reserve_storage) before it's stored, so requests at once can't each squeeze under it. Bodies go straight between the
+ * customer and S3 by presigned requests, each signed for its exact size: an upload in parts is counted at its whole
+ * size when it starts, and its parts are signed only for that size. Downloads are signed for a short while and for the
+ * range counted, so the daily allowance counts what can be fetched with them.
  */
 export class CustomerStorage {
   #backend: StorageBackend;
@@ -60,18 +65,30 @@ export class CustomerStorage {
     return { found: true, text: found.text, version: found.version, ...(found.modified ? { modified: found.modified.toISOString() } : {}) };
   }
 
+  /**
+   * Records (project.json, a run's cancel marker) are written whatever the balance, within the quota, so a customer at
+   * $0 can still stop and cancel what they started.
+   */
   async write(uid: string, key: string, text: string): Promise<void> {
     const bytes = Buffer.byteLength(text);
-    await this.#writable(uid, bytes);
-    await this.#backend.write(scopeKey(uid, key), text);
-    await this.#stored(uid, bytes);
+    await this.#reserve(uid, bytes);
+    try {
+      await this.#backend.write(scopeKey(uid, key), text);
+    } catch (error) {
+      await this.#store.addStoredBytes(uid, -bytes);
+      throw error;
+    }
   }
 
   async writeIf(uid: string, key: string, text: string, version: string | undefined): Promise<{ written: boolean }> {
     const bytes = Buffer.byteLength(text);
-    await this.#writable(uid, bytes);
-    const written = await this.#backend.writeIf(scopeKey(uid, key), text, version);
-    if (written) await this.#stored(uid, bytes);
+    await this.#reserve(uid, bytes);
+    let written = false;
+    try {
+      written = await this.#backend.writeIf(scopeKey(uid, key), text, version);
+    } finally {
+      if (!written) await this.#store.addStoredBytes(uid, -bytes);
+    }
     return { written };
   }
 
@@ -95,54 +112,78 @@ export class CustomerStorage {
 
   async uploadWhole(uid: string, key: string, size: number): Promise<SignedRequest> {
     checkSize(size);
-    await this.#writable(uid, size);
-    const request = await this.#backend.presignPut(scopeKey(uid, key), size);
-    await this.#stored(uid, size);
-    return request;
+    await this.#paying(uid);
+    await this.#reserve(uid, size);
+    return this.#backend.presignPut(scopeKey(uid, key), size);
   }
 
+  /** Unfinished uploads of the key that the server started, with the size each was started for. */
   async unfinished(uid: string, key: string): Promise<UnfinishedResponse> {
-    return { uploads: await this.#backend.unfinished(scopeKey(uid, key)) };
+    const scoped = scopeKey(uid, key);
+    const uploads: UnfinishedResponse["uploads"] = [];
+    for (const upload of await this.#backend.unfinished(scoped)) {
+      const record = await this.#store.upload(upload.uploadId);
+      if (record?.userId === uid && record.key === scoped) uploads.push({ ...upload, size: record.size });
+    }
+    return { uploads };
   }
 
+  /** Counts the whole file as stored now, and records the size its parts will be signed for. */
   async uploadStart(uid: string, key: string, size: number): Promise<{ uploadId: string }> {
     checkSize(size);
-    await this.#writable(uid, size);
-    return { uploadId: await this.#backend.startUpload(scopeKey(uid, key)) };
+    await this.#paying(uid);
+    await this.#reserve(uid, size);
+    const scoped = scopeKey(uid, key);
+    try {
+      const uploadId = await this.#backend.startUpload(scoped);
+      await this.#store.addUpload({ uploadId, userId: uid, key: scoped, size, startedAt: this.#clock.now() });
+      return { uploadId };
+    } catch (error) {
+      await this.#store.addStoredBytes(uid, -size);
+      throw error;
+    }
   }
 
-  /** A part's request, for the part `number` of a file of `size` bytes split as uploads split it (partPlan). */
+  /** A part's request, for the part `number` of the upload, split as uploads split a file of the size it started for. */
   async uploadPart(uid: string, key: string, size: number, uploadId: string, number: number, partSize: number, sha256: string): Promise<SignedRequest> {
-    checkSize(size);
-    const { count, sizeOf } = partPlan(size);
+    const upload = await this.#ownUpload(uid, key, uploadId, size);
+    const { count, sizeOf } = partPlan(upload.size);
     if (!Number.isInteger(number) || number < 1 || number > count || partSize !== sizeOf(number)) {
-      throw new CloudError("invalid", `Part ${number} of a ${size}-byte file isn't ${partSize} bytes.`);
+      throw new CloudError("invalid", `Part ${number} of a ${upload.size}-byte file isn't ${partSize} bytes.`);
     }
     if (!/^[A-Za-z0-9+/]{43}=$/.test(sha256)) throw new CloudError("invalid", "A part's SHA-256 is 32 bytes in base64.");
-    await this.#writable(uid, 0);
-    return this.#backend.presignPart(scopeKey(uid, key), uploadId, number, partSize, sha256);
+    await this.#paying(uid);
+    return this.#backend.presignPart(upload.key, uploadId, number, partSize, sha256);
   }
 
+  /** Finishes the upload, then counts what S3 actually made of it in place of the size it started for. */
   async uploadComplete(uid: string, key: string, size: number, uploadId: string, parts: { number: number; etag: string; sha256: string }[]): Promise<void> {
-    checkSize(size);
-    await this.#backend.completeUpload(scopeKey(uid, key), uploadId, parts);
-    await this.#stored(uid, size);
+    const upload = await this.#ownUpload(uid, key, uploadId, size);
+    await this.#backend.completeUpload(upload.key, uploadId, parts);
+    await this.#store.removeUpload(uploadId);
+    const stored = await this.#backend.size(upload.key);
+    if (stored !== undefined && stored !== upload.size) await this.#store.addStoredBytes(uid, stored - upload.size);
   }
 
-  /** A presigned GET, counted against the customer's daily download allowance from `offset` on. */
+  /**
+   * A presigned GET of the file from `offset` on, counted against the customer's daily download allowance. It's signed
+   * for that range and lasts a couple of minutes, enough to start the download, so it can't fetch more than was counted
+   * except by being started again at once.
+   */
   async download(uid: string, key: string, offset: number): Promise<DownloadResponse> {
     const scoped = scopeKey(uid, key);
     const size = await this.#backend.size(scoped);
     if (size === undefined) return { found: false };
+    // Past the end, S3 answers 416 and the client starts the download again from 0, which is counted then.
+    const from = Math.max(0, Math.floor(offset) || 0);
     const day = new Date(this.#clock.now()).toISOString().slice(0, 10);
-    const bytes = Math.max(0, size - Math.max(0, Math.floor(offset) || 0));
-    if (!(await this.#store.countDownload(uid, bytes, this.#limits.downloadBytesPerDay, day))) {
+    if (!(await this.#store.countDownload(uid, Math.max(0, size - from), this.#limits.downloadBytesPerDay, day))) {
       throw new CloudError(
         "storage-quota",
         `That's more than rendr downloads for you in a day (${Math.round(this.#limits.downloadBytesPerDay / GB)} GB). It carries on tomorrow (UTC); a video instead of frames is much smaller.`,
       );
     }
-    return { found: true, request: await this.#backend.presignGet(scoped) };
+    return { found: true, request: await this.#backend.presignGet(scoped, from) };
   }
 
   /** Counts again what each customer who stored something lately keeps, since lifecycle rules delete old job files. */
@@ -152,26 +193,46 @@ export class CustomerStorage {
     for (const uid of touched) await this.#recount(uid);
   }
 
-  /** Throws unless the customer may store `bytes` more. A count over the quota is checked again before refusing. */
-  async #writable(uid: string, bytes: number): Promise<void> {
+  /** Throws unless the customer's balance is above $0: uploading, which is what fills storage, needs one. */
+  async #paying(uid: string): Promise<void> {
     const balance = (await this.#store.account(uid))?.balanceMicros ?? 0;
     if (balance <= 0) throw nothingLeft(balance, this.#limits.siteUrl);
-    if ((await this.#store.storedBytes(uid)) + bytes <= this.#limits.storageQuotaBytes) return;
-    if ((await this.#recount(uid)) + bytes <= this.#limits.storageQuotaBytes) return;
-    throw new CloudError(
-      "storage-quota",
-      `rendr keeps up to ${Math.round(this.#limits.storageQuotaBytes / GB)} GB of files for you, and that's used up. Remove files you no longer need (\`rendr project files\`), then try again.`,
-    );
   }
 
-  async #stored(uid: string, bytes: number): Promise<void> {
+  /** Counts `bytes` more as stored, or throws if that's over the quota. A count over it is made again before refusing. */
+  async #reserve(uid: string, bytes: number): Promise<void> {
+    const quota = this.#limits.storageQuotaBytes;
+    if (!(await this.#store.reserveStorage(uid, bytes, quota))) {
+      await this.#recount(uid);
+      if (!(await this.#store.reserveStorage(uid, bytes, quota))) {
+        throw new CloudError(
+          "storage-quota",
+          `rendr keeps up to ${Math.round(quota / GB)} GB of files for you, and that's used up. Remove files you no longer need (\`rendr project files\`), then try again.`,
+        );
+      }
+    }
     this.#touched.add(uid);
-    await this.#store.addStoredBytes(uid, bytes);
   }
 
+  /** The customer's own upload of this key, started for a file of `size` bytes. */
+  async #ownUpload(uid: string, key: string, uploadId: string, size: number) {
+    checkSize(size);
+    const upload = await this.#store.upload(uploadId);
+    if (!upload || upload.userId !== uid || upload.key !== scopeKey(uid, key)) {
+      throw new CloudError("not-found", `That upload of ${key} has ended, or isn't yours. Upload the file again.`);
+    }
+    if (upload.size !== size) throw new CloudError("invalid", `That upload is of a ${upload.size}-byte file, not ${size} bytes. Upload the file again.`);
+    return upload;
+  }
+
+  /** What the customer keeps: their files, and the uploads under way, counted at the size they started for. */
   async #recount(uid: string): Promise<number> {
-    const [jobs, projects] = await Promise.all([this.#backend.list(scopeKey(uid, "jobs/")), this.#backend.list(scopeKey(uid, "projects/"))]);
-    const total = [...jobs, ...projects].reduce((sum, file) => sum + file.size, 0);
+    const [jobs, projects, uploading] = await Promise.all([
+      this.#backend.list(scopeKey(uid, "jobs/")),
+      this.#backend.list(scopeKey(uid, "projects/")),
+      this.#store.uploadBytes(uid, this.#clock.now() - UPLOAD_DAYS_MS),
+    ]);
+    const total = [...jobs, ...projects].reduce((sum, file) => sum + file.size, 0) + uploading;
     await this.#store.setStoredBytes(uid, total);
     return total;
   }

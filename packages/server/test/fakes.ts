@@ -116,8 +116,10 @@ export class FakeBackend implements StorageBackend {
     return { url: `${S3}/part?${query}`, headers: { "content-length": String(size), "x-amz-checksum-sha256": sha256 } };
   }
 
-  async presignGet(key: string): Promise<SignedRequest> {
-    return { url: `${S3}/get?key=${encodeURIComponent(key)}`, headers: {} };
+  /** Good for two minutes, as the real one is; a range when `from` > 0, which the request must send as signed. */
+  async presignGet(key: string, from: number): Promise<SignedRequest> {
+    const query = new URLSearchParams({ key, expires: String(this.#clock.now() + 120_000), ...(from > 0 ? { range: `bytes=${from}-` } : {}) });
+    return { url: `${S3}/get?${query}`, headers: from > 0 ? { range: `bytes=${from}-` } : {} };
   }
 
   /** S3, for the requests presigned above: refuses a body of another size, or a part whose checksum doesn't match. */
@@ -143,6 +145,10 @@ export class FakeBackend implements StorageBackend {
       return new Response(null, { headers: { etag } });
     }
     if (url.pathname === "/get") {
+      if (this.#clock.now() > Number(query.get("expires"))) return new Response("expired", { status: 403 });
+      // A signed header must be sent as signed; with none signed, any range may be asked for (it only fetches less).
+      const signedRange = query.get("range");
+      if (signedRange !== null && headers.get("range") !== signedRange) return new Response("signature", { status: 403 });
       const object = this.objects.get(query.get("key")!);
       if (!object) return new Response("missing", { status: 404 });
       const match = headers.get("if-match");
@@ -162,10 +168,18 @@ export class FakeBackend implements StorageBackend {
 export class FakeCloud implements ServerCloud {
   images = { list: async (): Promise<GpuImage[]> => this.imageList.map((image) => ({ ...image })) };
   imageList: GpuImage[] = [{ id: "ami-rendr", name: "rendr-gpu-blender-5.2.2-i-setup", state: "ready" }];
+  /** Networks the server made sure have their S3 gateway endpoint, in order. */
+  routesChecked: string[] = [];
+  /** Throws from the next checks of the S3 gateway endpoint. */
+  routeError: unknown;
   network = {
     placements: async (_type: string): Promise<Placement[]> => PLACEMENTS,
     findFirewall: async (_networkId: string): Promise<string | undefined> => "sg-rendr",
-    storageRoute: async (_networkId: string): Promise<string> => "vpce-1",
+    storageRoute: async (networkId: string): Promise<string> => {
+      if (this.routeError) throw this.routeError;
+      this.routesChecked.push(networkId);
+      return "vpce-1";
+    },
   };
   setupMachines = { find: async () => undefined };
   alarm = new FakeAlarm();

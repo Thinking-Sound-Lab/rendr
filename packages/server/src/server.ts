@@ -32,8 +32,13 @@ import { CustomerStorage } from "./storage.ts";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 /** How long an API key, once checked against the database, is trusted without asking again. */
 const KEY_CACHE_MS = 30_000;
-/** Requests one key may make in a second. Status polls are a few a second at most. */
-const REQUESTS_PER_SECOND = 50;
+/**
+ * Requests one key may make: this many a second on average, with bursts up to REQUEST_BURST. A status call bringing
+ * down many small frames makes one request per file, a few at once, so this leaves room for that; a client refused
+ * with "busy" waits and tries again (GpuApi).
+ */
+const REQUESTS_PER_SECOND = 100;
+const REQUEST_BURST = 300;
 /** Files the server reads itself (records, scripts); anything bigger is downloaded. */
 export const MAX_READ_BYTES = 8 * 1024 * 1024;
 
@@ -77,7 +82,8 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
   const credentials = new MachineCredentialService({ cloud, store, instances, clock, settings });
   const meter = new Meter({ cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log });
   const authenticated = new Map<string, { key: ApiKey; at: number }>();
-  const recent = new Map<string, { second: number; count: number }>();
+  /** Each key's request allowance: tokens left, refilled at REQUESTS_PER_SECOND up to REQUEST_BURST. */
+  const allowance = new Map<string, { tokens: number; at: number }>();
 
   /** The customer behind the request's key: checked against the database at most every 30 s. */
   async function customer(authorization: string | null): Promise<string> {
@@ -90,14 +96,18 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
       if (authenticated.size > 10_000) authenticated.clear();
       authenticated.set(header, { key, at: clock.now() });
     }
-    const second = Math.floor(clock.now() / 1000);
-    const count = recent.get(key.id);
-    if (count?.second === second) {
-      if (++count.count > REQUESTS_PER_SECOND) throw new CloudError("busy", "That's a lot of requests at once. Slow down and try again.");
-    } else {
-      if (recent.size > 10_000) recent.clear();
-      recent.set(key.id, { second, count: 1 });
+    const now = clock.now();
+    let left = allowance.get(key.id);
+    if (!left) {
+      if (allowance.size > 10_000) allowance.clear();
+      left = { tokens: REQUEST_BURST, at: now };
+      allowance.set(key.id, left);
     }
+    left.tokens = Math.min(REQUEST_BURST, left.tokens + ((now - left.at) / 1000) * REQUESTS_PER_SECOND);
+    left.at = now;
+    // Refused before the request does anything, so it's always safe to send again.
+    if (left.tokens < 1) throw new CloudError("busy", "That's a lot of requests at once. Slow down and try again.");
+    left.tokens -= 1;
     return key.userId;
   }
 

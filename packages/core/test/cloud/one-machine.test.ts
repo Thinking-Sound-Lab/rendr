@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CloudError, startMachine } from "@rendr/core";
+import { CloudError, launchTarget, startMachine } from "@rendr/core";
 
-import { FakeAlarm, FakeJobMachines } from "./fakes.ts";
+import { FakeAlarm, FakeImages, FakeJobMachines, FakeNetwork } from "./fakes.ts";
 
 const TARGET = {
   address: "https://rendr-1-us-east-1.s3.us-east-1.amazonaws.com",
@@ -38,4 +38,19 @@ test("when the machine can't be deleted either, the error keeps the first proble
     (error: CloudError) =>
       error.code === "permission" && error.message.startsWith("Your AWS sign-in isn't allowed to create CloudWatch alarms.") && /couldn't delete i-job-1 \(RequestLimitExceeded\)/.test(error.message),
   );
+});
+
+test("a launch target is the newest ready image, not one still being made", async () => {
+  const images = new FakeImages();
+  images.readyAfter = Infinity;
+  images.images = [
+    { id: "ami-new", name: "rendr-gpu-2", state: "pending" },
+    { id: "ami-old", name: "rendr-gpu-1", state: "ready" },
+  ];
+  const network = new FakeNetwork();
+  network.firewall = "sg-1";
+  const storage = { prepare: async () => "http://127.0.0.1:8091" };
+  assert.equal((await launchTarget({ images, network, storage }, "g6.xlarge")).imageId, "ami-old");
+  images.images = [{ id: "ami-new", name: "rendr-gpu-2", state: "pending" }];
+  await assert.rejects(launchTarget({ images, network, storage }, "g6.xlarge"), (error: CloudError) => error.code === "not-set-up");
 });

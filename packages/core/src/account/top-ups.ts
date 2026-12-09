@@ -39,7 +39,17 @@ export type PaymentEvent =
   | { kind: "dispute-restored"; disputeId: string; paymentId: string }
   | { kind: "ignored"; type: string };
 
-export type PaymentOutcome = "credited" | "already" | "mismatch" | "taken-back" | "restored" | "duplicate" | "unknown" | "ignored";
+export type PaymentOutcome =
+  | "credited"
+  | "already"
+  | "mismatch"
+  | "taken-back"
+  | "restored"
+  | "duplicate"
+  /** A refund or dispute of a payment that added nothing (one that didn't match its top-up): nothing comes off. */
+  | "not-credited"
+  | "unknown"
+  | "ignored";
 
 /** Throws unless `cents` is whole dollars from $10 to $1,000. */
 export function checkTopUpCents(cents: number): void {
@@ -88,6 +98,8 @@ export class TopUps {
    * Applies what the provider's webhook said. Each event changes the balance at most once however often it's
    * delivered. "unknown": no top-up of rendr's matches it (another environment's, or not a top-up), so there's
    * nothing to retry. "mismatch": a payment that doesn't match its top-up, which adds nothing; someone must look.
+   * Refunds and disputes take money back only from a top-up that added it ("not-credited" otherwise), so refunding a
+   * mismatched payment, the usual way to settle one, costs the customer nothing.
    */
   async apply(event: PaymentEvent): Promise<PaymentOutcome> {
     const now = this.#clock.now();
@@ -108,6 +120,7 @@ export class TopUps {
       case "refunded": {
         const topUp = await this.#store.topUpByPayment(event.paymentId);
         if (!topUp) return "unknown";
+        if (topUp.status !== "paid") return "not-credited";
         // The refund's share of what was paid, tax included, comes off what the top-up added, before tax.
         const paid = topUp.paidTotalCents ?? topUp.amountMicros / MICROS_PER_CENT;
         const micros = Math.round(((event.cents ?? paid) * topUp.amountMicros) / paid);
@@ -116,11 +129,13 @@ export class TopUps {
       case "dispute-taken": {
         const topUp = await this.#store.topUpByPayment(event.paymentId);
         if (!topUp) return "unknown";
+        if (topUp.status !== "paid") return "not-credited";
         return taken(await this.#store.takeBack(topUp.id, topUp.amountMicros, "dispute", `dispute:${event.disputeId}`, now));
       }
       case "dispute-restored": {
         const topUp = await this.#store.topUpByPayment(event.paymentId);
         if (!topUp) return "unknown";
+        if (topUp.status !== "paid") return "not-credited";
         const outcome = await this.#store.restoreTakeBack(topUp.id, `dispute:${event.disputeId}`, `dispute-restore:${event.disputeId}`, now);
         return outcome === "added" ? "restored" : outcome === "missing" ? "already" : "duplicate";
       }
@@ -136,6 +151,6 @@ export class TopUps {
   }
 }
 
-function taken(outcome: "added" | "duplicate" | "missing"): PaymentOutcome {
-  return outcome === "added" ? "taken-back" : outcome === "duplicate" ? "duplicate" : "unknown";
+function taken(outcome: "added" | "duplicate" | "missing" | "unpaid"): PaymentOutcome {
+  return outcome === "added" ? "taken-back" : outcome === "duplicate" ? "duplicate" : outcome === "unpaid" ? "not-credited" : "unknown";
 }

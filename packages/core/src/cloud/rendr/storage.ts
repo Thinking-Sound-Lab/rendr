@@ -41,7 +41,8 @@ export class RendrStorage implements JobStorage {
       },
       async unfinished(signal) {
         const { uploads } = await api.call<UnfinishedResponse>(GPU_PATHS.uploadUnfinished, { key }, { signal });
-        return uploads.map((upload) => ({ uploadId: upload.uploadId, parts: async () => upload.parts }));
+        // The server signs an upload's parts only for the size it started for: one of a file that's another size now starts again.
+        return uploads.filter((upload) => upload.size === size).map((upload) => ({ uploadId: upload.uploadId, parts: async () => upload.parts }));
       },
       async start(signal) {
         return (await api.call<{ uploadId: string }>(GPU_PATHS.uploadStart, { key, size }, { signal })).uploadId;

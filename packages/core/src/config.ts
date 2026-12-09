@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { CLOUD_BLENDER, MACHINES, type MachineType } from "./cloud/catalog.ts";
+import { CLOUD_BLENDER, MACHINES, MAX_VCPUS_PER_CUSTOMER, type MachineType } from "./cloud/catalog.ts";
 import { isSafeWebAddress } from "./web-address.ts";
 
 export interface RendrConfig {
@@ -22,7 +22,10 @@ export interface RendrConfig {
    * rendr's GPU server.
    */
   awsProfile?: string;
-  /** "Running On-Demand G and VT instances" quota, in vCPUs. */
+  /**
+   * The most vCPUs of machines one render may use at once. Render plans use the smaller of this and rendr's limit per
+   * account (MAX_VCPUS_PER_CUSTOMER, `vcpuLimit`), so they never plan more machines than rendr's server starts.
+   */
   vcpuQuota: number;
   machine: MachineType;
   /** The GPU machine switches itself off after this many minutes without Blender running… */
@@ -40,12 +43,17 @@ export const DEFAULT_CONFIG: RendrConfig = {
   gpuUrl: process.env.RENDR_DEFAULT_GPU_URL || "http://localhost:8080",
   cloudBlenderVersion: "5.2.2",
   region: "us-east-1",
-  vcpuQuota: 32,
+  vcpuQuota: MAX_VCPUS_PER_CUSTOMER,
   machine: "g7e.2xlarge",
   idleStopMinutes: 15,
   maxRunHours: 6,
   diskGb: 75,
 };
+
+/** The vCPUs a render plans with: the config's, but never more than rendr's server runs for one account. */
+export function vcpuLimit(config: Pick<RendrConfig, "vcpuQuota">): number {
+  return Math.min(config.vcpuQuota, MAX_VCPUS_PER_CUSTOMER);
+}
 
 /** Per-user settings, so the CLI, the MCP server and the app agree however they were started. */
 export const CONFIG_FILE = join(homedir(), ".rendr", "config.json");

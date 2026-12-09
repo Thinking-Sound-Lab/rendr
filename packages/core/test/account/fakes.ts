@@ -25,6 +25,7 @@ import {
   type MachineRecord,
   type MachineStore,
   type TopUp,
+  type UploadRecord,
 } from "@rendr/core";
 
 /**
@@ -38,6 +39,7 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
   topUpRows = new Map<string, TopUp>();
   entries: BalanceEntry[] = [];
   machines = new Map<string, MachineRecord>();
+  uploads = new Map<string, UploadRecord>();
   stored = new Map<string, number>();
   downloads = new Map<string, { day: string; bytes: number }>();
 
@@ -165,9 +167,10 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     return "credited";
   }
 
-  async takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing"> {
+  async takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing" | "unpaid"> {
     const topUp = this.topUpRows.get(topUpId);
     if (!topUp) return "missing";
+    if (topUp.status !== "paid") return "unpaid";
     if (this.entries.some((one) => one.ref === ref)) return "duplicate";
     const amount = Math.max(0, Math.min(amountMicros, topUp.amountMicros - topUp.takenBackMicros));
     this.#add({ userId: topUp.userId, amountMicros: -amount, kind, ref, topUpId, createdAt: at });
@@ -222,8 +225,11 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     Object.assign(machine, { instanceId, launchedAt: machine.launchedAt ?? at, meteredUntil: machine.meteredUntil ?? at, lastSeenAt: at });
   }
 
-  async adoptMachine(machine: MachineRecord): Promise<"added" | "known"> {
-    if (this.machines.has(machine.launchId) || [...this.machines.values()].some((one) => one.instanceId === machine.instanceId)) return "known";
+  async adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account"> {
+    const known = [...this.machines.values()].filter((one) => one.launchId === machine.launchId || one.instanceId === machine.instanceId);
+    if (known.some((one) => one.endedAt === undefined)) return "open";
+    if (known.length) return "ended";
+    if (!this.accounts.has(machine.userId)) return "no-account";
     this.machines.set(machine.launchId, { ...machine });
     return "added";
   }
@@ -265,6 +271,32 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
 
   async setStoredBytes(userId: string, bytes: number): Promise<void> {
     this.stored.set(userId, bytes);
+  }
+
+  async reserveStorage(userId: string, bytes: number, quotaBytes: number): Promise<boolean> {
+    if (!this.accounts.has(userId)) return false;
+    const stored = this.stored.get(userId) ?? 0;
+    if (stored + bytes > quotaBytes) return false;
+    this.stored.set(userId, stored + bytes);
+    return true;
+  }
+
+  async addUpload(upload: UploadRecord): Promise<void> {
+    if (this.uploads.has(upload.uploadId)) throw new Error(`Upload ${upload.uploadId} is recorded already`);
+    this.uploads.set(upload.uploadId, { ...upload });
+  }
+
+  async upload(uploadId: string): Promise<UploadRecord | undefined> {
+    const upload = this.uploads.get(uploadId);
+    return upload && { ...upload };
+  }
+
+  async removeUpload(uploadId: string): Promise<void> {
+    this.uploads.delete(uploadId);
+  }
+
+  async uploadBytes(userId: string, since: number): Promise<number> {
+    return [...this.uploads.values()].filter((one) => one.userId === userId && one.startedAt >= since).reduce((sum, one) => sum + one.size, 0);
   }
 
   async countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean> {

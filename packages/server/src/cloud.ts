@@ -50,7 +50,8 @@ export interface StorageBackend extends Pick<JobStorage, "readVersioned" | "writ
   presignPut(key: string, size: number): Promise<SignedRequest>;
   /** A PUT of one part, exactly `size` bytes with this SHA-256 (base64), sent as a signed header. */
   presignPart(key: string, uploadId: string, number: number, size: number, sha256: string): Promise<SignedRequest>;
-  presignGet(key: string): Promise<SignedRequest>;
+  /** A GET of `key` from byte `from` on (the Range header signed with it when `from` > 0), good for a couple of minutes. */
+  presignGet(key: string, from: number): Promise<SignedRequest>;
 }
 
 export interface TemporaryCredentials {

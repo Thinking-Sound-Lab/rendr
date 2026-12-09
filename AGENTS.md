@@ -112,23 +112,33 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   together (`supabase/migrations/*_balance.sql`, `*_machines.sql`). `top-ups.ts` is Dodo-free: the website turns Dodo's
   webhooks into `PaymentEvent`s; only a webhook adds money, never the redirect back from checkout; a payment must match
   its top-up's checkout (asked of Dodo), currency (USD) and amount before tax. Refunds and disputes take back at most
-  what was added. `MIN_BALANCE_TO_START_MICROS` ($10) is what a machine needs to start, decided on the server
+  what was added, and nothing from a top-up that added nothing (a mismatched payment, refunded to settle it).
+  `MIN_BALANCE_TO_START_MICROS` ($10) is what a machine needs to start, decided on the server
   (`/api/me`'s `canStart`, the GPU server's checks). `supabase-store.ts` is the one Supabase store, for the website and
   the GPU server; the money functions are tested against the real migrations in PGlite
   (`test/account/supabase-sql.test.ts`), and `MemoryAccountStore` keeps the same one-step rules.
 - `packages/server`: rendr's GPU server (ECS Fargate, `packages/infra`), the one place customers' GPU work touches
   AWS. `createGpuServer` is a `(Request) => Response` handler, so tests drive it in-process
-  (`test/end-to-end.test.ts` runs core's real services through it). It authenticates rendr keys (cached 30 s),
-  scopes every key and machine to the customer (`rendr:user` tag; another customer's machine is "not found"), and
-  checks each start whatever the client sends: a catalog type, rendr's newest ready image and firewall, one of its
-  subnets, $10 or more and room under the customer's vCPU cap, reserved in one step (`reserve_machine`) with the
-  client's launch id, which is also EC2's ClientToken, so a retry gets the same machine. Machine tokens are an HMAC of
-  the launch id (`machine-tokens.ts`), so a retried launch sends EC2 identical user data. The meter (`meter.ts`,
-  every minute in each task) charges every machine's whole life by the second at its starting price, only forward
-  (`charge_machine`), never time it didn't see, adopts machines with no row, and switches machines off when their
-  customer's balance runs out or past max hours (on-machine limits are customer-controlled: their code runs as root).
-  Storing needs a balance above $0 and room under the quota (counted again before refusing); downloads count against
-  a daily allowance. `pnpm server:build` bundles it with esbuild (Node won't strip types in `node_modules`).
+  (`test/end-to-end.test.ts` runs core's real services through it). It authenticates rendr keys (cached 30 s), limits
+  each key to bursts of 300 requests and 100 a second (a client told "busy" waits and retries, `GpuApi`), scopes every
+  key and machine to the customer (`rendr:user` tag; another customer's machine is "not found"), and checks each start
+  whatever the client sends: a catalog type, a startup script with its `#!` line, rendr's newest ready image and
+  firewall, one of its subnets and that subnet's S3 gateway endpoint (made if missing, checked every few minutes),
+  $10 or more and room under the customer's vCPU cap (`MAX_VCPUS_PER_CUSTOMER`, which clients plan renders with),
+  reserved in one step (`reserve_machine`) with the client's launch id, which is also EC2's ClientToken, so a retry
+  gets the same machine. Machine tokens are an HMAC of the launch id (`machine-tokens.ts`), so a retried launch sends
+  EC2 identical user data. The meter (`meter.ts`, every minute in each task) charges every machine's whole life by the
+  second at its starting price, only forward (`charge_machine`), never time it didn't see, adopts machines with no row
+  (one adopted by the other task a moment ago keeps running; one whose row ended, whose customer is gone or whose type
+  isn't in the catalog is switched off), and switches machines off when their customer's balance runs out or past max
+  hours (on-machine limits are customer-controlled: their code runs as root). Each machine's step stands alone, so one
+  that fails is logged and the rest are still metered. Everything stored counts against the customer's quota, checked
+  and counted in one step (`reserve_storage`) before it's stored: an upload in parts counts its whole size when it
+  starts (`uploads` table) and its parts are signed only for that size; a recount (hourly, and before refusing) lists
+  their folders plus the uploads under way. Uploading needs a balance above $0; records are written whatever the
+  balance, so a customer at $0 can still stop and cancel. Downloads count against a daily allowance from where they
+  carry on, signed for that range and for two minutes. What machines write through their proxies isn't counted until
+  a recount. `pnpm server:build` bundles it with esbuild (Node won't strip types in `node_modules`).
 - `packages/infra`: the AWS CDK stack for the server: the data bucket `rendr-data-<account>-<region>` (its policy and
   lifecycle live only here; the server can't change them, so no old rendr build can reopen them), the machine-storage
   role (scoped by the session tag `rendr-user` and to rendr's VPC), the Fargate service and its load balancer, and the

@@ -54,7 +54,8 @@ export interface ListResponse {
 }
 
 export interface UnfinishedResponse {
-  uploads: { uploadId: string; parts: { number: number; etag: string; size: number; sha256: string }[] }[];
+  /** `size`: the file size the upload was started for; its parts are signed only for that size. */
+  uploads: { uploadId: string; size?: number; parts: { number: number; etag: string; size: number; sha256: string }[] }[];
 }
 
 export interface DownloadResponse {

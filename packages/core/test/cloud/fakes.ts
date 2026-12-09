@@ -209,12 +209,15 @@ export class FakeJobMachines implements JobMachines {
   removed: string[] = [];
   /** How many more machines AWS has free. Past that, every zone is full. */
   free = Infinity;
+  /** How many more machines rendr's server starts for this account. Past that, its vCPU limit refuses them. */
+  allowed = Infinity;
 
   async list(jobId?: string): Promise<JobMachineSnapshot[]> {
     return this.machines.filter((machine) => !jobId || machine.jobId === jobId).map((machine) => ({ ...machine }));
   }
 
   async launch(spec: JobLaunch): Promise<string> {
+    if (this.allowed-- <= 0) throw new CloudError("quota", "rendr runs up to 16 vCPUs of machines for one account at a time.");
     if (this.free <= 0) throw new CloudError("no-capacity", "No free machines in this zone.");
     this.free--;
     const id = `i-job-${this.launched.push(spec)}`;

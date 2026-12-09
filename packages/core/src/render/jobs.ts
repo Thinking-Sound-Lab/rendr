@@ -283,6 +283,7 @@ export class RenderJobs {
     await save();
     const planned = record.chunks.length;
     const started: string[] = [];
+    let shortBecause = "";
     try {
       for (const [index, chunk] of record.chunks.entries()) {
         // Machine n renders chunk n of chunks.json, written below once rendr knows how many machines it has.
@@ -292,9 +293,12 @@ export class RenderJobs {
           // With its backstop alarm, or not at all.
           machineId = await startMachine({ machines, alarm }, { target, machineType, jobId: id, startupScript, idleStopMinutes });
         } catch (error) {
-          // AWS is out of these machines, or of quota for more: the ones it gave share the frames.
+          // AWS is out of these machines, or the account is at rendr's limit: the ones that started share the frames.
           const short = error instanceof CloudError && (error.code === "no-capacity" || error.code === "quota");
-          if (short && started.length > 0) break;
+          if (short && started.length > 0) {
+            shortBecause = error.code === "quota" ? "rendr's limit for one account" : "AWS's free machines";
+            break;
+          }
           throw await withOtherMachines(error, network, machineType);
         }
         chunk.machineId = machineId;
@@ -306,7 +310,9 @@ export class RenderJobs {
         record.chunks = splitFrames(plan.frames.start, plan.frames.step, plan.frameCount, started.length).map((chunk, index) => ({ ...chunk, machineId: started[index] }));
         await save();
         const who = started.length === 1 ? "that machine renders" : `those ${started.length} share`;
-        onProgress(`AWS had only ${started.length} of the ${planned} ${machineType} machines free, so ${who} all ${plan.frameCount} frames. It takes longer, for about the same cost.`);
+        onProgress(
+          `Only ${started.length} of the ${planned} ${machineType} machines could start (${shortBecause}), so ${who} all ${plan.frameCount} frames. It takes longer, for about the same cost.`,
+        );
       }
       const shares = record.chunks.map((chunk) => [chunk.start, chunk.end]);
       await storage.write(`${folder}/chunks.json`, JSON.stringify({ ...plan.frames, chunks: shares }));

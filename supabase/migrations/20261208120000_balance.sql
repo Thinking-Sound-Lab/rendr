@@ -66,8 +66,9 @@ begin
 end;
 $$;
 
--- Takes up to p_amount_micros of a top-up back off the balance (a refund or a dispute), never more than is left of
--- it. 'duplicate' when p_ref was applied before.
+-- Takes up to p_amount_micros of a paid top-up back off the balance (a refund or a dispute), never more than is left
+-- of it. 'duplicate' when p_ref was applied before; 'unpaid' when the top-up never added anything (still pending, or a
+-- payment that didn't match it), so there's nothing to take back.
 create function public.take_back(p_top_up_id uuid, p_amount_micros bigint, p_kind text, p_ref text, p_at timestamptz)
 returns text
 language plpgsql
@@ -81,6 +82,7 @@ begin
   if p_kind not in ('refund', 'dispute') then raise exception 'rendr: take_back is for refunds and disputes, not %', p_kind; end if;
   select * into t from public.top_ups where id = p_top_up_id for update;
   if not found then return 'missing'; end if;
+  if t.status <> 'paid' then return 'unpaid'; end if;
   if exists (select 1 from public.balance_entries where ref = p_ref) then return 'duplicate'; end if;
   amount := greatest(0, least(p_amount_micros, t.amount_micros - t.taken_back_micros));
   update public.top_ups set taken_back_micros = taken_back_micros + amount where id = t.id;

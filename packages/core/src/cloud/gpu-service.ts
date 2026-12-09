@@ -1,7 +1,7 @@
 import { machineSpec } from "./catalog.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { withOtherMachines } from "./capacity.ts";
-import { GPUS_UPDATING } from "./one-machine.ts";
+import { GPUS_UPDATING, readyImage } from "./one-machine.ts";
 import { CloudError } from "./errors.ts";
 import {
   ALARM_GRACE_MINUTES,
@@ -114,9 +114,10 @@ export class GpuService {
   async #launch(): Promise<MachineSnapshot> {
     const { images, network, machines, alarm, setupMachines } = this.#deps;
     const { machineType, idleStopMinutes } = this.#options;
-    const [image] = await images.list();
-    if (image?.state !== "ready") {
-      if (image?.state === "pending" || (await setupMachines.find())) {
+    const all = await images.list();
+    const image = readyImage(all);
+    if (!image) {
+      if (all.some((one) => one.state === "pending") || (await setupMachines.find())) {
         throw new CloudError("setup-incomplete", GPUS_UPDATING);
       }
       throw new CloudError("not-set-up", GPUS_UPDATING);
@@ -164,9 +165,9 @@ export class GpuService {
   }
 
   async #describeOff(): Promise<GpuStatus> {
-    const [[image], setupMachine] = await Promise.all([this.#deps.images.list(), this.#deps.setupMachines.find()]);
-    if (image?.state === "ready") return this.#describe(undefined, "off");
-    return this.#describe(undefined, setupMachine || image?.state === "pending" ? "setting-up" : "not-set-up");
+    const [images, setupMachine] = await Promise.all([this.#deps.images.list(), this.#deps.setupMachines.find()]);
+    if (readyImage(images)) return this.#describe(undefined, "off");
+    return this.#describe(undefined, setupMachine || images.some((image) => image.state === "pending") ? "setting-up" : "not-set-up");
   }
 
   #describe(machine: MachineSnapshot | undefined, offState: GpuState = "off"): GpuStatus {

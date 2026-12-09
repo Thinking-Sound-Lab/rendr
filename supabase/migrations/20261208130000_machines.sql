@@ -85,8 +85,9 @@ as $$
     where launch_id = p_launch_id;
 $$;
 
--- Records a machine rendr has no row for (a launch whose row was lost), charged from its launch. 'known' when there's a
--- row for its launch id or instance already.
+-- Records a machine rendr has no row for (a launch whose row was lost), charged from its launch. When there's a row for
+-- its launch id or instance already: 'open' while that row hasn't ended (another server task adopted it a moment ago,
+-- so it must keep running), 'ended' once it has (it must not run). 'no-account' when nobody is left to charge.
 create function public.adopt_machine(
   p_launch_id uuid,
   p_instance_id text,
@@ -103,13 +104,20 @@ language plpgsql
 security invoker
 set search_path = ''
 as $$
+declare
+  any_open boolean;
 begin
-  if exists (select 1 from public.machines where launch_id = p_launch_id or instance_id = p_instance_id) then return 'known'; end if;
+  select bool_or(ended_at is null) into any_open from public.machines where launch_id = p_launch_id or instance_id = p_instance_id;
+  if any_open then return 'open'; end if;
+  if any_open is not null then return 'ended'; end if;
+  if not exists (select 1 from public.accounts where user_id = p_user_id) then return 'no-account'; end if;
   insert into public.machines (launch_id, instance_id, user_id, kind, job_id, machine_type, vcpus, micros_per_hour, reserved_at, launched_at, metered_until, last_seen_at)
     values (p_launch_id, p_instance_id, p_user_id, p_kind, p_job_id, p_machine_type, p_vcpus, p_micros_per_hour, p_launched_at, p_launched_at, p_launched_at, p_seen_at);
   return 'added';
-exception when unique_violation then
-  return 'known';
+exception
+  -- Another task inserted it between the check and the insert: it's open.
+  when unique_violation then return 'open';
+  when foreign_key_violation then return 'no-account';
 end;
 $$;
 
@@ -153,6 +161,39 @@ as $$
   update public.accounts set stored_bytes = greatest(0, stored_bytes + p_bytes) where user_id = p_user_id;
 $$;
 
+-- Counts p_bytes more as stored if that keeps the customer within p_quota: checked and counted in one step, so writes
+-- and uploads started at once can't each squeeze under the quota. False, counting nothing, if it wouldn't fit.
+create function public.reserve_storage(p_user_id uuid, p_bytes bigint, p_quota bigint)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  stored bigint;
+begin
+  select stored_bytes into stored from public.accounts where user_id = p_user_id for update;
+  if not found or stored + p_bytes > p_quota then return false; end if;
+  update public.accounts set stored_bytes = stored + p_bytes where user_id = p_user_id;
+  return true;
+end;
+$$;
+
+-- Uploads in parts that haven't finished. Each is counted as stored at its whole size the moment it starts
+-- (reserve_storage), and the server signs its parts only for that size, so a client can't send more than it declared.
+-- A row goes when its upload finishes; S3 deletes an unfinished upload within a week (packages/infra's lifecycle), so
+-- older rows count for nothing.
+create table public.uploads (
+  upload_id text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  -- The object's key in the bucket, the customer's folder included.
+  key text not null,
+  size bigint not null check (size >= 0),
+  started_at timestamptz not null default now()
+);
+
+create index uploads_user_id on public.uploads (user_id, started_at);
+
 -- Counts a download against the customer's daily limit. False, counting nothing, if it would go over.
 create function public.count_download(p_user_id uuid, p_bytes bigint, p_limit bigint, p_day date)
 returns boolean
@@ -174,21 +215,24 @@ end;
 $$;
 
 alter table public.machines enable row level security;
+alter table public.uploads enable row level security;
 
-revoke all on table public.machines from anon, authenticated;
-grant select, insert, update, delete on table public.machines to service_role;
+revoke all on table public.machines, public.uploads from anon, authenticated;
+grant select, insert, update, delete on table public.machines, public.uploads to service_role;
 
 revoke all on function public.reserve_machine(uuid, uuid, text, text, text, integer, bigint, timestamptz, bigint, integer) from public, anon, authenticated;
 revoke all on function public.machine_launched(uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.adopt_machine(uuid, text, uuid, text, text, text, integer, bigint, timestamptz, timestamptz) from public, anon, authenticated;
 revoke all on function public.charge_machine(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function public.add_stored_bytes(uuid, bigint) from public, anon, authenticated;
+revoke all on function public.reserve_storage(uuid, bigint, bigint) from public, anon, authenticated;
 revoke all on function public.count_download(uuid, bigint, bigint, date) from public, anon, authenticated;
 grant execute on function public.reserve_machine(uuid, uuid, text, text, text, integer, bigint, timestamptz, bigint, integer) to service_role;
 grant execute on function public.machine_launched(uuid, text, timestamptz) to service_role;
 grant execute on function public.adopt_machine(uuid, text, uuid, text, text, text, integer, bigint, timestamptz, timestamptz) to service_role;
 grant execute on function public.charge_machine(uuid, timestamptz) to service_role;
 grant execute on function public.add_stored_bytes(uuid, bigint) to service_role;
+grant execute on function public.reserve_storage(uuid, bigint, bigint) to service_role;
 grant execute on function public.count_download(uuid, bigint, bigint, date) to service_role;
 
 notify pgrst, 'reload schema';

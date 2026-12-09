@@ -76,19 +76,9 @@ listener.keepAliveTimeout = 125_000;
 listener.headersTimeout = 126_000;
 listener.listen(settings.port, () => console.log(`rendr: GPU server on :${settings.port}`));
 
-// Machines reach S3 through the default VPC's gateway endpoint (their storage credentials only work from there).
-void (async () => {
-  try {
-    const [placement] = await cloud.network.placements("g6.xlarge");
-    if (placement) await cloud.network.storageRoute(placement.networkId);
-  } catch (error) {
-    console.error("rendr: couldn't check the S3 gateway endpoint", error);
-  }
-})();
-
 every(METER_MS, "metering", async () => {
   const report = await server.meter.once();
-  if (report.ended || report.adopted || report.switchedOff) console.log("rendr: metered", JSON.stringify(report));
+  if (report.ended || report.adopted || report.switchedOff || report.failed) console.log("rendr: metered", JSON.stringify(report));
 });
 every(PRUNE_MS, "pruning alarms", () => cloud.alarm.prune());
 every(RECOUNT_MS, "recounting storage", () => server.storage.recountTouched());

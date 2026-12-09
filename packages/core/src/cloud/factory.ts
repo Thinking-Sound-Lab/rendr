@@ -7,7 +7,7 @@ import { STSClient } from "@aws-sdk/client-sts";
 import { RendrAccount } from "../account/sign-in.ts";
 import { LocalBlenderPacker } from "../blender/pack.ts";
 import { LocalBlenderScenes } from "../blender/scenes.ts";
-import { loadConfig, type RendrConfig } from "../config.ts";
+import { loadConfig, vcpuLimit, type RendrConfig } from "../config.ts";
 import { CloudProjects } from "../project/projects.ts";
 import { GpuTasks } from "../project/tasks.ts";
 import { RenderJobs } from "../render/jobs.ts";
@@ -68,7 +68,7 @@ export function createGpu(config: RendrConfig = loadConfig(), options: GpuOption
     ),
     jobs: new RenderJobs(
       { machines, images, network, storage, alarm, packer: new LocalBlenderPacker(), times: new RenderTimesFile() },
-      { machineType: config.machine, vcpuQuota: config.vcpuQuota, idleStopMinutes: config.idleStopMinutes },
+      { machineType: config.machine, vcpuQuota: vcpuLimit(config), idleStopMinutes: config.idleStopMinutes },
     ),
     projects: new CloudProjects(
       { machines, images, network, storage, alarm, scenes: new LocalBlenderScenes() },

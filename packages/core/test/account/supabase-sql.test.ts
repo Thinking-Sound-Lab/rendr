@@ -55,7 +55,7 @@ test("the migrations load into Postgres", async () => {
   const tables = await db.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema = 'public' order by 1");
   assert.deepEqual(
     tables.rows.map((row) => row.table_name),
-    ["accounts", "api_keys", "balance_entries", "device_logins", "machines", "top_ups"],
+    ["accounts", "api_keys", "balance_entries", "device_logins", "machines", "top_ups", "uploads"],
   );
 });
 
@@ -85,6 +85,17 @@ test("take_back never takes more than the top-up added, and restore_take_back gi
   assert.equal(await call(db, "public.restore_take_back($1, 'dispute:d2', 'dispute-restore:d2', now())", [TOP_UP]), "missing");
   assert.equal(await balance(db), 6_000_000);
   await assert.rejects(db.query("select public.take_back($1, 1, 'usage', 'x', now())", [TOP_UP]), /refunds and disputes/);
+});
+
+test("take_back takes nothing from a top-up that added nothing", async () => {
+  const db = await database();
+  await call(db, "public.add_balance_entry($1, 50000000, 'adjustment', 'a1', now())", [MIA]);
+  await addTopUp(db, 25_000_000);
+  assert.equal(await call(db, "public.take_back($1, 25000000, 'refund', 'refund:r1', now())", [TOP_UP]), "unpaid", "still pending");
+  await db.query("update public.top_ups set status = 'mismatch', payment_id = 'pay_1' where id = $1", [TOP_UP]);
+  assert.equal(await call(db, "public.take_back($1, 25000000, 'refund', 'refund:r1', now())", [TOP_UP]), "unpaid", "a payment that didn't match");
+  assert.equal(await call(db, "public.take_back($1, 25000000, 'dispute', 'dispute:d1', now())", [TOP_UP]), "unpaid");
+  assert.equal(await balance(db), 50_000_000);
 });
 
 test("add_balance_entry adds an adjustment once, and the balance can go below zero", async () => {
@@ -134,13 +145,30 @@ test("charge_machine charges each stretch of time once, never past now", async (
   assert.equal((await db.query<{ balance: string | null }>("select public.charge_machine($1, now()) as balance", ["00000000-0000-0000-0000-0000000000ff"])).rows[0]!.balance, null);
 });
 
-test("adopt_machine records a machine rendr has no row for, once", async () => {
+test("adopt_machine records a machine rendr has no row for, once, and tells an open row from an ended one", async () => {
   const db = await database();
-  const adopt = (launchId: string, instanceId: string) =>
-    call(db, "public.adopt_machine($1, $2, $3, 'gpu', null, 'g6.xlarge', 4, 1390000, now(), now())", [launchId, instanceId, MIA]);
+  const adopt = (launchId: string, instanceId: string, userId = MIA) =>
+    call(db, "public.adopt_machine($1, $2, $3, 'gpu', null, 'g6.xlarge', 4, 1390000, now(), now())", [launchId, instanceId, userId]);
   assert.equal(await adopt(LAUNCH_1, "i-1"), "added");
-  assert.equal(await adopt(LAUNCH_1, "i-2"), "known");
-  assert.equal(await adopt(LAUNCH_2, "i-1"), "known");
+  assert.equal(await adopt(LAUNCH_1, "i-2"), "open", "another task adopted it a moment ago: it keeps running");
+  assert.equal(await adopt(LAUNCH_2, "i-1"), "open");
+  await db.query("update public.machines set ended_at = now(), ended_reason = 'balance' where launch_id = $1", [LAUNCH_1]);
+  assert.equal(await adopt(LAUNCH_1, "i-1"), "ended");
+  const gone = "00000000-0000-0000-0000-00000000000b";
+  assert.equal(await adopt(LAUNCH_2, "i-9", gone), "no-account", "a customer deleted while their machine ran");
+  await db.query("insert into auth.users (id) values ($1)", [gone]);
+  assert.equal(await adopt(LAUNCH_2, "i-9", gone), "no-account", "signed up, but no account to charge");
+});
+
+test("reserve_storage counts bytes only while they fit under the quota", async () => {
+  const db = await database();
+  const reserveStorage = (bytes: number) => db.query<{ ok: boolean }>("select public.reserve_storage($1, $2, 1000) as ok", [MIA, bytes]);
+  assert.equal((await reserveStorage(600)).rows[0]!.ok, true);
+  assert.equal((await reserveStorage(600)).rows[0]!.ok, false);
+  assert.equal((await reserveStorage(400)).rows[0]!.ok, true);
+  const stored = await db.query<{ stored_bytes: string }>("select stored_bytes from public.accounts where user_id = $1", [MIA]);
+  assert.equal(Number(stored.rows[0]!.stored_bytes), 1000);
+  assert.equal((await db.query<{ ok: boolean }>("select public.reserve_storage($1, 1, 1000) as ok", ["00000000-0000-0000-0000-0000000000ff"])).rows[0]!.ok, false);
 });
 
 test("count_download keeps to a daily limit, and add_stored_bytes never goes below zero", async () => {

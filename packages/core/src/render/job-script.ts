@@ -14,9 +14,7 @@ export interface JobScriptOptions {
   video: boolean;
 }
 
-/** Plain https addresses only: the value goes into the script as it is. */
-
-/** cloud/render-job.sh for one chunk of a job. */
+/** cloud/render-job.sh for one chunk of a job. Its address goes into the script as it is, so it must be a safe one (isSafeStorageUrl). */
 export function jobScript(options: JobScriptOptions): string {
   if (!isSafeStorageUrl(options.jobUrl)) throw new Error(`Unsafe job address "${options.jobUrl}"`);
   return startupScript("render-job.sh", {

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { Clock } from "./clock.ts";
 import { CloudError, errorText, withNote } from "./errors.ts";
-import { ALARM_GRACE_MINUTES, type DefaultNetwork, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage, type Placement } from "./machine.ts";
+import { ALARM_GRACE_MINUTES, type DefaultNetwork, type GpuImage, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage, type Placement } from "./machine.ts";
 import { launchInAnyZone } from "./zones.ts";
 
 /*
@@ -34,10 +34,18 @@ export interface LaunchTargetDeps {
   storage: Pick<JobStorage, "prepare">;
 }
 
+/**
+ * The image machines start from: the newest ready one. While a new image is being made (`rendr gpu setup --update`),
+ * that's the one before it, so machines keep starting.
+ */
+export function readyImage(images: GpuImage[]): GpuImage | undefined {
+  return images.find((image) => image.state === "ready");
+}
+
 /** Checks rendr's image, finds the zones that offer `machineType` and rendr's firewall, and prepares storage. Starts nothing. */
 export async function launchTarget(deps: LaunchTargetDeps, machineType: string): Promise<LaunchTarget> {
-  const [image] = await deps.images.list();
-  if (image?.state !== "ready") throw new CloudError("not-set-up", GPUS_UPDATING);
+  const image = readyImage(await deps.images.list());
+  if (!image) throw new CloudError("not-set-up", GPUS_UPDATING);
   const placements = await deps.network.placements(machineType);
   const networkId = placements[0]?.networkId;
   if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${machineType} where rendr's machines run.`);

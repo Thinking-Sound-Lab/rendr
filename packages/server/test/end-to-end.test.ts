@@ -92,7 +92,7 @@ test("a plain GPU machine starts, shows, and stops through the server", async ()
 });
 
 test("a big upload stopped part way carries on from the parts S3 kept, and downloads resume too", async () => {
-  const { storage, cloud, parts, failNextPart } = await world();
+  const { storage, cloud, store, parts, failNextPart } = await world();
   const folder = mkdtempSync(join(tmpdir(), "rendr-e2e-"));
   const file = join(folder, "fluid.vdb");
   const content = randomBytes(40 * 1024 * 1024 + 123);
@@ -105,10 +105,13 @@ test("a big upload stopped part way carries on from the parts S3 kept, and downl
   assert.ok(sentAgain.includes(2), "the part that failed is sent");
   assert.ok(sentFirst.every((part) => !sentAgain.includes(part)), `parts S3 kept aren't sent again (${sentFirst} then ${sentAgain})`);
   assert.ok(cloud.storage.objects.get(`projects/${MIA}/p-1/files/fluid.vdb`)!.body.equals(content));
+  assert.equal(store.stored.get(MIA), content.length, "counted once, at its size, though it took two tries");
+  assert.equal(store.uploads.size, 0);
 
   const target = join(folder, "back.vdb");
   writeFileSync(`${target}.part`, content.subarray(0, 1000));
   writeFileSync(`${target}.part.etag`, cloud.storage.objects.get(`projects/${MIA}/p-1/files/fluid.vdb`)!.etag);
   await storage.download("projects/p-1/files/fluid.vdb", target);
   assert.ok(readFileSync(target).equals(content));
+  assert.equal(store.downloads.get(MIA)?.bytes, content.length - 1000, "only what was left to fetch is counted");
 });

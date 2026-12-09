@@ -28,6 +28,8 @@ const JOB_ID = /^[A-Za-z0-9-]{1,64}$/;
 const SCRIPT_BYTES = 16 * 1024;
 /** How stale a listing may be for status; a few seconds, so customers polling don't each cost an EC2 call. */
 const LIST_AGE_MS = 3_000;
+/** How often a start checks its network's S3 gateway endpoint is still there. */
+const ROUTE_CHECK_MS = 5 * 60_000;
 
 const STATES: Partial<Record<CloudInstance["state"], MachineView["state"]>> = {
   pending: "starting",
@@ -58,6 +60,8 @@ export class CustomerMachines {
   #instances: InstanceSnapshot;
   #clock: Clock;
   #settings: MachineSettings;
+  /** When each network's S3 gateway endpoint was last found. */
+  #routesChecked = new Map<string, number>();
 
   constructor(deps: { cloud: ServerCloud; store: AccountStore & MachineStore; instances: InstanceSnapshot; clock: Clock; settings: MachineSettings }) {
     this.#cloud = deps.cloud;
@@ -96,12 +100,19 @@ export class CustomerMachines {
     const jobId = request.kind === "job" ? String(request.jobId ?? "") : undefined;
     if (jobId !== undefined && !JOB_ID.test(jobId)) throw new CloudError("invalid", "A job machine needs its job's id.");
     const script = request.kind === "job" ? request.startupScript : undefined;
-    if (request.kind === "job" && (typeof script !== "string" || !script.startsWith("#!"))) throw new CloudError("invalid", "A job machine needs its startup script.");
+    if (request.kind === "job" && (typeof script !== "string" || !/^#![^\n]*\n/.test(script))) {
+      throw new CloudError("invalid", "A job machine needs its startup script, starting with its #! line.");
+    }
 
     const placements = await this.#cloud.network.placements(spec.instanceType);
     const placement = placements.find((one) => one.subnetId === request.subnetId);
     if (!placement) throw new CloudError("invalid", `${request.subnetId} isn't somewhere rendr starts ${spec.instanceType} machines.`);
-    const [image, firewallId] = await Promise.all([this.#image(), this.#cloud.network.findFirewall(placement.networkId)]);
+    const [image, firewallId] = await Promise.all([
+      this.#image(),
+      this.#cloud.network.findFirewall(placement.networkId),
+      // Machines' storage credentials work only from the VPC: without its S3 endpoint, a machine could never reach its files.
+      this.#storageRoute(placement.networkId),
+    ]);
     if (!firewallId) throw new CloudError("not-set-up", GPUS_UPDATING);
 
     const launchId = request.launchId;
@@ -184,6 +195,17 @@ export class CustomerMachines {
   async setup(): Promise<{ machine?: { id: string; type: string; state: string; setup: string } }> {
     const machine = await this.#cloud.setupMachines.find();
     return machine ? { machine: { id: machine.id, type: machine.type, state: machine.state, setup: machine.setup } } : {};
+  }
+
+  /**
+   * Makes sure the network's S3 gateway endpoint is there (making it if not), at most every few minutes per network.
+   * A failure refuses the start, before anything is reserved or started.
+   */
+  async #storageRoute(networkId: string): Promise<void> {
+    const checked = this.#routesChecked.get(networkId);
+    if (checked !== undefined && this.#clock.now() - checked < ROUTE_CHECK_MS) return;
+    await this.#cloud.network.storageRoute(networkId);
+    this.#routesChecked.set(networkId, this.#clock.now());
   }
 
   /** rendr's newest ready image. While the admin makes the first one, nothing can start. */

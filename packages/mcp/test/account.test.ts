@@ -45,6 +45,12 @@ test("account_status says the balance, whether rendr would start a GPU machine, 
   assert.match((await enough.call()).text, /Balance: \$25\.00\. That's enough for rendr to start a GPU machine\./);
 });
 
+test("against a website from before balances, it gives the balance and says nothing it doesn't know", async () => {
+  const { canStart: _canStart, minimumToStart: _minimum, topUpUrl: _topUpUrl, ...older } = MIA;
+  const old = await agent(async () => older as MeResponse);
+  assert.equal((await old.call()).text, "Signed in to rendr as mia@example.com. Balance: $4.00.");
+});
+
 test("signed out, it says how to sign in", async () => {
   const signedOut = await agent(async () => {
     throw new CloudError("sign-in", "This computer isn't signed in to rendr (https://rendr.test). Run `rendr login`.");

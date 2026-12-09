@@ -15,6 +15,7 @@ import type {
   MachineStore,
   TopUp,
   TopUpStatus,
+  UploadRecord,
 } from "./store.ts";
 
 interface DeviceLoginRow {
@@ -340,11 +341,11 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     );
   }
 
-  async takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing"> {
+  async takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing" | "unpaid"> {
     return this.#outcome(
       await this.#db.rpc("take_back", { p_top_up_id: topUpId, p_amount_micros: amountMicros, p_kind: kind, p_ref: ref, p_at: iso(at) }),
       "take_back",
-      ["added", "duplicate", "missing"],
+      ["added", "duplicate", "missing", "unpaid"],
     );
   }
 
@@ -402,7 +403,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.rpc("machine_launched", { p_launch_id: launchId, p_instance_id: instanceId, p_at: iso(at) }), "record a machine's start");
   }
 
-  async adoptMachine(record: MachineRecord): Promise<"added" | "known"> {
+  async adoptMachine(record: MachineRecord): Promise<"added" | "open" | "ended" | "no-account"> {
     const launched = record.launchedAt ?? record.reservedAt;
     return this.#outcome(
       await this.#db.rpc("adopt_machine", {
@@ -418,7 +419,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
         p_seen_at: iso(record.lastSeenAt ?? launched),
       }),
       "adopt_machine",
-      ["added", "known"],
+      ["added", "open", "ended", "no-account"],
     );
   }
 
@@ -453,6 +454,37 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
 
   async setStoredBytes(userId: string, bytes: number): Promise<void> {
     check(await this.#db.from("accounts").update({ stored_bytes: bytes }).eq("user_id", userId), "count stored bytes");
+  }
+
+  async reserveStorage(userId: string, bytes: number, quotaBytes: number): Promise<boolean> {
+    return check(await this.#db.rpc("reserve_storage", { p_user_id: userId, p_bytes: bytes, p_quota: quotaBytes }), "count stored bytes") === true;
+  }
+
+  async addUpload(upload: UploadRecord): Promise<void> {
+    check(
+      await this.#db.from("uploads").insert({ upload_id: upload.uploadId, user_id: upload.userId, key: upload.key, size: upload.size, started_at: iso(upload.startedAt) }),
+      "record an upload",
+    );
+  }
+
+  async upload(uploadId: string): Promise<UploadRecord | undefined> {
+    const row = check(
+      await this.#db.from("uploads").select().eq("upload_id", uploadId).maybeSingle<{ upload_id: string; user_id: string; key: string; size: number | string; started_at: string }>(),
+      "read an upload",
+    );
+    return row ? { uploadId: row.upload_id, userId: row.user_id, key: row.key, size: Number(row.size), startedAt: Date.parse(row.started_at) } : undefined;
+  }
+
+  async removeUpload(uploadId: string): Promise<void> {
+    check(await this.#db.from("uploads").delete().eq("upload_id", uploadId), "record an upload's end");
+  }
+
+  async uploadBytes(userId: string, since: number): Promise<number> {
+    const found = rows(
+      await this.#db.from("uploads").select("size").eq("user_id", userId).gte("started_at", iso(since)).returns<{ size: number | string }[]>(),
+      "read uploads",
+    );
+    return found.reduce((sum, row) => sum + Number(row.size), 0);
   }
 
   async countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean> {

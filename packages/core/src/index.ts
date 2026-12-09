@@ -1,5 +1,5 @@
 // Config
-export { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, type RendrConfig } from "./config.ts";
+export { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, vcpuLimit, type RendrConfig } from "./config.ts";
 export { coreDir, setCoreDir } from "./paths.ts";
 export { isLoopbackAddress, isSafeWebAddress } from "./web-address.ts";
 
@@ -52,7 +52,7 @@ export {
 
 // Cloud GPU machines
 export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
-export { CLOUD_BLENDER, MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
+export { CLOUD_BLENDER, MACHINES, MAX_VCPUS_PER_CUSTOMER, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
 export { AGENT_WAIT_MS, GPUS_UPDATING, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";

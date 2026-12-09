@@ -50,6 +50,12 @@ export const MACHINES = {
 
 export type MachineType = keyof typeof MACHINES;
 
+/**
+ * The most vCPUs of machines rendr's GPU server runs for one account at once (its RENDR_MAX_VCPUS_PER_CUSTOMER
+ * default), so render plans split frames among as many machines as the server will start.
+ */
+export const MAX_VCPUS_PER_CUSTOMER = 16;
+
 /** Price of keeping rendr's image in us-east-1 (EBS snapshot, standard tier), per GB-month of disk space it uses. */
 export const SNAPSHOT_USD_PER_GB_MONTH = 0.05;
 

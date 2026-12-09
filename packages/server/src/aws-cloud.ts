@@ -33,8 +33,13 @@ import type { CloudInstance, InstanceState, ServerCloud, StorageBackend, Tempora
 import { MAX_READ_BYTES } from "./server.ts";
 import type { ServerSettings } from "./settings.ts";
 
-/** Presigned requests last an hour: long enough for a slow part, short enough not to matter if one leaks. */
+/** Presigned uploads last an hour: long enough for a slow part, short enough not to matter if one leaks. */
 const PRESIGN_SECONDS = 3600;
+/**
+ * Presigned downloads last two minutes. S3 checks the time only when a download starts, so a slow one carries on;
+ * a short life keeps an address from being fetched again and again past the allowance it was counted against.
+ */
+const GET_PRESIGN_SECONDS = 120;
 /** Machine storage credentials: an hour, the most AWS gives a role assumed by a role. */
 const CREDENTIAL_SECONDS = 3600;
 /** The newest few unfinished uploads of a key are enough to resume from. */
@@ -232,7 +237,13 @@ class S3Backend implements StorageBackend {
     return { url, headers: { "content-length": String(size), "x-amz-checksum-sha256": sha256 } };
   }
 
-  async presignGet(key: string): Promise<SignedRequest> {
-    return { url: await getSignedUrl(this.#s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: PRESIGN_SECONDS }), headers: {} };
+  async presignGet(key: string, from: number): Promise<SignedRequest> {
+    // Signed for the range the download was counted from, so the same address can't fetch the whole file instead.
+    const range = from > 0 ? `bytes=${from}-` : undefined;
+    const url = await getSignedUrl(this.#s3, new GetObjectCommand({ Bucket: this.bucket, Key: key, ...(range ? { Range: range } : {}) }), {
+      expiresIn: GET_PRESIGN_SECONDS,
+      ...(range ? { signableHeaders: new Set(["range"]) } : {}),
+    });
+    return { url, headers: range ? { range } : {} };
   }
 }

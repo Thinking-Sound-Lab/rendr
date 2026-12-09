@@ -1,4 +1,5 @@
 import { LATEST_HEADER, VERSION_HEADER } from "../../account/versions.ts";
+import { systemClock, type Clock } from "../clock.ts";
 import { CloudError, type CloudErrorCode } from "../errors.ts";
 
 /*
@@ -9,6 +10,8 @@ import { CloudError, type CloudErrorCode } from "../errors.ts";
 
 /** Long enough for the server to start a machine (a few AWS requests), short of agents' shell timeouts. */
 const REQUEST_MS = 60_000;
+/** Waits before each retry of a request the server refused as too many at once ("busy"): about 6 s in all. */
+const BUSY_WAITS_MS = [250, 500, 1000, 1500, 2500];
 
 const CODES = new Set<CloudErrorCode>([
   "not-set-up",
@@ -42,6 +45,8 @@ export interface GpuApiOptions {
   /** Who's calling: RendrAccount, or anything else that hands out a rendr key the same way. */
   account: { withKey<T>(call: (token: string) => Promise<T>): Promise<T> };
   fetch?: typeof fetch;
+  /** What waits between retries are measured on; tests pass a fake one. */
+  clock?: Clock;
   clientVersion?: string;
   onLatestVersion?: (version: string) => void;
 }
@@ -50,6 +55,7 @@ export class GpuApi {
   readonly gpuUrl: string;
   #account: GpuApiOptions["account"];
   #fetch: typeof fetch;
+  #clock: Clock;
   #clientVersion: string | undefined;
   #onLatestVersion: ((version: string) => void) | undefined;
 
@@ -57,24 +63,31 @@ export class GpuApi {
     this.gpuUrl = options.gpuUrl.replace(/\/$/, "");
     this.#account = options.account;
     this.#fetch = options.fetch ?? fetch;
+    this.#clock = options.clock ?? systemClock;
     this.#clientVersion = options.clientVersion;
     this.#onLatestVersion = options.onLatestVersion;
   }
 
   /**
-   * POSTs `body` to `path` and returns the answer. With `retry`, a request that didn't reach the server (or whose
-   * answer didn't come back) is sent again, twice at most: only for calls that are safe to repeat, like a launch with
-   * its launch id.
+   * POSTs `body` to `path` and returns the answer. A request the server turned away as too many at once ("busy",
+   * refused before it did anything) is sent again after a short wait, a few times. With `retry`, a request that didn't
+   * reach the server (or whose answer didn't come back) is sent again too, twice at most: only for calls that are safe
+   * to repeat, like a launch with its launch id.
    */
   async call<T>(path: string, body: unknown, options: { signal?: AbortSignal; retry?: boolean } = {}): Promise<T> {
     return this.#account.withKey(async (token) => {
-      for (let attempt = 0; ; attempt++) {
+      let busy = 0;
+      let unreachable = 0;
+      for (;;) {
         try {
           return await this.#send<T>(token, path, body, options.signal);
         } catch (error) {
-          const again = options.retry && attempt < 2 && error instanceof CloudError && error.code === "unreachable" && !options.signal?.aborted;
-          if (!again) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+          if (!(error instanceof CloudError) || options.signal?.aborted) throw error;
+          let wait: number | undefined;
+          if (error.code === "busy" && busy < BUSY_WAITS_MS.length) wait = BUSY_WAITS_MS[busy++];
+          else if (error.code === "unreachable" && options.retry && unreachable < 2) wait = 500 * 2 ** unreachable++;
+          if (wait === undefined) throw error;
+          await this.#clock.sleep(wait);
         }
       }
     });

@@ -174,14 +174,14 @@ export class GpuTasks {
     const spec = MACHINES[this.#options.machineType];
     const program = GPU_TASK_PROGRAMS[kind];
     const offered = this.offers(kind);
-    const rate = `${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour)`;
+    const rate = `${spec.instanceType} (${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour)`;
     const notes = offered
       ? [`Starts one ${rate} from rendr's GPU image, which runs ${program} and switches itself off.`]
       : [
           `rendr's GPU image doesn't include ${program} yet, so rendr won't start a ${rate} for this: it couldn't ${kind === "model" ? "run the model" : "train the LoRA"}.`,
           "--yes is refused until the image has that program. Nothing is started or charged.",
         ];
-    return { kind, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, program, offered, notes };
+    return { kind, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.usdPerHour, program, offered, notes };
   }
 
   async #start(kind: GpuTaskKind, fields: Pick<GpuTaskRecord, "model" | "prompt" | "name" | "data">, onProgress: (message: string) => void): Promise<string> {
@@ -196,7 +196,7 @@ export class GpuTasks {
       kind,
       createdAt: new Date(this.#clock.now()).toISOString(),
       machineType: this.#options.machineType,
-      usdPerHour: MACHINES[this.#options.machineType].onDemandUsdPerHour,
+      usdPerHour: MACHINES[this.#options.machineType].usdPerHour,
       imageId: target.imageId,
       ...fields,
     };

@@ -39,8 +39,7 @@ To package rendr for people without Node or this repo, run `pnpm cli:build` (thi
 `dist/rendr-<version>-<system>.tar.gz` holds the command, its own Node and an `install` script: unpack it
 and run `./install`, which puts `rendr` in `~/.local/bin` and the skill in Claude Code and Codex.
 
-Commands never prompt: anything that creates or deletes
-something in AWS needs `--yes`. Add `--json` for machine-readable output. Exit codes: 0 done, 1 failed or not
+Commands never prompt: anything that starts a machine (and so spends your rendr balance) needs `--yes`. Add `--json` for machine-readable output. Exit codes: 0 done, 1 failed or not
 ready, 2 wrong usage.
 
 `rendr check` opens the scene in background Blender and reports anything that would break a cloud
@@ -49,32 +48,27 @@ can't open. It also estimates the cost and time. It exits with code 1 when somet
 
 ## Cloud GPU
 
-rendr renders on g7e.2xlarge machines (RTX PRO 6000 Blackwell) in your AWS account's default VPC. It
-sets one machine up once and saves its disk as an **image**. Starting the GPU makes a fresh machine from
-that image; switching it off deletes the machine. Between renders only the image is kept, so the same
-image can later start several machines at once. Tell rendr which AWS profile to use, then make the image:
+rendr's GPUs (RTX PRO 6000, L40S, L4, A10G) run in rendr's own cloud, with Blender installed. You need a rendr
+account and a balance, never a cloud login of your own: sign in, then top up on the website's dashboard ($10 to
+$1,000 at a time, through Dodo Payments). Machines are charged by the second from the balance while they're on,
+booting and idle included, and rendr starts one only when the balance is $10 or more.
 
 ```bash
-echo '{"awsProfile": "your-sso-profile"}' > ~/.rendr/config.json
-aws sso login --profile your-sso-profile
-rendr gpu setup          # shows what it creates and what it costs; nothing is created
-rendr gpu setup --yes    # ~25 min: installs Blender, checks the GPU, saves the image, deletes the machine
-```
-
-Setup carries on in AWS by itself. If you stop watching (Ctrl-C, or `--no-wait`), `rendr gpu status`
-shows how far it has got, and `rendr gpu setup` picks up following it.
-
-Then start and stop the GPU from the app's Cloud GPU panel, from the agents, or with:
-
-```bash
-rendr gpu start    # a fresh machine from the image, ready in a few minutes
+rendr login        # approve the sign-in in your browser
+rendr whoami       # your balance, and whether it's enough to start a machine
+rendr gpu start    # a fresh machine, ready in a few minutes ($5.05/hour for an RTX PRO 6000)
 rendr gpu status   # whether it's on, and what this run has cost
-rendr gpu stop     # deletes the machine; the image stays
+rendr gpu stop     # deletes the machine
 ```
 
-A machine costs about $3.36/hour while on, and switches itself off (which deletes it) after 15 minutes
-without a render. Keeping the image costs at most $3.75/month (AWS bills the space it actually uses).
-`rendr gpu remove` deletes the image.
+A machine switches itself off (which deletes it) after 15 minutes without a render, after 6 hours in all, and when
+your balance runs out. You can also start and stop it from the app's Cloud GPU panel, or let the agents do it after
+asking you.
+
+How it works: the rendr command talks to rendr's GPU server (`packages/server`, deployed by `packages/infra` on ECS
+Fargate), which starts machines in rendr's AWS account, meters them, and keeps your files in your own folder of
+rendr's storage, where no other customer's machine can reach them. rendr's admin makes the image every machine
+starts from with `rendr gpu setup` (on rendr's AWS profile).
 
 ## Render on the cloud
 
@@ -85,8 +79,8 @@ rendr job <id>                              # progress of a job started with --n
 ```
 
 rendr packs the scene (textures and other files go inside the .blend; caches, clips and image sequences
-Blender can't pack are uploaded beside it), uploads it to a private S3 bucket in your account, and starts
-GPU machines from the image, each rendering a run of frames. Frames download as they finish, and each
+Blender can't pack are uploaded beside it), uploads it to your folder of rendr's storage, and starts
+GPU machines, each rendering a run of frames. Frames download as they finish, and each
 machine deletes itself when its frames are done. `--frames 1-120` and `--machines 2` override the scene's
 range and rendr's choice. Job files are deleted from S3 after 7 days.
 
@@ -97,15 +91,14 @@ the video downloads. If making it fails, the frames download instead.
 A machine checks for its GPU before rendering. If it can't find one, it stops and reports why rather than
 let Blender render on the CPU, which would be far slower on a machine billed by the hour.
 
-The machines have no AWS credentials. The first render adds a free S3 gateway endpoint to your default VPC,
-and the bucket lets in requests through it, so machines can read the scene and write frames without
-signing in.
+Each machine reaches its files through a storage proxy that signs its requests with credentials for your folder
+only, so one customer's machine can't read another's files whatever runs on it.
 
 ## Use it from Claude Code or Codex
 
 After `pnpm cli:link`, Claude Code and Codex have a `rendr` skill that teaches them the command, including
-its rules: ask you before `rendr render --yes`, `rendr gpu start` or `rendr gpu setup --yes` (they cost
-money), and stop the GPU when rendering is done.
+its rules: ask you before `rendr render --yes`, `rendr project ... --yes` or `rendr gpu start` (they spend your
+balance), tell you your balance and the top-up link when it's too low, and stop the GPU when rendering is done.
 
 The desktop app gives its chats rendr's MCP server instead, so starting the machine goes through the app's
 approval card. To use the MCP server in Claude Code or Codex directly, register it once, using the absolute
@@ -119,6 +112,6 @@ codex mcp add rendr -- node /path/to/rendr/packages/mcp/src/main.ts
 ## Roadmap
 
 1. Cloud speed test: one RTX PRO 6000 machine renders sample frames in EEVEE and Cycles.
-2. `rendr render`: split frames across GPU machines on AWS, join them into the scene's video, download it.
+2. `rendr render`: split frames across GPU machines, join them into the scene's video, download it.
 3. MCP render tools, so agents can start and track renders.
 4. Desktop app: render queue, gallery, credits, and handing work between Claude Code and Codex.

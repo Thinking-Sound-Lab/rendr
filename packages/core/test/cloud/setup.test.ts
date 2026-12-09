@@ -51,6 +51,25 @@ test("plan refuses when the image exists or setup is under way", async () => {
   await assert.rejects(going.setup.plan(), (error: CloudError) => error.code === "busy");
 });
 
+test("an update makes a new image beside the ready one, and deletes the old one only once the new one is ready", async () => {
+  const { images, setup, setupMachines } = world();
+  images.images = [{ id: "ami-old", name: "old", state: "ready" }];
+  setupMachines.bootLogs = [SUCCESS_LOG];
+  images.readyAfter = 100;
+  const plan = await setup.plan({ update: true });
+  assert.equal(plan.replaces, "ami-old");
+  await setup.create(plan);
+  const saving = await setup.follow(() => {}, { waitMs: 0 });
+  assert.equal(saving.done, false);
+  assert.equal(saving.imageId, "ami-new", "the machine's own image, not the old one that's newest-ready");
+  assert.deepEqual(images.removed, [], "customers' machines still start from the old one");
+  images.readyAfter = 0;
+  const done = await setup.follow(() => {}, { waitMs: 10_000 });
+  assert.equal(done.ok, true);
+  assert.deepEqual(images.removed, ["ami-old"]);
+  assert.deepEqual(images.images.map((image) => image.id), ["ami-new"]);
+});
+
 test("run sets a machine up, saves its disk as the image, then deletes the machine", async () => {
   const { alarm, images, network, setup, setupMachines } = world();
   setupMachines.bootLogs = ["rendr-setup: GPU: NVIDIA RTX PRO 6000, 595.91.07", SUCCESS_LOG];

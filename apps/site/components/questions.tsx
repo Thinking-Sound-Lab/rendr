@@ -3,7 +3,7 @@ import { BLENDER } from "./features";
 import { DEFAULT_GPU, DRAFT_GPU, hourly, usd } from "./prices";
 
 const gpus = Object.values(MACHINES)
-  .sort((a, b) => a.onDemandUsdPerHour - b.onDemandUsdPerHour)
+  .sort((a, b) => a.usdPerHour - b.usdPerHour)
   .map((machine) => machine.gpu);
 
 const questions = [

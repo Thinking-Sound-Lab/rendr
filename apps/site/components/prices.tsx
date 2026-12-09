@@ -1,19 +1,13 @@
 import { MACHINES, type Machine } from "@rendr/core/catalog";
 
-/**
- * What a customer pays per hour for a machine: AWS's on-demand price times this. Billing will own the real
- * figure; until then the site shows the plan's minimum markup (AWS plus 50%).
- */
-const MARKUP = 1.5;
-
 /** The GPU a project uses unless the agent picks another. */
 export const DEFAULT_GPU = MACHINES["g7e.2xlarge"];
 /** The cheapest GPU, for light jobs. */
 export const DRAFT_GPU = MACHINES["g6.xlarge"];
 
-/** A machine's price per hour, rounded up to the cent so it never dips under the markup. */
+/** What a customer pays per hour for a machine: core's catalog price, which rendr's server meters with too. */
 export function hourly(machine: Machine): number {
-  return Math.ceil(machine.onDemandUsdPerHour * MARKUP * 100) / 100;
+  return machine.usdPerHour;
 }
 
 export function usd(value: number): string {
@@ -27,7 +21,7 @@ const NOTES: Record<keyof typeof MACHINES, string> = {
   "g7e.2xlarge": "The most memory. The default.",
 };
 
-const rows = Object.values(MACHINES).sort((a, b) => a.onDemandUsdPerHour - b.onDemandUsdPerHour);
+const rows = Object.values(MACHINES).sort((a, b) => a.usdPerHour - b.usdPerHour);
 
 export function Prices() {
   return (

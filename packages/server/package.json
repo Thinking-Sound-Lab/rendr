@@ -1,0 +1,19 @@
+{
+  "name": "@rendr/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudwatch": "3.1170.0",
+    "@aws-sdk/client-ec2": "3.1170.0",
+    "@aws-sdk/client-s3": "3.1170.0",
+    "@aws-sdk/client-sts": "3.1170.0",
+    "@aws-sdk/credential-providers": "3.1170.0",
+    "@aws-sdk/s3-request-presigner": "3.1170.0",
+    "@rendr/core": "workspace:*",
+    "@supabase/supabase-js": "2.119.2"
+  }
+}

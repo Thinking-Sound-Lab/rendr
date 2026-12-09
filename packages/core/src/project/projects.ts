@@ -283,12 +283,12 @@ export class CloudProjects {
       const notes = [
         `It reads ${basename(from)} (${megabytes(bytes)}) with this computer's Blender (headless, with its scripts off) to find every file it uses ` +
           "(linked .blend files, textures, caches), then uploads the scene and them, at their paths relative to the scene's folder. " +
-          `No GPU machine starts: the project's first exec, preview or render starts one (${spec.instanceType}, ${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour).`,
+          `No GPU machine starts: the project's first exec, preview or render starts one (${spec.instanceType}, ${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour).`,
       ];
-      return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, idleStopMinutes: idle, notes };
+      return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.usdPerHour, idleStopMinutes: idle, notes };
     }
     const notes = [
-      `Runs on the project's GPU machine: one ${spec.instanceType} (${spec.gpu}, $${spec.onDemandUsdPerHour.toFixed(2)}/hour) from rendr's image. ` +
+      `Runs on the project's GPU machine: one ${spec.instanceType} (${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour) from rendr's image. ` +
         `If it's off, rendr starts it, which takes a few minutes. It stays on for the next step and switches itself off after ${idle} minutes ` +
         "with nothing to do. It's billed the whole time it's on.",
     ];
@@ -303,7 +303,7 @@ export class CloudProjects {
           `${this.#options.maxRunHours} hours: \`rendr render\` splits a longer one across machines.`,
       );
     }
-    return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.onDemandUsdPerHour, idleStopMinutes: idle, notes };
+    return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.usdPerHour, idleStopMinutes: idle, notes };
   }
 
   /**
@@ -381,7 +381,7 @@ export class CloudProjects {
       ...project,
       latestRun: run.id,
       machineType: MACHINES[machine].instanceType,
-      usdPerHour: MACHINES[machine].onDemandUsdPerHour,
+      usdPerHour: MACHINES[machine].usdPerHour,
       from: { name, sha256: await hashes.of(source) },
     };
     if (plan.sceneDir) next.sceneDir = plan.sceneDir;
@@ -650,7 +650,7 @@ export class CloudProjects {
     if (extra.frames) run.frames = extra.frames;
     if (on) run.machineId = on.id;
     await Promise.all([this.#writeRun(run), ...Object.entries(extra.files ?? {}).map(([name, text]) => storage.write(this.#runKey(projectId, run.id, name), text))]);
-    const next: ProjectRecord = { ...project, latestRun: run.id, machineType: type, usdPerHour: MACHINES[type].onDemandUsdPerHour };
+    const next: ProjectRecord = { ...project, latestRun: run.id, machineType: type, usdPerHour: MACHINES[type].usdPerHour };
     if (!(await storage.writeIf(this.#projectKey(projectId), JSON.stringify(next, null, 2), version))) {
       throw new CloudError("busy", `Another step of project ${projectId} started at the same moment. Check \`rendr project status ${projectId}\` and try again once it finishes.`);
     }
@@ -824,7 +824,7 @@ export class CloudProjects {
       createdAt: new Date(this.#clock.now()).toISOString(),
       scene: "scene.blend",
       machineType: spec.instanceType,
-      usdPerHour: spec.onDemandUsdPerHour,
+      usdPerHour: spec.usdPerHour,
     };
   }
 
@@ -995,7 +995,7 @@ export class CloudProjects {
       sceneReady: outcome.sceneReady,
       machinesOn: outcome.machinesOn,
       // The machine that's on, which may not be the configured type until the next step replaces it.
-      usdPerHour: machineSpec(outcome.machineType ?? "")?.onDemandUsdPerHour ?? MACHINES[this.#projectMachine(project)].onDemandUsdPerHour,
+      usdPerHour: machineSpec(outcome.machineType ?? "")?.usdPerHour ?? MACHINES[this.#projectMachine(project)].usdPerHour,
       idleStopMinutes: this.#options.idleStopMinutes,
     };
     if (outcome.stdout !== undefined) result.stdout = outcome.stdout.slice(-32_000);

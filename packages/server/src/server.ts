@@ -1,0 +1,245 @@
+import {
+  ApiKeys,
+  CloudError,
+  checkClientVersion,
+  GPU_PATHS,
+  MACHINE_CREDENTIALS_PATH,
+  VERSION_HEADER,
+  type AccountStore,
+  type ApiKey,
+  type Clock,
+  type LaunchRequest,
+  type MachineStore,
+} from "@rendr/core";
+
+import type { ServerCloud } from "./cloud.ts";
+import { MachineCredentialService } from "./credentials.ts";
+import { InstanceSnapshot } from "./instances.ts";
+import { CustomerMachines } from "./machines.ts";
+import { GPUS_UPDATING, Refusal } from "./messages.ts";
+import { Meter } from "./meter.ts";
+import type { ServerSettings } from "./settings.ts";
+import { CustomerStorage } from "./storage.ts";
+
+/*
+ * rendr's GPU server: the one place customers' GPU work touches AWS. The rendr command, the MCP server and the app call
+ * it with the customer's rendr key (core's cloud/rendr adapters); each machine's storage proxy calls it with its
+ * machine token. Every route is a POST of JSON answering JSON, and every error is `{ error, code }` with a CloudError
+ * code, which clients turn back into the CloudError (protocol.ts in core).
+ */
+
+/** Requests carry JSON only; bodies go straight to S3. */
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
+/** How long an API key, once checked against the database, is trusted without asking again. */
+const KEY_CACHE_MS = 30_000;
+/** Requests one key may make in a second. Status polls are a few a second at most. */
+const REQUESTS_PER_SECOND = 50;
+/** Files the server reads itself (records, scripts); anything bigger is downloaded. */
+export const MAX_READ_BYTES = 8 * 1024 * 1024;
+
+export type GpuServerSettings = Pick<
+  ServerSettings,
+  | "publicUrl"
+  | "siteUrl"
+  | "machineTokenSecret"
+  | "maxVcpusPerCustomer"
+  | "maxRunHours"
+  | "idleStopMinutes"
+  | "storageQuotaBytes"
+  | "downloadBytesPerDay"
+  | "bucket"
+  | "region"
+>;
+
+export interface GpuServerDeps {
+  store: AccountStore & MachineStore;
+  cloud: ServerCloud;
+  clock: Clock;
+  settings: GpuServerSettings;
+  /** Problems a person at rendr should see. */
+  log?: (message: string, error?: unknown) => void;
+}
+
+export interface GpuServer {
+  handle(request: Request): Promise<Response>;
+  meter: Meter;
+  storage: CustomerStorage;
+  machines: CustomerMachines;
+}
+
+export function createGpuServer(deps: GpuServerDeps): GpuServer {
+  const { store, cloud, clock, settings } = deps;
+  const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error ?? ""));
+  const keys = new ApiKeys({ store, clock });
+  const instances = new InstanceSnapshot(() => cloud.instances(), clock);
+  const storage = new CustomerStorage({ backend: cloud.storage, store, clock, limits: settings });
+  const machines = new CustomerMachines({ cloud, store, instances, clock, settings });
+  const credentials = new MachineCredentialService({ cloud, store, instances, clock, settings });
+  const meter = new Meter({ cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log });
+  const authenticated = new Map<string, { key: ApiKey; at: number }>();
+  const recent = new Map<string, { second: number; count: number }>();
+
+  /** The customer behind the request's key: checked against the database at most every 30 s. */
+  async function customer(authorization: string | null): Promise<string> {
+    const header = authorization ?? "";
+    const cached = authenticated.get(header);
+    let key = cached && clock.now() - cached.at < KEY_CACHE_MS ? cached.key : undefined;
+    if (!key) {
+      key = await keys.authenticate(authorization);
+      if (!key) throw new Refusal("sign-in", "This rendr command isn't signed in, or its sign-in was revoked. Run `rendr login`.");
+      if (authenticated.size > 10_000) authenticated.clear();
+      authenticated.set(header, { key, at: clock.now() });
+    }
+    const second = Math.floor(clock.now() / 1000);
+    const count = recent.get(key.id);
+    if (count?.second === second) {
+      if (++count.count > REQUESTS_PER_SECOND) throw new CloudError("busy", "That's a lot of requests at once. Slow down and try again.");
+    } else {
+      if (recent.size > 10_000) recent.clear();
+      recent.set(key.id, { second, count: 1 });
+    }
+    return key.userId;
+  }
+
+  async function route(path: string, request: Request, body: Record<string, unknown>): Promise<unknown> {
+    if (path === MACHINE_CREDENTIALS_PATH) return credentials.issue(request.headers.get("authorization"));
+    const refusal = checkClientVersion(request.headers.get(VERSION_HEADER));
+    if (refusal) throw new CloudError("outdated", (refusal.body as { error: string }).error);
+    const uid = await customer(request.headers.get("authorization"));
+    const key = () => text(body, "key");
+    switch (path) {
+      case GPU_PATHS.prepare:
+        return storage.prepare(uid);
+      case GPU_PATHS.read:
+        return storage.read(uid, key());
+      case GPU_PATHS.write:
+        await storage.write(uid, key(), text(body, "text"));
+        return {};
+      case GPU_PATHS.writeIf:
+        return storage.writeIf(uid, key(), text(body, "text"), optionalText(body, "version"));
+      case GPU_PATHS.list:
+        return storage.list(uid, text(body, "prefix"));
+      case GPU_PATHS.remove:
+        await storage.remove(uid, texts(body, "keys"));
+        return {};
+      case GPU_PATHS.uploadWhole:
+        return storage.uploadWhole(uid, key(), count(body, "size"));
+      case GPU_PATHS.uploadUnfinished:
+        return storage.unfinished(uid, key());
+      case GPU_PATHS.uploadStart:
+        return storage.uploadStart(uid, key(), count(body, "size"));
+      case GPU_PATHS.uploadPart:
+        return storage.uploadPart(uid, key(), count(body, "size"), text(body, "uploadId"), count(body, "number"), count(body, "partSize"), text(body, "sha256"));
+      case GPU_PATHS.uploadComplete:
+        await storage.uploadComplete(uid, key(), count(body, "size"), text(body, "uploadId"), parts(body));
+        return {};
+      case GPU_PATHS.download:
+        return storage.download(uid, key(), typeof body.offset === "number" ? body.offset : 0);
+      case GPU_PATHS.machines:
+        return { machines: await machines.list(uid, kind(body), optionalText(body, "jobId")) };
+      case GPU_PATHS.launch:
+        return machines.launch(uid, { ...(body as unknown as LaunchRequest), kind: kind(body) });
+      case GPU_PATHS.terminate:
+        await machines.remove(uid, kind(body), text(body, "id"));
+        return {};
+      case GPU_PATHS.images:
+        return { images: await machines.images() };
+      case GPU_PATHS.placements:
+        return { placements: await machines.placements(text(body, "machineType")) };
+      case GPU_PATHS.firewall:
+        return machines.firewall(text(body, "networkId"));
+      case GPU_PATHS.setup:
+        return machines.setup();
+      default:
+        throw new CloudError("not-found", `rendr's GPU server has no ${path}.`);
+    }
+  }
+
+  async function handle(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (path === GPU_PATHS.health && request.method === "GET") return new Response("ok");
+    try {
+      if (request.method !== "POST") throw new CloudError("not-found", `rendr's GPU server takes POSTs, not ${request.method}.`);
+      return Response.json((await route(path, request, await readBody(request))) ?? {}, { headers: { "cache-control": "no-store" } });
+    } catch (error) {
+      return failure(error, log);
+    }
+  }
+
+  return { handle, meter, storage, machines };
+}
+
+const STATUS: Partial<Record<string, number>> = {
+  "sign-in": 401,
+  balance: 402,
+  permission: 403,
+  "not-found": 404,
+  outdated: 426,
+  busy: 429,
+  quota: 429,
+  "storage-quota": 429,
+  invalid: 400,
+  "no-capacity": 503,
+  "not-set-up": 503,
+  "setup-incomplete": 503,
+};
+
+/** A CloudError as JSON. AWS's own errors about rendr's login become a plain server error: customers can't fix those. */
+function failure(error: unknown, log: (message: string, error?: unknown) => void): Response {
+  if (error instanceof CloudError && error.code !== "sign-in" && error.code !== "permission" && error.code !== "server") {
+    const message = error.code === "not-set-up" || error.code === "setup-incomplete" ? GPUS_UPDATING : error.message;
+    return Response.json({ error: message, code: error.code }, { status: STATUS[error.code] ?? 409 });
+  }
+  if (error instanceof Refusal) return Response.json({ error: error.message, code: error.code }, { status: STATUS[error.code] ?? 403 });
+  log("rendr: the GPU server failed a request", error);
+  return Response.json({ error: "rendr's GPU server had a problem. Try again in a minute.", code: "server" }, { status: 500 });
+}
+
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > MAX_BODY_BYTES) throw new CloudError("invalid", "That request is too big.");
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) throw new CloudError("invalid", "That request is too big.");
+  if (!raw) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new CloudError("invalid", "Send JSON.");
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new CloudError("invalid", "Send a JSON object.");
+  return value as Record<string, unknown>;
+}
+
+function text(body: Record<string, unknown>, name: string): string {
+  const value = body[name];
+  if (typeof value !== "string") throw new CloudError("invalid", `Send ${name}.`);
+  return value;
+}
+
+function optionalText(body: Record<string, unknown>, name: string): string | undefined {
+  return body[name] === undefined || body[name] === null ? undefined : text(body, name);
+}
+
+function texts(body: Record<string, unknown>, name: string): string[] {
+  const value = body[name];
+  if (!Array.isArray(value) || value.length > 1000 || !value.every((item) => typeof item === "string")) throw new CloudError("invalid", `Send ${name}, up to 1,000.`);
+  return value as string[];
+}
+
+function count(body: Record<string, unknown>, name: string): number {
+  const value = body[name];
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new CloudError("invalid", `Send ${name}.`);
+  return value;
+}
+
+function kind(body: Record<string, unknown>): "job" | "gpu" {
+  if (body.kind !== "job" && body.kind !== "gpu") throw new CloudError("invalid", 'Send kind: "job" or "gpu".');
+  return body.kind;
+}
+
+function parts(body: Record<string, unknown>): { number: number; etag: string; sha256: string }[] {
+  const value = body.parts;
+  if (!Array.isArray(value) || value.length > 10_000) throw new CloudError("invalid", "Send parts.");
+  return value.map((part: Record<string, unknown>) => ({ number: count(part, "number"), etag: text(part, "etag"), sha256: text(part, "sha256") }));
+}

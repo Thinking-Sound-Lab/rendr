@@ -69,9 +69,17 @@ test("without a browser, login returns the link at once; once approved, the next
   assert.equal(saved.apiUrl, SITE);
   assert.match(saved.token, /^rendr_/);
 
-  assert.deepEqual(await account.whoami(), { email: MIA.email, balanceMicros: 0, balance: "$0.00" });
+  const empty = { email: MIA.email, balanceMicros: 0, balance: "$0.00", canStart: false, minimumToStart: "$10.00", topUpUrl: `${SITE}/dashboard` };
+  assert.deepEqual(await account.whoami(), empty);
   const third = await account.login({ waitMs: 90_000 });
   assert.equal(third.status === "signed-in" && third.already, true);
+
+  // The server decides whether rendr would start a GPU machine: from $10.00 up.
+  const mia = services.store.accounts.get(MIA.id)!;
+  mia.balanceMicros = 9_999_999;
+  assert.deepEqual(await account.whoami(), { ...empty, balanceMicros: 9_999_999, balance: "$9.99" });
+  mia.balanceMicros = 10_000_000;
+  assert.deepEqual(await account.whoami(), { ...empty, balanceMicros: 10_000_000, balance: "$10.00", canStart: true });
 });
 
 test("with a browser, login waits for the approval and polls at the server's pace", async () => {

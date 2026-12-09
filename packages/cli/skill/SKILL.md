@@ -1,7 +1,7 @@
 ---
 name: rendr
 description: >-
-  Build a Blender scene on a cloud computer and render it on cloud GPUs (AWS), with the `rendr` command.
+  Build a Blender scene on a cloud computer and render it on cloud GPUs rented from rendr, with the `rendr` command.
   Use when Claude or ChatGPT should create a .blend, run Blender Python, preview a frame, render in the
   cloud, run an open source model, or train a LoRA. Never run Blender on the local computer.
 ---
@@ -13,8 +13,10 @@ and exits 0 when done, 1 when something failed or isn't ready (the message says 
 
 ## Sign in
 
-rendr is signed in to the user's rendr account, whose balance pays for the cloud GPUs. `rendr whoami` says who's
-signed in and the balance. If it isn't signed in:
+rendr is signed in to the user's rendr account. Its balance, in US dollars, pays for the cloud GPU machines, charged by
+the second while each is on, and rendr starts a machine only when the balance is $10 or more. The user adds money on
+rendr's website (the dashboard); you never do, and rendr never asks for a card here. `rendr whoami` says who's signed
+in, the balance, and whether it's enough to start a machine, with the top-up link. If it isn't signed in:
 
 ```bash
 rendr login     # opens the sign-in page in the user's browser and waits up to 90 s for them to approve it
@@ -37,8 +39,8 @@ the cloud as one .blend. The project's GPU machine builds it, previews it and re
 
 A project is one `.blend` in rendr's storage. `rendr project status` prints its key (`projects/<id>/scene.blend`).
 Every step runs on the project's GPU machine. The first step starts it, which takes a few minutes; it stays on, so
-the next steps start at once, and switches itself off after 15 minutes without one. It's billed the whole time it's
-on (the plan shows the price), so run `rendr project stop <id>` when you're done for now. Each step is a fresh
+the next steps start at once, and switches itself off after 15 minutes without one. It's charged to the user's balance
+the whole time it's on (the plan shows the price), so run `rendr project stop <id>` when you're done for now. Each step is a fresh
 headless Blender with factory settings and no add-ons, on the scene the last step saved.
 
 ```bash
@@ -125,8 +127,9 @@ rendr job <id> --cancel                      # delete the job's machines
 ```
 
 Frames download to `renders/<scene name>/` beside the .blend (`--out` to change). Machines delete themselves
-when their frames are done. `--frames 1-120` and `--machines 2` override the defaults. If AWS has fewer
-machines free than planned, the render starts on the ones it has, which share the frames.
+when their frames are done. `--frames 1-120` and `--machines 2` override the defaults. If fewer machines
+are free than planned (or the account's limit of machines at once is reached), the render starts on the ones it has,
+which share the frames.
 
 The plan's cost is a guessed range until a render of the scene has timed its frames ("nothing has timed this
 scene yet"); after that it's one measured figure. Times hold for the same file and settings (engine, resolution,
@@ -140,33 +143,36 @@ frames download instead. `rendr check` warns when the scene has sound the output
 
 ## The GPU machine
 
-rendr keeps an image with Blender installed. `start` makes a fresh GPU machine from it (RTX PRO 6000, about
-$3.36/hour while on); `stop` deletes the machine. Between renders only the image is kept.
+A plain GPU machine of the user's own, with Blender installed (RTX PRO 6000, $5.05/hour while on, from their balance);
+`stop` deletes it.
 
 ```bash
-rendr gpu status            # off/starting/running, time and cost of this run, setup progress. Free
+rendr gpu status            # off/starting/running, time and cost of this run. Free
 rendr gpu start             # start a machine; waits up to 90 s, then reports "starting"
 rendr gpu stop              # delete the machine; free, safe when already off
-rendr gpu setup             # what setup would create and cost; creates nothing
-rendr gpu setup --yes --no-wait   # make the image; runs ~25 min in AWS by itself
-rendr gpu remove --yes      # delete the image and any machine
 ```
+
+`rendr gpu setup` and `rendr gpu remove` are for rendr's own admin, who makes the image every machine starts from.
+Don't run them for a user.
 
 ## Rules
 
-- `rendr project ... --yes` starts or uses the project's GPU machine, billed by the hour while it's on.
-  `rendr render --yes` (with or without `--test`), `rendr gpu start` and `rendr gpu setup --yes` start a GPU or
-  build its image. Ask the user before starting any of them, and say the cost the plan shows; once the user has
-  agreed to work on a project, its next steps don't need asking again. For a render, say whether its cost is
-  measured or a guess. Without --yes, `rendr project`, `rendr model`, `rendr lora`, `rendr render` and
-  `rendr gpu setup` are free, and so are `rendr check`, `rendr job`, `rendr project status`, `rendr project pull`,
-  `rendr gpu status` and `rendr gpu stop`. `rendr project init --from <file> --yes` and `rendr project upload` start
-  no machine, but they send the user's files to their AWS account: ask before uploading files the user didn't name. Cancelling and stopping (`rendr project cancel`, `rendr project stop`,
+- `rendr project ... --yes` starts or uses the project's GPU machine, charged to the user's balance while it's on.
+  `rendr render --yes` (with or without `--test`) and `rendr gpu start` start GPU machines. Ask the user before
+  starting any of them, and say the cost the plan shows; once the user has agreed to work on a project, its next steps
+  don't need asking again. For a render, say whether its cost is measured or a guess. Without --yes, `rendr project`,
+  `rendr model`, `rendr lora` and `rendr render` are free, and so are `rendr check`, `rendr job`, `rendr whoami`,
+  `rendr project status`, `rendr project pull`, `rendr gpu status` and `rendr gpu stop`. `rendr project init --from
+  <file> --yes` and `rendr project upload` start no machine, but they send the user's files to rendr's cloud storage:
+  ask before uploading files the user didn't name. Cancelling and stopping (`rendr project cancel`, `rendr project stop`,
   `rendr job <id> --cancel`, `rendr model cancel`, `rendr lora cancel`) are free and stop spending.
 - Run `rendr project stop <id>` when the user is done with a project for now, rather than leave the machine on
   until its idle timer.
-- When rendr says AWS has no free machines of a GPU type (or doesn't offer it), it lists the other GPU types it can
-  use there, with their prices. Show the user that list and ask which to use, or whether to wait and try again; don't
+- Before asking to start a machine, check `rendr whoami`. When rendr says the balance is too low (under $10 to start,
+  or nothing left to store files), tell the user their balance and give them the top-up link it prints; don't run the
+  command again until they say they've topped up. A machine switches off by itself when the balance runs out.
+- When rendr says there are no free machines of a GPU type (or that it isn't offered), it lists the other GPU types it
+  can use, with their prices. Show the user that list and ask which to use, or whether to wait and try again; don't
   pick for them. Then run the same command with `--machine <type>`. A project keeps the type it was given for its
   next steps.
 - Never run Blender on this computer yourself. Build, preview and render a scene with `rendr project`. A `.blend`
@@ -177,8 +183,6 @@ rendr gpu remove --yes      # delete the image and any machine
   command may run: use `--no-wait`, then `rendr job <id>` every few minutes until it says done.
 - Run `rendr gpu stop` as soon as the rendering is done. The machine also switches itself off after 15 minutes
   without a render and after 6 hours in total.
-- Only run `rendr gpu remove --yes` when the user asked to delete the image.
-- Setup takes about 25 minutes, longer than a shell command may run. Use `--no-wait`, then check every few
-  minutes with `rendr gpu status`, which also moves setup on to its next step.
-- When a command says to sign in, ask the user to run the `aws sso login` command it shows. Don't try to
-  sign in yourself.
+- When rendr says its GPUs are being updated, wait a few minutes and try again; there's nothing to fix.
+- When a command says to sign in, run `rendr login` as the Sign in section says. The user never needs an AWS login
+  or any other cloud account: rendr's own cloud does the work.

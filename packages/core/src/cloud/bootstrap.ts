@@ -1,5 +1,7 @@
+import { gzipSync } from "node:zlib";
+
 import { CLOUD_BLENDER } from "./catalog.ts";
-import { startupScript, wholeNumber } from "./startup-script.ts";
+import { cloudFile, startupScript, wholeNumber } from "./startup-script.ts";
 
 /*
  * The contract between rendr and cloud/bootstrap.sh, the script a GPU machine runs on first boot: the
@@ -27,6 +29,8 @@ export function bootstrapScript(options: BootstrapOptions): string {
     BLENDER_SHA256: release.linuxX64Sha256,
     IDLE_MINUTES: wholeNumber(options.idleStopMinutes, "idleStopMinutes"),
     MAX_HOURS: wholeNumber(options.maxRunHours, "maxRunHours"),
+    // The script writes cloud/storage-proxy.py into the image. Compressed, it leaves room under EC2's 16 KB.
+    STORAGE_PROXY: gzipSync(cloudFile("storage-proxy.py"), { level: 9 }).toString("base64"),
   });
 }
 

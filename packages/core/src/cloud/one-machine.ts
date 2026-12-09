@@ -10,6 +10,9 @@ import { launchInAnyZone } from "./zones.ts";
  * starting one with its backstop alarm, and telling from what a machine wrote whether its work is done.
  */
 
+/** What a customer is told while rendr's image is being made: nothing they can do but wait. */
+export const GPUS_UPDATING = "rendr's GPUs are being updated. Try again in a few minutes.";
+
 /**
  * A machine the cloud doesn't list yet may just be new, and one rendr is still starting has no id yet. After
  * this long, a machine that isn't listed has gone.
@@ -34,12 +37,12 @@ export interface LaunchTargetDeps {
 /** Checks rendr's image, finds the zones that offer `machineType` and rendr's firewall, and prepares storage. Starts nothing. */
 export async function launchTarget(deps: LaunchTargetDeps, machineType: string): Promise<LaunchTarget> {
   const [image] = await deps.images.list();
-  if (image?.state !== "ready") throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
+  if (image?.state !== "ready") throw new CloudError("not-set-up", GPUS_UPDATING);
   const placements = await deps.network.placements(machineType);
   const networkId = placements[0]?.networkId;
-  if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${machineType} in any zone of your default VPC.`);
+  if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${machineType} where rendr's machines run.`);
   const firewallId = await deps.network.findFirewall(networkId);
-  if (!firewallId) throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
+  if (!firewallId) throw new CloudError("not-set-up", GPUS_UPDATING);
   const address = await deps.storage.prepare(await deps.network.storageRoute(networkId));
   return { address, imageId: image.id, placements, firewallId };
 }

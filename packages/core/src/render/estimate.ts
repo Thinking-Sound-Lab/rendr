@@ -75,7 +75,7 @@ export function estimateRender(input: EstimateInput): Estimate {
   return {
     machines,
     gpuHours,
-    costUsd: gpuHours * machine.onDemandUsdPerHour,
+    costUsd: gpuHours * machine.usdPerHour,
     wallMinutes: startupMinutes + renderMinutes / machines,
   };
 }

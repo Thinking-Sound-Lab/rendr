@@ -215,7 +215,7 @@ export class RenderJobs {
       chunks: splitFrames(frames.start, frames.step, frameCount, machines),
       machineType,
       gpu: spec.gpu,
-      usdPerHour: spec.onDemandUsdPerHour,
+      usdPerHour: spec.usdPerHour,
       times,
       estimate: high,
       estimateLow: low,

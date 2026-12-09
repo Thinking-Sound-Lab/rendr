@@ -4,6 +4,7 @@ import type { ApiKeys } from "./api-keys.ts";
 import type { DeviceLogins } from "./device-login.ts";
 import { formatUsd } from "./money.ts";
 import type { AccountStore } from "./store.ts";
+import { MIN_BALANCE_TO_START_MICROS } from "./top-ups.ts";
 import { OLDEST_SUPPORTED_CLI } from "./versions.ts";
 
 /** What a route answers. The website turns it into a Response; tests read it as is. */
@@ -78,13 +79,23 @@ export async function pollDeviceLogin(services: AccountServices, body: unknown):
   return { status: 200, body: { status: "approved", email: result.account.email } };
 }
 
-/** GET /api/me */
-export async function describeMe(services: AccountServices, authorization: string | null): Promise<RouteResult<MeResponse>> {
+/** GET /api/me. `siteUrl` is the website's own address, for the top-up link. */
+export async function describeMe(services: AccountServices, authorization: string | null, siteUrl: string): Promise<RouteResult<MeResponse>> {
   const key = await services.keys.authenticate(authorization);
   if (!key) return NOT_SIGNED_IN;
   const account = await services.store.account(key.userId);
   if (!account) return NOT_SIGNED_IN;
-  return { status: 200, body: { email: account.email, balanceMicros: account.balanceMicros, balance: formatUsd(account.balanceMicros) } };
+  return {
+    status: 200,
+    body: {
+      email: account.email,
+      balanceMicros: account.balanceMicros,
+      balance: formatUsd(account.balanceMicros),
+      canStart: account.balanceMicros >= MIN_BALANCE_TO_START_MICROS,
+      minimumToStart: formatUsd(MIN_BALANCE_TO_START_MICROS),
+      topUpUrl: new URL("/dashboard", siteUrl).toString(),
+    },
+  };
 }
 
 /** POST /api/logout */

@@ -3,8 +3,13 @@ export interface Machine {
   gpu: string;
   gpuMemoryGb: number;
   vcpus: number;
-  /** Regular (on-demand) price in us-east-1, from the AWS Pricing API on 2026-11-11. */
+  /** What AWS charges rendr: the regular (on-demand) price in us-east-1, from the AWS Pricing API on 2026-11-11. */
   onDemandUsdPerHour: number;
+  /**
+   * What a customer pays rendr per hour, for the machine's whole life (booting and idle included), charged by the
+   * second from their balance. Every price a customer sees is this one; the server meters with it too.
+   */
+  usdPerHour: number;
 }
 
 export const MACHINES = {
@@ -14,6 +19,7 @@ export const MACHINES = {
     gpuMemoryGb: 96,
     vcpus: 8,
     onDemandUsdPerHour: 3.3631,
+    usdPerHour: 5.05,
   },
   "g6e.xlarge": {
     instanceType: "g6e.xlarge",
@@ -21,6 +27,7 @@ export const MACHINES = {
     gpuMemoryGb: 45,
     vcpus: 4,
     onDemandUsdPerHour: 1.861,
+    usdPerHour: 2.8,
   },
   // Smaller and cheaper, for when AWS has none of the above free. Prices from the AWS Pricing API on 2026-11-24.
   "g6.xlarge": {
@@ -29,6 +36,7 @@ export const MACHINES = {
     gpuMemoryGb: 24,
     vcpus: 4,
     onDemandUsdPerHour: 0.8048,
+    usdPerHour: 1.39,
   },
   "g5.xlarge": {
     instanceType: "g5.xlarge",
@@ -36,6 +44,7 @@ export const MACHINES = {
     gpuMemoryGb: 24,
     vcpus: 4,
     onDemandUsdPerHour: 1.006,
+    usdPerHour: 1.51,
   },
 } as const satisfies Record<string, Machine>;
 

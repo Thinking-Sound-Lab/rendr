@@ -1,7 +1,7 @@
 /**
  * What rendr's server keeps about the people who use it: their accounts, the sign-ins the rendr command
- * starts, and the keys it gets from them. Supabase keeps them in production (apps/site/lib/accounts.ts);
- * tests use a store in memory.
+ * starts, the keys it gets from them, and their money (top-ups and the ledger). Supabase keeps them in
+ * production (supabase-store.ts); tests use a store in memory.
  */
 
 export type DeviceLoginStatus = "pending" | "approved" | "denied" | "used";
@@ -84,4 +84,125 @@ export interface AccountStore {
   /** Creates the user's account with nothing in it, or updates its email. Never changes the balance. */
   saveAccount(userId: string, email: string): Promise<void>;
   account(userId: string): Promise<Account | undefined>;
+}
+
+export type TopUpStatus = "pending" | "paid" | "mismatch";
+
+/** Money a person adds to their balance through a payment (Dodo's checkout, see top-ups.ts). */
+export interface TopUp {
+  id: string;
+  userId: string;
+  /** What it adds to the balance: the amount chosen, before tax. */
+  amountMicros: number;
+  /** "mismatch": a payment came for it that didn't match it, so nothing was added and someone must look. */
+  status: TopUpStatus;
+  checkoutSessionId?: string;
+  paymentId?: string;
+  /** What the person paid, tax included, in cents. */
+  paidTotalCents?: number;
+  /** What refunds and disputes have taken back so far; never more than `amountMicros`. */
+  takenBackMicros: number;
+  createdAt: number;
+  paidAt?: number;
+}
+
+export type BalanceKind = "top-up" | "refund" | "dispute" | "dispute-restore" | "usage" | "adjustment";
+
+/** One change to a balance. The ledger only grows: each entry's `ref` is unique, so one event can't count twice. */
+export interface BalanceEntry {
+  userId: string;
+  /** Added (positive) or taken (negative), in micros. */
+  amountMicros: number;
+  kind: BalanceKind;
+  /** What made it, like "payment:pay_123" or "usage:<launch>:<until>". */
+  ref: string;
+  topUpId?: string;
+  createdAt: number;
+}
+
+/**
+ * Top-ups and the ledger. Every change to a balance is one step in the store, entry and balance together, and each
+ * names the event that made it (`ref`), so an event delivered twice changes nothing the second time.
+ */
+export interface BalanceStore {
+  addTopUp(topUp: Pick<TopUp, "id" | "userId" | "amountMicros" | "createdAt">): Promise<void>;
+  setTopUpSession(id: string, checkoutSessionId: string): Promise<void>;
+  topUp(id: string): Promise<TopUp | undefined>;
+  topUpByPayment(paymentId: string): Promise<TopUp | undefined>;
+  /** The user's top-ups, newest first. */
+  topUps(userId: string, limit: number): Promise<TopUp[]>;
+  /** The user's ledger, newest first. */
+  balanceEntries(userId: string, limit: number): Promise<BalanceEntry[]>;
+  /** Marks a pending top-up as paid by a payment that didn't match it. Adds nothing. */
+  markTopUpMismatch(id: string, paymentId: string): Promise<void>;
+  /** Marks a pending top-up paid and adds it to the balance. "already" when it isn't pending. */
+  creditTopUp(id: string, paymentId: string, paidTotalCents: number, at: number): Promise<"credited" | "already" | "missing">;
+  /** Takes up to `amountMicros` of a paid top-up back off the balance, never more than is left of it. */
+  takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing">;
+  /** Gives back what the entry `takeRef` took (a dispute won or withdrawn). "missing" when nothing was taken. */
+  restoreTakeBack(topUpId: string, takeRef: string, ref: string, at: number): Promise<"added" | "duplicate" | "missing">;
+  /** Adds an entry not tied to a top-up, like credit granted by hand. */
+  addBalanceEntry(userId: string, amountMicros: number, kind: "adjustment", ref: string, at: number): Promise<"added" | "duplicate">;
+}
+
+export type MachineKind = "job" | "gpu";
+export type MachineEndReason = "gone" | "balance" | "max-hours" | "cancelled" | "launch-failed";
+
+/**
+ * A machine rendr's GPU server started (or found running) for a customer: what it costs, and how far it's been
+ * charged. A row is reserved before the machine is asked for, so the balance and vCPU checks and the machine are one
+ * decision, and a retried start (the same launch id) finds the same row.
+ */
+export interface MachineRecord {
+  /** Chosen by the client for the start, and EC2's idempotency token. */
+  launchId: string;
+  instanceId?: string;
+  userId: string;
+  kind: MachineKind;
+  jobId?: string;
+  machineType: string;
+  vcpus: number;
+  /** What a customer pays per hour for it, in micros: the catalog's price when it started. */
+  microsPerHour: number;
+  reservedAt: number;
+  launchedAt?: number;
+  /** Charged up to here. */
+  meteredUntil?: number;
+  /** When the server last saw it in the cloud, alive or gone. */
+  lastSeenAt?: number;
+  endedAt?: number;
+  endedReason?: MachineEndReason;
+}
+
+/** The GPU server's records of machines, and of what each customer stores and downloads. */
+export interface MachineStore {
+  /**
+   * Reserves a machine for the customer if their balance is at least `minBalanceMicros` and their machines that
+   * haven't ended, with this one, have at most `maxVcpus`: checked and reserved in one step. "already" when this
+   * launch id was reserved before (by anyone: the caller checks whose it is).
+   */
+  reserveMachine(
+    machine: Pick<MachineRecord, "launchId" | "userId" | "kind" | "jobId" | "machineType" | "vcpus" | "microsPerHour" | "reservedAt">,
+    limits: { minBalanceMicros: number; maxVcpus: number },
+  ): Promise<"reserved" | "balance" | "cap" | "already">;
+  machine(launchId: string): Promise<MachineRecord | undefined>;
+  /** Machines that haven't ended, oldest first. */
+  openMachines(): Promise<MachineRecord[]>;
+  /** Records the instance a reservation got. Charging starts at `at` (the first time only). */
+  machineLaunched(launchId: string, instanceId: string, at: number): Promise<void>;
+  /** Records a machine running that rendr has no row for (a lost insert): charged from `launchedAt`. */
+  adoptMachine(machine: MachineRecord): Promise<"added" | "known">;
+  seenMachines(launchIds: string[], at: number): Promise<void>;
+  /** Ends a machine's row, unless it has ended already. */
+  endMachine(launchId: string, reason: MachineEndReason, at: number): Promise<void>;
+  /**
+   * Charges the machine from where it was charged to up to `until` (never past now, never twice for the same time),
+   * and returns its customer's balance after. Undefined when there's no such launched machine.
+   */
+  chargeMachine(launchId: string, until: number): Promise<number | undefined>;
+  storedBytes(userId: string): Promise<number>;
+  addStoredBytes(userId: string, bytes: number): Promise<void>;
+  setStoredBytes(userId: string, bytes: number): Promise<void>;
+  /** Counts a download of `bytes` against the customer's `limit` for `day` (YYYY-MM-DD, UTC). False, counting nothing, if it's over. */
+  countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean>;
 }

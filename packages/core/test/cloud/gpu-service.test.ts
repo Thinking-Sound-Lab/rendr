@@ -33,7 +33,7 @@ test("status tells apart no image, setup under way, and off", async () => {
 
   const off = await world().service.status();
   assert.equal(off.state, "off");
-  assert.equal(off.usdPerHour, 3.3631);
+  assert.equal(off.usdPerHour, 5.05);
 });
 
 test("start makes a machine from the image, with an alarm that deletes it, and waits until it runs", async () => {
@@ -104,5 +104,5 @@ test("cost so far is the hourly price times time switched on", async () => {
   const { clock, machines, service } = world();
   machines.machines = [{ id: "i-gpu-0", type: "g7e.2xlarge", state: "running", startedAt: new Date(clock.now() - 30 * 60_000) }];
   const status = await service.status();
-  assert.equal(status.costSoFarUsd?.toFixed(4), (3.3631 / 2).toFixed(4));
+  assert.equal(status.costSoFarUsd?.toFixed(4), (5.05 / 2).toFixed(4));
 });

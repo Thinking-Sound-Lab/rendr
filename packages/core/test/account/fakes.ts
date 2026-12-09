@@ -16,16 +16,30 @@ import {
   type AccountServices,
   type AccountStore,
   type ApiKey,
+  type BalanceEntry,
+  type BalanceStore,
   type Clock,
   type DeviceLogin,
   type DeviceLoginStatus,
+  type MachineEndReason,
+  type MachineRecord,
+  type MachineStore,
+  type TopUp,
 } from "@rendr/core";
 
-/** The store Supabase is in production, in memory, with the same one-step conditional updates. */
-export class MemoryAccountStore implements AccountStore {
+/**
+ * The store Supabase is in production, in memory, with the same one-step conditional updates: each method checks and
+ * changes with no await in between, as each of Supabase's functions is one transaction.
+ */
+export class MemoryAccountStore implements AccountStore, BalanceStore, MachineStore {
   logins = new Map<string, DeviceLogin>();
   keys = new Map<string, ApiKey>();
   accounts = new Map<string, Account>();
+  topUpRows = new Map<string, TopUp>();
+  entries: BalanceEntry[] = [];
+  machines = new Map<string, MachineRecord>();
+  stored = new Map<string, number>();
+  downloads = new Map<string, { day: string; bytes: number }>();
 
   /** Counts and adds with no await in between, so it's one step, as Supabase's add_device_login is. */
   async addDeviceLogin(login: DeviceLogin, limit: { since: number; count: number }): Promise<"added" | "busy" | "code-taken"> {
@@ -101,6 +115,173 @@ export class MemoryAccountStore implements AccountStore {
     const account = this.accounts.get(userId);
     return account && { ...account };
   }
+
+  async addTopUp(topUp: Pick<TopUp, "id" | "userId" | "amountMicros" | "createdAt">): Promise<void> {
+    this.topUpRows.set(topUp.id, { ...topUp, status: "pending", takenBackMicros: 0 });
+  }
+
+  async setTopUpSession(id: string, checkoutSessionId: string): Promise<void> {
+    const topUp = this.topUpRows.get(id);
+    if (topUp) topUp.checkoutSessionId = checkoutSessionId;
+  }
+
+  async topUp(id: string): Promise<TopUp | undefined> {
+    const topUp = this.topUpRows.get(id);
+    return topUp && { ...topUp };
+  }
+
+  async topUpByPayment(paymentId: string): Promise<TopUp | undefined> {
+    const topUp = [...this.topUpRows.values()].find((one) => one.paymentId === paymentId);
+    return topUp && { ...topUp };
+  }
+
+  async topUps(userId: string, limit: number): Promise<TopUp[]> {
+    return [...this.topUpRows.values()]
+      .filter((one) => one.userId === userId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit)
+      .map((one) => ({ ...one }));
+  }
+
+  async balanceEntries(userId: string, limit: number): Promise<BalanceEntry[]> {
+    return this.entries
+      .filter((one) => one.userId === userId)
+      .reverse()
+      .slice(0, limit)
+      .map((one) => ({ ...one }));
+  }
+
+  async markTopUpMismatch(id: string, paymentId: string): Promise<void> {
+    const topUp = this.topUpRows.get(id);
+    if (topUp?.status === "pending") Object.assign(topUp, { status: "mismatch", paymentId });
+  }
+
+  async creditTopUp(id: string, paymentId: string, paidTotalCents: number, at: number): Promise<"credited" | "already" | "missing"> {
+    const topUp = this.topUpRows.get(id);
+    if (!topUp) return "missing";
+    if (topUp.status !== "pending") return "already";
+    this.#add({ userId: topUp.userId, amountMicros: topUp.amountMicros, kind: "top-up", ref: `payment:${paymentId}`, topUpId: id, createdAt: at });
+    Object.assign(topUp, { status: "paid", paymentId, paidTotalCents, paidAt: at });
+    return "credited";
+  }
+
+  async takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing"> {
+    const topUp = this.topUpRows.get(topUpId);
+    if (!topUp) return "missing";
+    if (this.entries.some((one) => one.ref === ref)) return "duplicate";
+    const amount = Math.max(0, Math.min(amountMicros, topUp.amountMicros - topUp.takenBackMicros));
+    this.#add({ userId: topUp.userId, amountMicros: -amount, kind, ref, topUpId, createdAt: at });
+    topUp.takenBackMicros += amount;
+    return "added";
+  }
+
+  async restoreTakeBack(topUpId: string, takeRef: string, ref: string, at: number): Promise<"added" | "duplicate" | "missing"> {
+    const topUp = this.topUpRows.get(topUpId);
+    const take = this.entries.find((one) => one.ref === takeRef);
+    if (!topUp || !take) return "missing";
+    if (this.entries.some((one) => one.ref === ref)) return "duplicate";
+    this.#add({ userId: topUp.userId, amountMicros: -take.amountMicros, kind: "dispute-restore", ref, topUpId, createdAt: at });
+    topUp.takenBackMicros += take.amountMicros;
+    return "added";
+  }
+
+  async addBalanceEntry(userId: string, amountMicros: number, kind: "adjustment", ref: string, at: number): Promise<"added" | "duplicate"> {
+    if (this.entries.some((one) => one.ref === ref)) return "duplicate";
+    this.#add({ userId, amountMicros, kind, ref, createdAt: at });
+    return "added";
+  }
+
+  async reserveMachine(
+    machine: Pick<MachineRecord, "launchId" | "userId" | "kind" | "jobId" | "machineType" | "vcpus" | "microsPerHour" | "reservedAt">,
+    limits: { minBalanceMicros: number; maxVcpus: number },
+  ): Promise<"reserved" | "balance" | "cap" | "already"> {
+    if (this.machines.has(machine.launchId)) return "already";
+    const account = this.accounts.get(machine.userId);
+    if (!account || account.balanceMicros < limits.minBalanceMicros) return "balance";
+    const live = [...this.machines.values()].filter((one) => one.userId === machine.userId && one.endedAt === undefined);
+    if (live.reduce((sum, one) => sum + one.vcpus, 0) + machine.vcpus > limits.maxVcpus) return "cap";
+    this.machines.set(machine.launchId, { ...machine });
+    return "reserved";
+  }
+
+  async machine(launchId: string): Promise<MachineRecord | undefined> {
+    const machine = this.machines.get(launchId);
+    return machine && { ...machine };
+  }
+
+  async openMachines(): Promise<MachineRecord[]> {
+    return [...this.machines.values()]
+      .filter((one) => one.endedAt === undefined)
+      .sort((a, b) => a.reservedAt - b.reservedAt)
+      .map((one) => ({ ...one }));
+  }
+
+  async machineLaunched(launchId: string, instanceId: string, at: number): Promise<void> {
+    const machine = this.machines.get(launchId);
+    if (!machine) return;
+    Object.assign(machine, { instanceId, launchedAt: machine.launchedAt ?? at, meteredUntil: machine.meteredUntil ?? at, lastSeenAt: at });
+  }
+
+  async adoptMachine(machine: MachineRecord): Promise<"added" | "known"> {
+    if (this.machines.has(machine.launchId) || [...this.machines.values()].some((one) => one.instanceId === machine.instanceId)) return "known";
+    this.machines.set(machine.launchId, { ...machine });
+    return "added";
+  }
+
+  async seenMachines(launchIds: string[], at: number): Promise<void> {
+    for (const id of launchIds) {
+      const machine = this.machines.get(id);
+      if (machine) machine.lastSeenAt = at;
+    }
+  }
+
+  async endMachine(launchId: string, reason: MachineEndReason, at: number): Promise<void> {
+    const machine = this.machines.get(launchId);
+    if (machine && machine.endedAt === undefined) Object.assign(machine, { endedAt: at, endedReason: reason });
+  }
+
+  /** `now` stands in for Postgres's now(): charging never runs past it. */
+  now = () => Number.MAX_SAFE_INTEGER;
+
+  async chargeMachine(launchId: string, until: number): Promise<number | undefined> {
+    const machine = this.machines.get(launchId);
+    if (!machine || machine.meteredUntil === undefined) return undefined;
+    const to = Math.min(until, this.now());
+    const account = this.accounts.get(machine.userId)!;
+    if (to <= machine.meteredUntil) return account.balanceMicros;
+    const amount = Math.round(((to - machine.meteredUntil) * machine.microsPerHour) / 3_600_000);
+    if (amount > 0) this.#add({ userId: machine.userId, amountMicros: -amount, kind: "usage", ref: `usage:${launchId}:${to}`, createdAt: to });
+    machine.meteredUntil = to;
+    return account.balanceMicros;
+  }
+
+  async storedBytes(userId: string): Promise<number> {
+    return this.stored.get(userId) ?? 0;
+  }
+
+  async addStoredBytes(userId: string, bytes: number): Promise<void> {
+    this.stored.set(userId, Math.max(0, (this.stored.get(userId) ?? 0) + bytes));
+  }
+
+  async setStoredBytes(userId: string, bytes: number): Promise<void> {
+    this.stored.set(userId, bytes);
+  }
+
+  async countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean> {
+    const today = this.downloads.get(userId);
+    const used = today?.day === day ? today.bytes : 0;
+    if (used + bytes > limit) return false;
+    this.downloads.set(userId, { day, bytes: used + bytes });
+    return true;
+  }
+
+  /** Adds an entry and changes the balance together. Like Postgres, a missing account fails the whole step. */
+  #add(entry: BalanceEntry): void {
+    const account = this.accounts.get(entry.userId);
+    if (!account) throw new Error(`No account ${entry.userId}`);
+    account.balanceMicros += entry.amountMicros;
+    this.entries.push(entry);
+  }
 }
 
 export function accountServices(clock: Clock, store = new MemoryAccountStore()): AccountServices & { store: MemoryAccountStore } {
@@ -138,7 +319,7 @@ export function serverFetch(
         : url.pathname === API_PATHS.deviceToken && init?.method === "POST"
           ? await pollDeviceLogin(services, body)
           : url.pathname === API_PATHS.me && init?.method === "GET"
-            ? await describeMe(services, authorization)
+            ? await describeMe(services, authorization, url.origin)
             : url.pathname === API_PATHS.logout && init?.method === "POST"
               ? await revokeOwnKey(services, authorization)
               : { status: 404, body: { error: "no such route" } };

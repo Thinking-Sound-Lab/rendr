@@ -62,7 +62,7 @@ test("plan describes the project's GPU machine, that it stays on and is billed, 
   const { machines, projects } = world();
   const plan = projects.plan("init");
   assert.equal(plan.machineType, "g7e.2xlarge");
-  assert.equal(plan.usdPerHour, GPU.onDemandUsdPerHour);
+  assert.equal(plan.usdPerHour, GPU.usdPerHour);
   assert.match(formatProjectPlan(plan), /stays on for the next step and switches itself off after 15 minutes/);
   assert.match(formatProjectPlan(plan), /billed the whole time it's on/);
   assert.match(formatProjectPlan(plan), /Nothing has been started/);
@@ -93,7 +93,7 @@ test("init records the project and starts its GPU machine, which finds the run b
   const early = await projects.follow(projectId);
   assert.equal(early.done, false);
   assert.match(formatProjectRun(early), /\(not saved yet\)/);
-  assert.match(formatProjectRun(early), /Its GPU machine is on, at \$3\.36\/hour/);
+  assert.match(formatProjectRun(early), /Its GPU machine is on, at \$5\.05\/hour/);
 });
 
 test("the next steps go to the machine that's on: nothing else starts", async () => {
@@ -436,7 +436,7 @@ test("a machine of another type than rendr is set to use is replaced, and status
   const w = world();
   const projectId = await readyProject(w);
   w.machines.machines[0]!.type = "g6e.xlarge";
-  assert.equal((await w.projects.follow(projectId)).usdPerHour, MACHINES["g6e.xlarge"].onDemandUsdPerHour, "the price of the machine that's on");
+  assert.equal((await w.projects.follow(projectId)).usdPerHour, MACHINES["g6e.xlarge"].usdPerHour, "the price of the machine that's on");
   const progress: string[] = [];
   const exec = await w.projects.exec(projectId, "import bpy\n", (message) => progress.push(message));
   assert.deepEqual(w.machines.removed, ["i-job-1"]);
@@ -689,8 +689,8 @@ test("when AWS has none of the project's GPU free, rendr says so, lists the othe
     (error: CloudError) =>
       error.code === "no-capacity" &&
       /no free g7e\.2xlarge .* so nothing was started or charged/.test(error.message) &&
-      error.message.includes("  g6.xlarge (L4, 24 GB, $0.80/hour)") &&
-      error.message.includes("  g6e.xlarge (L40S, 45 GB, $1.86/hour)") &&
+      error.message.includes("  g6.xlarge (L4, 24 GB, $1.39/hour)") &&
+      error.message.includes("  g6e.xlarge (L40S, 45 GB, $2.80/hour)") &&
       !/^  g7e/m.test(error.message) &&
       /--machine <type>/.test(error.message),
   );
@@ -702,11 +702,11 @@ test("when AWS has none of the project's GPU free, rendr says so, lists the othe
   assert.equal(w.machines.launched.at(-1)!.machineType, "g6.xlarge");
   assert.equal(runRecord(w, projectId, exec.runId).machineType, "g6.xlarge");
   const project = JSON.parse((await w.storage.read(`projects/${projectId}/project.json`))!);
-  assert.deepEqual([project.machineType, project.usdPerHour], ["g6.xlarge", MACHINES["g6.xlarge"].onDemandUsdPerHour]);
+  assert.deepEqual([project.machineType, project.usdPerHour], ["g6.xlarge", MACHINES["g6.xlarge"].usdPerHour]);
   await finish(w, projectId, exec.runId);
 
   const launched = w.machines.launched.length;
   await w.projects.preview(projectId);
   assert.equal(w.machines.launched.length, launched, "the next step goes to the L4 that's on, not a new g7e");
-  assert.equal((await w.projects.follow(projectId)).usdPerHour, MACHINES["g6.xlarge"].onDemandUsdPerHour);
+  assert.equal((await w.projects.follow(projectId)).usdPerHour, MACHINES["g6.xlarge"].usdPerHour);
 });

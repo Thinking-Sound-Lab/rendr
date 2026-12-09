@@ -1,0 +1,33 @@
+import { TopUps } from "@rendr/core/account";
+
+import { accountStore } from "../../../../lib/accounts";
+import { dodoPayments, verifyWebhook } from "../../../../lib/dodo";
+import { toPaymentEvent } from "../../../../lib/dodo-events";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Dodo's webhook: payments, refunds and disputes for top-ups. Only this adds money to a balance. Answers 500 when the
+ * change couldn't be saved, so Dodo delivers it again; each event changes a balance at most once however often it
+ * comes. Not behind answer() (lib/api.ts): it isn't the rendr command calling.
+ */
+export async function POST(request: Request) {
+  const body = await request.text();
+  let payload: unknown;
+  try {
+    payload = verifyWebhook(body, request.headers);
+  } catch {
+    return Response.json({ error: "That isn't signed by Dodo." }, { status: 401 });
+  }
+  const event = toPaymentEvent(payload);
+  try {
+    const outcome = await new TopUps({ store: accountStore(), payments: dodoPayments() }).apply(event);
+    if (outcome === "mismatch" && event.kind === "paid") {
+      console.error(`rendr: Dodo payment ${event.paymentId} doesn't match top-up ${event.topUpId}; nothing was added. Look at it in Dodo and Supabase.`);
+    }
+    return Response.json({ received: true, outcome });
+  } catch (error) {
+    console.error("rendr: couldn't apply a Dodo webhook", error);
+    return Response.json({ error: "rendr couldn't save that. Deliver it again." }, { status: 500 });
+  }
+}

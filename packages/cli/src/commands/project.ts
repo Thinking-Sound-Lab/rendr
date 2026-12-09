@@ -18,6 +18,7 @@ import {
   type ProjectAction,
 } from "@rendr/core";
 
+import { rendrAccount } from "../account.ts";
 import { machineOption } from "../machine.ts";
 import { commandWaitLeft } from "../wait.ts";
 
@@ -72,7 +73,6 @@ Options
   --no-wait          Return once the step has started; follow with \`rendr project status <id>\`
   --json             Print the result as JSON (progress messages go to stderr)
   -y, --yes          Go ahead: this starts or uses the GPU machine, which costs money
-  --profile <name>   AWS profile to sign in with
 
 Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 wrong usage
 `;
@@ -105,7 +105,6 @@ export async function projectCommand(argv: string[]): Promise<number> {
       wait: { type: "boolean" },
       json: { type: "boolean", default: false },
       yes: { type: "boolean", short: "y", default: false },
-      profile: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -155,14 +154,13 @@ export async function projectCommand(argv: string[]): Promise<number> {
       process.stderr.write(`rendr project exec needs --script <file.py>.\n\n${PROJECT_HELP}`);
       return 2;
     }
-    const plan = createGpu(loadConfig()).projects.plan(action as ProjectAction, machine, action === "init" ? values.from : undefined);
+    const plan = createGpu(loadConfig(), { account: rendrAccount() }).projects.plan(action as ProjectAction, machine, action === "init" ? values.from : undefined);
     report(values.json, plan, formatProjectPlan(plan));
     return 0;
   }
 
   const config = loadConfig();
-  if (values.profile) config.awsProfile = values.profile;
-  const { projects } = createGpu(config);
+  const { projects } = createGpu(config, { account: rendrAccount() });
   const wait = action === "status" ? values.wait === true : values.wait !== false;
 
   if (action === "upload") {

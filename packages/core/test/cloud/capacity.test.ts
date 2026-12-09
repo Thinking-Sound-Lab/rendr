@@ -12,9 +12,9 @@ test("rendr lists only the other GPU types the region offers, with their prices"
   assert.equal(
     error.message,
     [
-      "AWS has no free g7e.2xlarge (RTX PRO 6000 Blackwell, 96 GB, $3.36/hour) in any zone right now, so nothing was started or charged. Other GPUs rendr can use here:",
-      "  g6e.xlarge (L40S, 45 GB, $1.86/hour)",
-      "  g6.xlarge (L4, 24 GB, $0.80/hour)",
+      "AWS has no free g7e.2xlarge (RTX PRO 6000 Blackwell, 96 GB, $5.05/hour) in any zone right now, so nothing was started or charged. Other GPUs rendr can use here:",
+      "  g6e.xlarge (L40S, 45 GB, $2.80/hour)",
+      "  g6.xlarge (L4, 24 GB, $1.39/hour)",
       "Pick one and run the same command with `--machine <type>` (the MCP tools take `machine`), or try g7e.2xlarge again in a few minutes.",
     ].join("\n"),
   );

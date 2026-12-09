@@ -101,6 +101,49 @@
   font-variant-numeric: tabular-nums;
 }
 
+.top-up {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 12px;
+}
+
+.top-up-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.top-up-custom .field {
+  flex: 1 1 160px;
+}
+
+.top-up-custom .button {
+  height: 48px;
+}
+
+.activity {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.activity li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+
+.activity-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .devices {
   list-style: none;
   margin: 0;

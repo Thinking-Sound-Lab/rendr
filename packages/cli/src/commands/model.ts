@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 
 import { createGpu, formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, loadConfig } from "@rendr/core";
 
+import { rendrAccount } from "../account.ts";
 import { commandWaitLeft } from "../wait.ts";
 
 export const MODEL_HELP = `rendr model: run an open source model on rendr's GPU image
@@ -21,7 +22,6 @@ Options
   --no-wait          Return once the machine has started
   --json             Print the result as JSON (progress messages go to stderr)
   -y, --yes          Go ahead: this starts a GPU machine and costs money
-  --profile <name>   AWS profile to sign in with
 
 Exit codes: 0 done or still running, 1 failed (the message says what to do), 2 wrong usage
 `;
@@ -46,7 +46,6 @@ export async function modelCommand(argv: string[]): Promise<number> {
       wait: { type: "boolean" },
       json: { type: "boolean", default: false },
       yes: { type: "boolean", short: "y", default: false },
-      profile: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -61,8 +60,7 @@ export async function modelCommand(argv: string[]): Promise<number> {
   }
 
   const config = loadConfig();
-  if (values.profile) config.awsProfile = values.profile;
-  const { tasks } = createGpu(config);
+  const { tasks } = createGpu(config, { account: rendrAccount() });
 
   if (action === "status" || action === "cancel") {
     if (!id) {

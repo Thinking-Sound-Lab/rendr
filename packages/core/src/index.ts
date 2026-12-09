@@ -55,10 +55,25 @@ export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstra
 export { CLOUD_BLENDER, MACHINES, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
-export { AGENT_WAIT_MS, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
+export { AGENT_WAIT_MS, GPUS_UPDATING, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
 export { alreadyDownloaded, downloadFiles } from "./cloud/downloads.ts";
 export { describeMachine, machineTypeNamed, withOtherMachines } from "./cloud/capacity.ts";
-export { createDownloads, createGpu, type Gpu } from "./cloud/factory.ts";
+export { createAdminGpu, createDownloads, createGpu, type AdminGpu, type Gpu, type GpuOptions } from "./cloud/factory.ts";
+export { GpuApi, type GpuApiOptions } from "./cloud/rendr/api.ts";
+export { RendrAlarm, RendrGpuMachines, RendrImages, RendrJobMachines, RendrNetwork, RendrSetupState } from "./cloud/rendr/machines.ts";
+export { GPU_PATHS, type DownloadResponse, type LaunchRequest, type ListResponse, type MachineView, type ReadResponse, type SignedRequest, type UnfinishedResponse } from "./cloud/rendr/protocol.ts";
+export { RendrStorage } from "./cloud/rendr/storage.ts";
+export { checkKey, SCOPED_TOPS, scopeKey, unscopeKey } from "./cloud/scope.ts";
+export {
+  MACHINE_CREDENTIALS_PATH,
+  STORAGE_ENV_FILE,
+  STORAGE_PROXY_ADDRESS,
+  STORAGE_PROXY_PORT,
+  storagePreamble,
+  withStoragePreamble,
+  type MachineCredentials,
+} from "./cloud/storage-proxy.ts";
+export { PART_BYTES, partPlan, sha256Base64, uploadInParts, type SentPart, type UnfinishedUpload, type UploadTransport } from "./cloud/upload.ts";
 export { S3Downloads, type CliRelease, type DownloadsPlan } from "./cloud/aws/s3-downloads.ts";
 export { formatGpuStatus, formatSetupPlan, formatSetupResult } from "./cloud/format.ts";
 export { GpuService, type GpuServiceDeps, type GpuServiceOptions, type GpuState, type GpuStatus } from "./cloud/gpu-service.ts";

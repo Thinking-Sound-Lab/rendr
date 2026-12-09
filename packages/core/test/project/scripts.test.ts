@@ -65,3 +65,12 @@ test("the GPU task script names the missing program, fits in EC2 user data, pars
   execFileSync("python3", ["-m", "py_compile", file]);
   assert.throws(() => taskScript({ taskUrl: "http://x.example/jobs/tasks/t-20261118-100000-a1b2", kind: "model" }));
 });
+
+test("on rendr's GPU server, machines' files are at their storage proxy, and no other plain-http address passes", () => {
+  assert.match(projectScript({ projectUrl: "http://127.0.0.1:8091/projects/p-20261118-100000-a1b2" }), /^PROJECT_URL="http:\/\/127\.0\.0\.1:8091\/projects\/p-20261118-100000-a1b2"$/m);
+  assert.match(jobScript({ jobUrl: "http://127.0.0.1:8091/jobs/20261118-100000-a1b2", chunk: 0, video: false }), /^JOB_URL="http:\/\/127\.0\.0\.1:8091\/jobs\//m);
+  assert.match(taskScript({ taskUrl: "http://127.0.0.1:8091/jobs/tasks/t-20261118-100000-a1b2", kind: "model" }), /127\.0\.0\.1:8091/);
+  for (const url of ["http://127.0.0.1:8092/projects/p-1", "http://localhost:8091/projects/p-1", "http://127.0.0.1:8091/projects/p 1"]) {
+    assert.throws(() => projectScript({ projectUrl: url }), /Unsafe/, url);
+  }
+});

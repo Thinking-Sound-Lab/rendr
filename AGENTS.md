@@ -145,9 +145,13 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   two secrets. See its README; deploying costs money, so ask first.
 - `apps/site`: rendr's website (Next.js on Vercel), which is also the API the command calls (`app/api/`, thin
   wrappers over `core/src/account/routes.ts`). People sign in with Supabase Auth (email link, Google when
-  `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The
-  dashboard's one step is a prompt to paste into an agent (`lib/prompt.ts`): it installs the command
-  (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
+  `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The home
+  page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
+  Mono); the signed-in pages are the dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
+  cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The dashboard is laid out like a cloud
+  console (`dashboard/view.tsx`): a sidebar, a top bar with the balance, then the prompt to paste into an agent
+  (`lib/prompt.ts`), which installs the command (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs
+  `rendr login` and `rendr guide`, and tabs for Home, Billing and Devices (`?tab=`). The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
@@ -157,7 +161,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (`components/prices.tsx`), and its pictures are renders made on rendr (`public/renders/`, named in
   `components/renders.ts`): the hero loops a muted train video, which stays still for people who ask for less motion. It sells cloud GPUs, with Blender ready and open-source models "coming soon"
   (`components/features.tsx`, `questions.tsx`) until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
-  the settings; `apps/site/test` runs with `pnpm test`.
+  the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
+  root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
+  app's packages aren't installed); `vercel deploy --prod` from the root uploads what `.vercelignore` leaves.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
   command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.

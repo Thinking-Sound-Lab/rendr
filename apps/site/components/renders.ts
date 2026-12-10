@@ -3,7 +3,8 @@
  * and say what it is in the caption.
  *
  * The train video was cut down from the 19 s, 1920x1080 render: H.264 at CRF 27 (and a 1280 wide copy for phones),
- * no sound, fast start. The stills are frames from it: 0 s (the poster, so it matches the video's start), 11 s and 16 s.
+ * no sound, fast start. The stills are frames from it: 0 s (the poster, so it matches the video's start), 11 s and 16 s,
+ * with smaller copies (JPEG at quality 80) where they're shown small.
  */
 export const HERO_VIDEO = {
   sources: [
@@ -19,4 +20,8 @@ export const STILLS = {
   passing: "/renders/train-passing.jpg",
   /** Across the empty tracks at sunset, after the train has gone. */
   tracks: "/renders/train-tracks.jpg",
+  /** The same, 1200 wide. */
+  tracksSmall: "/renders/train-tracks-1200.jpg",
+  /** The poster, 800 wide. */
+  posterSmall: "/renders/train-poster-800.jpg",
 } as const;

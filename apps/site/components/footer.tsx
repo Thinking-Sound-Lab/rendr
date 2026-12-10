@@ -1,7 +1,7 @@
 import { Mark } from "./mark";
 
 const columns = [
-  { title: "Product", links: [["#product", "How it works"], ["#pricing", "Pricing"], ["#questions", "Questions"]] },
+  { title: "Product", links: [["#how", "How it works"], ["#pricing", "Pricing"], ["#safety", "Safety"], ["#questions", "Questions"], ["/llms.txt", "rendr for AI agents"]] },
   { title: "Account", links: [["/login", "Sign in"], ["/dashboard", "Dashboard"]] },
 ] as const;
 
@@ -11,7 +11,7 @@ export function Footer() {
       <div className="wrap footer-grid">
         <div className="footer-brand">
           <a className="brand" href="#top">
-            <Mark size={18} />
+            <Mark size={30} tone="dark" />
             rendr
           </a>
           <p>© {new Date().getFullYear()} rendr</p>

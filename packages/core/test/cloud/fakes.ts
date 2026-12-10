@@ -110,6 +110,8 @@ export class FakeSetupMachines implements SetupMachines {
   /** Console output returned by successive bootLog calls; the last one repeats. */
   bootLogs: string[] = [];
   hang = false;
+  /** Zones (subnet ids) with no free machines: a launch there fails as AWS's would. */
+  fullSubnets = new Set<string>();
 
   async find(): Promise<SetupMachineSnapshot | undefined> {
     return this.machine && { ...this.machine };
@@ -120,6 +122,7 @@ export class FakeSetupMachines implements SetupMachines {
   }
 
   async launch(spec: SetupLaunch): Promise<string> {
+    if (this.fullSubnets.has(spec.subnetId)) throw new CloudError("no-capacity", "AWS has no free GPU machines of this type in this zone right now.");
     this.launched.push(spec);
     this.machine = { id: "i-setup", type: spec.machineType, state: "running", setup: "in-progress" };
     return "i-setup";

@@ -2,6 +2,7 @@ import { bootstrapScript, parseBootLog, type BootReport } from "./bootstrap.ts";
 import { machineSpec, SNAPSHOT_USD_PER_GB_MONTH } from "./catalog.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { CloudError } from "./errors.ts";
+import { launchInAnyZone } from "./zones.ts";
 import {
   ALARM_GRACE_MINUTES,
   type DefaultNetwork,
@@ -188,8 +189,15 @@ export class GpuSetup {
       idleStopMinutes: this.#options.idleStopMinutes,
       maxRunHours: this.#options.maxRunHours,
     });
-    const id = await setupMachines.launch(this.#spec(plan.placement, plan.baseImage, firewallId, plan.diskGb, script));
-    onProgress(`Created ${id} in ${plan.placement.zone}. It sets itself up in about ${plan.setupMinutes} minutes, then saving the image takes about ${plan.saveMinutes}.`);
+    // The planned zone first, then the network's others: zones run out of GPU machines independently.
+    const others = (await network.placements(plan.machineType)).filter((one) => one.networkId === plan.placement.networkId && one.subnetId !== plan.placement.subnetId);
+    let zone = plan.placement.zone;
+    const id = await launchInAnyZone([plan.placement, ...others], plan.machineType, async (placement) => {
+      const launched = await setupMachines.launch(this.#spec(placement, plan.baseImage, firewallId, plan.diskGb, script));
+      zone = placement.zone;
+      return launched;
+    });
+    onProgress(`Created ${id} in ${zone}. It sets itself up in about ${plan.setupMinutes} minutes, then saving the image takes about ${plan.saveMinutes}.`);
     await alarm.ensure(id, plan.alarmMinutes, "stop");
     return id;
   }

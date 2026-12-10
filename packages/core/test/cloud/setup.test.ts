@@ -41,6 +41,23 @@ test("plan reads what setup would create and dry-runs the launch", async () => {
   assert.deepEqual(images.captured, []);
 });
 
+test("setup starts its machine in another zone when the planned one has no free machines", async () => {
+  const { setup, setupMachines } = world();
+  setupMachines.fullSubnets.add(PLACEMENTS[0]!.subnetId);
+  const plan = await setup.plan();
+  const progress: string[] = [];
+  await setup.create(plan, (message) => progress.push(message));
+  assert.deepEqual(
+    setupMachines.launched.map((spec) => spec.subnetId),
+    [PLACEMENTS[1]!.subnetId],
+  );
+  assert.match(progress[0]!, /in us-east-1b/);
+
+  const full = world();
+  for (const placement of PLACEMENTS) full.setupMachines.fullSubnets.add(placement.subnetId);
+  await assert.rejects(full.setup.create(await full.setup.plan()), (error: CloudError) => error.code === "no-capacity");
+});
+
 test("plan refuses when the image exists or setup is under way", async () => {
   const done = world();
   done.images.images = [{ id: "ami-old", name: "old", state: "ready" }];

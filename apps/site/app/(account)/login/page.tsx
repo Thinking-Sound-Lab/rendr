@@ -70,6 +70,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               </button>
             </form>
             <p className="auth-foot">We&apos;ll email you a link to sign in. New here? The same link makes your account.</p>
+            <p className="auth-foot">
+              By continuing, you agree to rendr&apos;s <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+            </p>
           </>
         )}
       </div>

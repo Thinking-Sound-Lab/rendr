@@ -385,7 +385,7 @@ a {
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-.section-head h2 {
+.section-head :is(h1, h2) {
   font-family: var(--display);
   font-size: clamp(46px, 6vw, 68px);
   font-weight: 400;
@@ -1524,7 +1524,7 @@ a {
 
 .footer-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
   gap: 32px;
 }
 
@@ -1544,6 +1544,7 @@ a {
 .footer-col a {
   display: block;
   padding: 4px 0;
+  overflow-wrap: anywhere;
   font-size: 14px;
   color: var(--night-muted);
   text-decoration: none;
@@ -1794,5 +1795,151 @@ a {
   .btn:active {
     transition: none;
     transform: none;
+  }
+}
+
+/* Legal pages (components/legal.tsx): the title and summary in the comic's ink, the long text in plain sans for
+   reading, and the contents beside it on wide screens. */
+
+.legal-page {
+  padding: 64px 0 120px;
+}
+
+.legal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: start;
+  gap: 24px 64px;
+}
+
+.legal-head {
+  grid-column: 1 / -1;
+  max-width: 780px;
+}
+
+.legal-page h1 {
+  font-family: var(--display);
+  font-size: clamp(56px, 8vw, 96px);
+  font-weight: 400;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.legal-updated {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.legal-summary {
+  margin-top: 28px;
+  padding: 18px 20px;
+  border: var(--line) solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.legal-contents {
+  position: sticky;
+  top: 96px;
+  grid-column: 2;
+  grid-row: 2;
+  padding: 16px 18px 18px;
+  border: var(--line) solid var(--ink);
+  font-size: 13px;
+}
+
+.legal-contents > p {
+  margin-bottom: 8px;
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.legal-contents ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.legal-contents li {
+  padding: 3px 0;
+}
+
+.legal-contents a {
+  text-decoration: none;
+}
+
+.legal-contents a:hover {
+  text-decoration: underline;
+}
+
+.legal-body {
+  grid-column: 1;
+  grid-row: 2;
+  max-width: 72ch;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.legal-body section {
+  padding-top: 40px;
+  scroll-margin-top: 88px;
+}
+
+.legal-body h2 {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: var(--line) solid var(--ink);
+  font-family: var(--display);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.legal-body ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.legal-body li + li {
+  margin-top: 8px;
+}
+
+.legal-body p + p,
+.legal-body p + ul,
+.legal-body ul + p {
+  margin-top: 12px;
+}
+
+.legal-body b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.legal-body a,
+.legal-summary a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .legal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .legal-contents {
+    position: static;
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .legal-body {
+    grid-row: auto;
   }
 }

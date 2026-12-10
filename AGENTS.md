@@ -147,11 +147,13 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   wrappers over `core/src/account/routes.ts`). People sign in with Supabase Auth (email link, Google when
   `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The home
   page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
-  Mono); the signed-in pages are the dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
-  cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The dashboard is laid out like a cloud
-  console (`dashboard/view.tsx`): a sidebar, a top bar with the balance, then the prompt to paste into an agent
-  (`lib/prompt.ts`), which installs the command (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs
-  `rendr login` and `rendr guide`, and tabs for Home, Billing and Devices (`?tab=`). The tables
+  Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
+  approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
+  cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The
+  dashboard (`dashboard/view.tsx`, `dashboard.css`) is laid out like a cloud console: the black strip with the balance,
+  its pages in a sidebar (Home, Billing, Devices; `?tab=`), and each page's content once. Home holds the prompt to paste
+  into an agent (`lib/prompt.ts`), which installs the command (`/install`, which downloads a build from
+  `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,

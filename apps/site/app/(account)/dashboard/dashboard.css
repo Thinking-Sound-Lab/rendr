@@ -1,0 +1,484 @@
+/*
+ * The dashboard, drawn like the home page (app/globals.css: its tokens, .btn, .panel, .window, .price-table and the
+ * section heading) and laid out like a cloud console: the black strip on top with the balance, the pages in a sidebar
+ * (a row of tabs on phones), and the page beside it.
+ */
+
+.console {
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+/* The top strip: the home page's header, with the balance and the account on the right. */
+
+.console-top-inner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 64px;
+  padding: 0 24px;
+}
+
+.console-top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.console-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.console-balance span {
+  font-size: 11px;
+  color: var(--night-muted);
+}
+
+.console-balance b {
+  margin-top: 3px;
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.console-menu {
+  position: relative;
+}
+
+.console-menu summary {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: var(--line) solid #fff;
+  border-radius: 50%;
+  background: var(--mark);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+}
+
+.console-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.console-menu-sheet {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 12px);
+  z-index: 30;
+  width: 260px;
+  padding: 14px;
+  border: var(--line) solid var(--ink);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--ink);
+}
+
+.console-menu-sheet p {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Sidebar and page */
+
+.console-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+}
+
+.console-nav {
+  position: sticky;
+  top: 64px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 64px);
+  padding: 28px 18px 22px;
+  border-right: var(--line) solid var(--ink);
+}
+
+.console-pages,
+.console-help {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.console-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.console-pages a {
+  display: block;
+  padding: 9px 12px 6px;
+  border: var(--line) solid transparent;
+  border-radius: 6px;
+  font-family: var(--display);
+  font-size: 30px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.console-pages a:hover {
+  border-color: var(--ink);
+}
+
+.console-pages a[aria-current="page"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 3px 3px 0 var(--press);
+}
+
+.console-help {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1.5px solid var(--ink);
+  font-size: 13px;
+}
+
+.console-help a {
+  display: block;
+  padding: 4px 2px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.console-help a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.console-main {
+  position: relative;
+  width: min(100%, 1180px);
+  padding: 48px 48px 112px;
+}
+
+.console-main:focus {
+  outline: none;
+}
+
+.console-section {
+  margin-top: 48px;
+}
+
+/* Right under a page's title, its heading's own margin is enough. */
+.section-head + .console-section {
+  margin-top: 0;
+}
+
+.console-h2 {
+  margin-bottom: 18px;
+  font-family: var(--display);
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+/* Home: the prompt to paste, then what to ask for. */
+
+.console-setup-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  padding: 0 20px 20px;
+}
+
+.console-install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.console-install code {
+  padding: 3px 7px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.console-install .copy-btn {
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+}
+
+.console-idea-copy {
+  margin-top: 16px;
+}
+
+/* Billing */
+
+.console-kicker {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.console-figure {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: 96px;
+  line-height: 0.85;
+}
+
+.console-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 5px 11px 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+
+.console-state::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--spot);
+}
+
+.console-state.is-ready::before {
+  background: #2f9e57;
+}
+
+/* Forms read left to right, so the slanted row's last panel keeps its words on the left here. */
+.console-money .panel-body {
+  text-align: left !important;
+}
+
+.console-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.console-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.console-amount label {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.console-amount input {
+  height: 36px;
+  padding: 0 10px;
+  border: var(--line) solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.console-amount input:focus {
+  outline: 2px solid var(--spot);
+  outline-offset: 1px;
+}
+
+.console-fine {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Tables (activity, devices): the home page's price table. */
+
+.console-table tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.console-table td:last-child {
+  text-align: right;
+}
+
+.console-amount-cell {
+  font-family: var(--display);
+  font-size: 24px;
+  white-space: nowrap;
+}
+
+.console-amount-cell.is-plus {
+  color: #1f7a42;
+}
+
+.console-empty {
+  padding: 28px;
+  border: var(--line) dashed var(--ink);
+  font-size: 14px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+/* Notices: comic caption boxes in the top right. */
+
+.notices {
+  position: fixed;
+  top: 84px;
+  right: 24px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, calc(100vw - 32px));
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 14px 12px 14px 14px;
+  border: var(--line) solid var(--ink);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.notice > .icon {
+  margin-top: 3px;
+  color: var(--spot);
+}
+
+.notice-bad > .icon {
+  color: #d92d20;
+}
+
+.notice-good > .icon {
+  color: #1f7a42;
+}
+
+.notice-title {
+  font-family: var(--display);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.notice-text {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.notice-text a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.notice-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  /* The sidebar becomes a row of tabs under the strip; the help links stay in the home page's footer. */
+  .console-body {
+    display: block;
+  }
+
+  .console-nav {
+    position: sticky;
+    top: 64px;
+    z-index: 15;
+    height: auto;
+    padding: 10px 16px;
+    border-right: 0;
+    border-bottom: var(--line) solid var(--ink);
+    background: var(--paper);
+  }
+
+  .console-pages {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .console-pages a {
+    font-size: 24px;
+    padding: 7px 12px 4px;
+  }
+
+  .console-help {
+    display: none;
+  }
+
+  .console-main {
+    padding: 32px 16px 96px;
+  }
+
+  .notices {
+    position: static;
+    width: auto;
+    margin-bottom: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .console-top-inner {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .console-add {
+    display: none;
+  }
+
+  .console-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .console-figure {
+    font-size: 72px;
+  }
+
+  .console-table thead th:nth-child(2),
+  .console-table td:nth-child(2) {
+    display: none;
+  }
+}

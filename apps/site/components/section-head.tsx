@@ -60,13 +60,17 @@ export function SectionHead({
   lede,
   sticker,
   action,
+  level = 2,
 }: {
   id: string;
   title: ReactNode;
   lede?: ReactNode;
   sticker: keyof typeof STICKERS;
   action?: ReactNode;
+  /** 1 for a page's own title (the dashboard's pages), 2 for a section of the home page. */
+  level?: 1 | 2;
 }) {
+  const Heading = level === 1 ? "h1" : "h2";
   return (
     <div className="section-head">
       <div>
@@ -75,7 +79,7 @@ export function SectionHead({
             {STICKERS[sticker]}
           </svg>
         </span>
-        <h2 id={id}>{title}</h2>
+        <Heading id={id}>{title}</Heading>
         {lede ? <p className="section-lede">{lede}</p> : null}
       </div>
       {action}

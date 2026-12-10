@@ -9,7 +9,7 @@ import { Icon } from "./icons";
  */
 export function AuthShell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="auth">
+    <div className="app-root auth">
       <a className="auth-back" href="/" aria-label="Back to rendr's home page">
         <Icon name="back" />
       </a>

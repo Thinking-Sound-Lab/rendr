@@ -194,7 +194,7 @@ export class RenderJobs {
     const times = knownFrameTimes(this.#deps.times, report, machineType);
     let machines = test ? 1 : (request.machines ?? estimateRange({ frames: frameCount, machine: machineType, vcpuQuota, times }).high.machines);
     if (!Number.isInteger(machines) || machines < 1 || machines > maxMachines) {
-      throw new CloudError("quota", `Your AWS quota allows 1 to ${maxMachines} ${machineType} machines at once, not ${machines}.`);
+      throw new CloudError("quota", `rendr runs 1 to ${maxMachines} ${machineType} machines at once for one account, not ${machines}. Ask for ${maxMachines} or fewer.`);
     }
     if (machines > 1 && report.simulations.some((sim) => sim.baked === false)) {
       machines = 1;
@@ -317,12 +317,20 @@ export class RenderJobs {
       const shares = record.chunks.map((chunk) => [chunk.start, chunk.end]);
       await storage.write(`${folder}/chunks.json`, JSON.stringify({ ...plan.frames, chunks: shares }));
     } catch (error) {
-      // Without its frames to render, or its backstops, a machine would only cost money.
+      // Without its frames to render, or its backstops, a machine would only cost money. Each is deleted even if
+      // another can't be, and the error that stopped the start is the one reported.
+      const left: string[] = [];
       for (const machineId of started) {
-        await machines.remove(machineId);
-        await alarm.remove(machineId);
+        try {
+          await machines.remove(machineId);
+        } catch {
+          left.push(machineId);
+        }
+        await alarm.remove(machineId).catch(() => {});
       }
-      if (started.length) {
+      if (left.length) {
+        onProgress(`Couldn't delete ${left.join(", ")}: ${left.length === 1 ? "it switches itself" : "they switch themselves"} off after ${this.#options.idleStopMinutes} minutes with nothing to do.`);
+      } else if (started.length) {
         onProgress(`Deleted the ${started.length === 1 ? "machine" : `${started.length} machines`} already started, so nothing is left running.`);
       }
       throw error;

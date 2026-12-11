@@ -251,5 +251,9 @@ function kind(body: Record<string, unknown>): "job" | "gpu" {
 function parts(body: Record<string, unknown>): { number: number; etag: string; sha256: string }[] {
   const value = body.parts;
   if (!Array.isArray(value) || value.length > 10_000) throw new CloudError("invalid", "Send parts.");
-  return value.map((part: Record<string, unknown>) => ({ number: count(part, "number"), etag: text(part, "etag"), sha256: text(part, "sha256") }));
+  return value.map((part: unknown) => {
+    if (typeof part !== "object" || part === null || Array.isArray(part)) throw new CloudError("invalid", "Send parts as { number, etag, sha256 }.");
+    const fields = part as Record<string, unknown>;
+    return { number: count(fields, "number"), etag: text(fields, "etag"), sha256: text(fields, "sha256") };
+  });
 }

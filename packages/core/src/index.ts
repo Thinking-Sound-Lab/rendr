@@ -51,11 +51,11 @@ export {
 } from "./render/jobs.ts";
 
 // Cloud GPU machines
-export { bootstrapScript, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
+export { bootstrapScript, IMAGE_VERSION, parseBootLog, type BootReport } from "./cloud/bootstrap.ts";
 export { CLOUD_BLENDER, MACHINES, MAX_VCPUS_PER_CUSTOMER, machineSpec, SNAPSHOT_USD_PER_GB_MONTH, type Machine, type MachineType } from "./cloud/catalog.ts";
 export { systemClock, type Clock } from "./cloud/clock.ts";
 export { CloudError, type CloudErrorCode } from "./cloud/errors.ts";
-export { AGENT_WAIT_MS, GPUS_UPDATING, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
+export { AGENT_WAIT_MS, GPUS_UPDATING, isFinished, launchTarget, markCancelled, LISTING_GRACE_MS, machineOutcome, readyImage, startMachine, waitLeft, type LaunchTarget, type MachineOutcome } from "./cloud/one-machine.ts";
 export { alreadyDownloaded, downloadFiles } from "./cloud/downloads.ts";
 export { describeMachine, machineTypeNamed, withOtherMachines } from "./cloud/capacity.ts";
 export { createAdminGpu, createDownloads, createGpu, type AdminGpu, type Gpu, type GpuOptions } from "./cloud/factory.ts";

@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CloudError, CloudProjects, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop, MACHINES, type GpuImage } from "@rendr/core";
+import { IMAGE_VERSION, CloudError, CloudProjects, formatProjectCancel, formatProjectPlan, formatProjectRun, formatProjectStop, MACHINES, type GpuImage } from "@rendr/core";
 
 import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeScenes, FakeStorage } from "../cloud/fakes.ts";
 
-const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
+const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready", version: IMAGE_VERSION };
 const GPU = MACHINES["g7e.2xlarge"];
 
 function world(options: { idleStopMinutes?: number } = {}) {

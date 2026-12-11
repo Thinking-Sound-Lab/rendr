@@ -13,7 +13,7 @@ export interface AwsSettings {
  * customers' machines also carry their customer (`user`, a Supabase user id) and the launch that started them
  * (`launch`, also EC2's idempotency token, so a retried start can't start a second machine).
  */
-export const TAGS = { role: "rendr:role", setup: "rendr:setup", job: "rendr:job", user: "rendr:user", launch: "rendr:launch" } as const;
+export const TAGS = { role: "rendr:role", setup: "rendr:setup", job: "rendr:job", user: "rendr:user", launch: "rendr:launch", imageVersion: "rendr:image-version" } as const;
 /** GPU machines, rendr's image and the security group. */
 export const GPU_ROLE = "gpu";
 export const GPU_NAME = "rendr-gpu";

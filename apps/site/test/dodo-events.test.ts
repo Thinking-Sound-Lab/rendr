@@ -7,7 +7,8 @@ import { toPaymentEvent } from "../lib/dodo-events.ts";
 const SECRET = randomBytes(24);
 process.env.DODO_PAYMENTS_API_KEY = "test-key";
 process.env.DODO_PAYMENTS_WEBHOOK_KEY = `whsec_${SECRET.toString("base64")}`;
-const { verifyWebhook } = await import("../lib/dodo.ts");
+process.env.DODO_TOP_UP_PRODUCT_ID = "pdt_top_up";
+const { dodoPayments, verifyWebhook } = await import("../lib/dodo.ts");
 
 /** Signs a body as Dodo does (Standard Webhooks: HMAC-SHA256 over "id.timestamp.body"). */
 function signed(body: string, id = "msg_1", timestamp = Math.floor(Date.now() / 1000)): Headers {
@@ -55,4 +56,17 @@ test("only a body Dodo signed is trusted", () => {
   assert.throws(() => verifyWebhook(body.replace("pay_1", "pay_9"), signed(body)), "a changed body");
   assert.throws(() => verifyWebhook(body, new Headers()), "no signature");
   assert.throws(() => verifyWebhook(body, signed(body, "msg_1", Math.floor(Date.now() / 1000) - 3600)), "an hour-old signature");
+});
+
+test("a top-up's checkout is in US dollars, and the buyer can't switch its currency or add a discount", async () => {
+  let sent: Record<string, unknown> | undefined;
+  const fake: typeof fetch = async (_url, init) => {
+    sent = JSON.parse(String(init?.body));
+    return Response.json({ session_id: "cks_1", checkout_url: "https://checkout.dodopayments.com/session/cks_1" });
+  };
+  const checkout = await dodoPayments({ fetch: fake }).createCheckout({ topUpId: "t-1", amountCents: 2500, email: "ada@example.com", returnUrl: "https://rendr.example/dashboard?top_up=t-1" });
+  assert.equal(checkout.sessionId, "cks_1");
+  assert.equal(sent?.billing_currency, "USD");
+  assert.deepEqual(sent?.feature_flags, { allow_discount_code: false, allow_currency_selection: false });
+  assert.deepEqual(sent?.product_cart, [{ product_id: "pdt_top_up", quantity: 1, amount: 2500 }]);
 });

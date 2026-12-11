@@ -41,7 +41,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       balanceMicros={account?.balanceMicros ?? 0}
       prompt={agentPrompt(origin)}
       installCommand={`curl -fsSL ${origin}/install | sh`}
-      entries={entries}
+      // A dispute settled before it was opened is recorded at $0 (supabase/migrations/*_dispute_order.sql): nothing to show.
+      entries={entries.filter((entry) => entry.amountMicros !== 0)}
       devices={devices}
       topUp={returned?.userId === user.id ? returned : undefined}
       topUpError={topUpError}

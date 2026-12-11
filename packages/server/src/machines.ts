@@ -4,6 +4,7 @@ import {
   MIN_BALANCE_TO_START_MICROS,
   MICROS_PER_USD,
   machineSpec,
+  readyImage,
   withStoragePreamble,
   type AccountStore,
   type Clock,
@@ -116,6 +117,10 @@ export class CustomerMachines {
     if (!firewallId) throw new CloudError("not-set-up", GPUS_UPDATING);
 
     const launchId = request.launchId;
+    // Checked before anything is reserved, so a refused start never holds the customer's room for a while.
+    const startupScript = withStoragePreamble(script, { server: this.#settings.publicUrl, token: machineToken(this.#settings.machineTokenSecret, launchId) });
+    if (Buffer.byteLength(startupScript) > SCRIPT_BYTES) throw new CloudError("invalid", "That startup script is too big for a machine.");
+
     const reserved = await this.#store.reserveMachine(
       {
         launchId,
@@ -144,8 +149,6 @@ export class CustomerMachines {
       if (earlier.endedAt !== undefined) throw new CloudError("invalid", "That start failed. Start again.");
     }
 
-    const startupScript = withStoragePreamble(script, { server: this.#settings.publicUrl, token: machineToken(this.#settings.machineTokenSecret, launchId) });
-    if (Buffer.byteLength(startupScript) > SCRIPT_BYTES) throw new CloudError("invalid", "That startup script is too big for a machine.");
     let id: string;
     try {
       id = await this.#cloud.launch({ kind: request.kind, machineType: spec.instanceType, imageId: image.id, subnetId: placement.subnetId, firewallId, jobId, startupScript, owner: uid, launchId });
@@ -166,12 +169,23 @@ export class CustomerMachines {
     return { id };
   }
 
-  /** Deletes one of the customer's machines. Another customer's, or one that's gone, isn't found. */
+  /**
+   * Deletes one of the customer's machines. Another customer's, or one that's gone, isn't found. EC2's listing lags a
+   * launch by a few seconds, so a machine rendr recorded starting for this customer counts even before it's listed:
+   * that's when a failed start deletes the machines it started a moment ago.
+   */
   async remove(uid: string, kind: "job" | "gpu", id: string): Promise<void> {
     const instances = await this.#instances.get(0);
     const machine = instances.find((one) => one.id === id && one.userId === uid && one.role === ROLES[kind]);
-    if (!machine) throw new CloudError("not-found", `You have no machine ${id}.`);
-    if (machine.state !== "terminated") await this.#cloud.terminate(id);
+    if (machine) {
+      if (machine.state !== "terminated") await this.#cloud.terminate(id);
+    } else {
+      const recorded = await this.#store.machineByInstance(id);
+      if (!recorded || recorded.userId !== uid || recorded.kind !== kind || recorded.endedAt !== undefined || instances.some((one) => one.id === id)) {
+        throw new CloudError("not-found", `You have no machine ${id}.`);
+      }
+      await this.#cloud.terminate(id);
+    }
     await this.#cloud.alarm.remove(id).catch(() => {});
     this.#instances.invalidate();
   }
@@ -208,9 +222,12 @@ export class CustomerMachines {
     this.#routesChecked.set(networkId, this.#clock.now());
   }
 
-  /** rendr's newest ready image. While the admin makes the first one, nothing can start. */
+  /**
+   * rendr's newest ready image that machines can use (core's IMAGE_VERSION or newer: one without the storage proxy
+   * would leave every machine without its files). While the admin makes one, nothing can start.
+   */
   async #image(): Promise<GpuImage> {
-    const image = (await this.#cloud.images.list()).find((one) => one.state === "ready");
+    const image = readyImage(await this.#cloud.images.list());
     if (!image) throw new CloudError("not-set-up", GPUS_UPDATING);
     return image;
   }

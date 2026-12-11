@@ -1,6 +1,7 @@
 import { DeleteAlarmsCommand, DescribeAlarmsCommand, PutMetricAlarmCommand, type CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { DescribeInstancesCommand, type EC2Client } from "@aws-sdk/client-ec2";
 
+import { systemClock, type Clock } from "../clock.ts";
 import type { IdleAlarm } from "../machine.ts";
 import { call, type AwsSettings } from "./session.ts";
 
@@ -9,17 +10,24 @@ const PERIOD_SECONDS = 300;
 /** An idle Ubuntu machine stays under this; Blender feeding the GPU keeps at least one core busy. */
 const IDLE_CPU_PERCENT = 2;
 const NAME_PREFIX = "rendr-gpu-idle-";
+/**
+ * EC2's listing lags a launch by a few seconds, so prune leaves alarms this new alone: otherwise a machine started
+ * while it runs could lose its backstop.
+ */
+const PRUNE_AFTER_MS = 10 * 60_000;
 
 /** A CloudWatch alarm that stops or deletes a machine after its CPU has been idle for a while. */
 export class CloudWatchIdleAlarm implements IdleAlarm {
   #cloudwatch: CloudWatchClient;
   #ec2: EC2Client;
   #settings: AwsSettings;
+  #clock: Clock;
 
-  constructor(cloudwatch: CloudWatchClient, ec2: EC2Client, settings: AwsSettings) {
+  constructor(cloudwatch: CloudWatchClient, ec2: EC2Client, settings: AwsSettings, clock: Clock = systemClock) {
     this.#cloudwatch = cloudwatch;
     this.#ec2 = ec2;
     this.#settings = settings;
+    this.#clock = clock;
   }
 
   async ensure(machineId: string, idleMinutes: number, then: "stop" | "remove"): Promise<void> {
@@ -54,7 +62,10 @@ export class CloudWatchIdleAlarm implements IdleAlarm {
     const alarms = await call(this.#settings, "read CloudWatch alarms", () =>
       this.#cloudwatch.send(new DescribeAlarmsCommand({ AlarmNamePrefix: NAME_PREFIX, AlarmTypes: ["MetricAlarm"] })),
     );
-    const names = (alarms.MetricAlarms ?? []).flatMap((alarm) => alarm.AlarmName ?? []);
+    const settled = this.#clock.now() - PRUNE_AFTER_MS;
+    const names = (alarms.MetricAlarms ?? [])
+      .filter((alarm) => (alarm.AlarmConfigurationUpdatedTimestamp?.getTime() ?? 0) <= settled)
+      .flatMap((alarm) => alarm.AlarmName ?? []);
     if (!names.length) return;
 
     // Filtering by id, unlike asking for the ids, doesn't fail on machines EC2 has already forgotten.

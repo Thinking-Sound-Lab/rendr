@@ -137,6 +137,11 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     return topUp && { ...topUp };
   }
 
+  async topUpBySession(checkoutSessionId: string): Promise<TopUp | undefined> {
+    const topUp = [...this.topUpRows.values()].find((one) => one.checkoutSessionId === checkoutSessionId);
+    return topUp && { ...topUp };
+  }
+
   async topUps(userId: string, limit: number): Promise<TopUp[]> {
     return [...this.topUpRows.values()]
       .filter((one) => one.userId === userId)
@@ -180,8 +185,13 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
 
   async restoreTakeBack(topUpId: string, takeRef: string, ref: string, at: number): Promise<"added" | "duplicate" | "missing"> {
     const topUp = this.topUpRows.get(topUpId);
+    if (!topUp) return "missing";
     const take = this.entries.find((one) => one.ref === takeRef);
-    if (!topUp || !take) return "missing";
+    if (!take) {
+      // Like Postgres: the take is settled at $0, so one delivered later is a duplicate.
+      if (!this.entries.some((one) => one.ref === takeRef)) this.#add({ userId: topUp.userId, amountMicros: 0, kind: "dispute", ref: takeRef, topUpId, createdAt: at });
+      return "missing";
+    }
     if (this.entries.some((one) => one.ref === ref)) return "duplicate";
     this.#add({ userId: topUp.userId, amountMicros: -take.amountMicros, kind: "dispute-restore", ref, topUpId, createdAt: at });
     topUp.takenBackMicros += take.amountMicros;
@@ -209,6 +219,11 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
 
   async machine(launchId: string): Promise<MachineRecord | undefined> {
     const machine = this.machines.get(launchId);
+    return machine && { ...machine };
+  }
+
+  async machineByInstance(instanceId: string): Promise<MachineRecord | undefined> {
+    const machine = [...this.machines.values()].find((one) => one.instanceId === instanceId);
     return machine && { ...machine };
   }
 
@@ -295,8 +310,8 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     this.uploads.delete(uploadId);
   }
 
-  async uploadBytes(userId: string, since: number): Promise<number> {
-    return [...this.uploads.values()].filter((one) => one.userId === userId && one.startedAt >= since).reduce((sum, one) => sum + one.size, 0);
+  async uploadsSince(userId: string, since: number): Promise<UploadRecord[]> {
+    return [...this.uploads.values()].filter((one) => one.userId === userId && one.startedAt >= since).map((one) => ({ ...one }));
   }
 
   async countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean> {

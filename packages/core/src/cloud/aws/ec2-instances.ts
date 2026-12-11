@@ -96,6 +96,11 @@ export async function launchFromImage(
 export interface Ec2MachinesOptions {
   /** Only this customer's machines: listed, and tagged when started (rendr's GPU server). */
   owner?: string;
+  /**
+   * Only machines no customer owns (no rendr:user tag): the admin's view, so `rendr gpu remove` can never delete a
+   * customer's machine, even one started while it runs.
+   */
+  withoutOwner?: boolean;
 }
 
 /** The tags that narrow a listing to one customer, and mark a machine started for them. */

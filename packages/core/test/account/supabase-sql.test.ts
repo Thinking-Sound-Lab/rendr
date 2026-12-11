@@ -83,6 +83,7 @@ test("take_back never takes more than the top-up added, and restore_take_back gi
   assert.equal(await call(db, "public.restore_take_back($1, 'dispute:d1', 'dispute-restore:d1', now())", [TOP_UP]), "added");
   assert.equal(await call(db, "public.restore_take_back($1, 'dispute:d1', 'dispute-restore:d1', now())", [TOP_UP]), "duplicate");
   assert.equal(await call(db, "public.restore_take_back($1, 'dispute:d2', 'dispute-restore:d2', now())", [TOP_UP]), "missing");
+  assert.equal(await call(db, "public.take_back($1, 10000000, 'dispute', 'dispute:d2', now())", [TOP_UP]), "duplicate", "a dispute won before it opened takes nothing when the opening arrives");
   assert.equal(await balance(db), 6_000_000);
   await assert.rejects(db.query("select public.take_back($1, 1, 'usage', 'x', now())", [TOP_UP]), /refunds and disputes/);
 });

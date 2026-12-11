@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { IMAGE_VERSION } from "./bootstrap.ts";
 
 import type { Clock } from "./clock.ts";
 import { CloudError, errorText, withNote } from "./errors.ts";
@@ -39,7 +40,7 @@ export interface LaunchTargetDeps {
  * that's the one before it, so machines keep starting.
  */
 export function readyImage(images: GpuImage[]): GpuImage | undefined {
-  return images.find((image) => image.state === "ready");
+  return images.find((image) => image.state === "ready" && image.version >= IMAGE_VERSION);
 }
 
 /** Checks rendr's image, finds the zones that offer `machineType` and rendr's firewall, and prepares storage. Starts nothing. */
@@ -93,7 +94,7 @@ export async function startMachine(deps: OneMachineDeps, spec: OneMachineSpec): 
       await deps.machines.remove(machineId);
     } catch (cleanup) {
       // The first error is what the user can fix; this one says what is still running.
-      throw withNote(error, `rendr then couldn't delete ${machineId} (${errorText(cleanup)}). It switches itself off when its work ends; check the EC2 console if it doesn't.`);
+      throw withNote(error, `rendr then couldn't delete ${machineId} (${errorText(cleanup)}). It switches itself off when its work ends, and after its idle minutes at most.`);
     }
     await deps.alarm.remove(machineId).catch(() => {});
     throw error;

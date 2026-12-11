@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import {
   CloudError,
+  IMAGE_VERSION,
   type BaseImage,
   type Clock,
   type DefaultNetwork,
@@ -165,7 +166,7 @@ export class FakeImages implements ImageStore {
     const existing = this.images.find((image) => image.name === name);
     if (existing) return existing.id;
     this.captured.push([machineId, name]);
-    this.images.unshift({ id: "ami-new", name, state: "pending" });
+    this.images.unshift({ id: "ami-new", name, state: "pending", version: IMAGE_VERSION });
     this.#lists = 0;
     return "ami-new";
   }
@@ -214,6 +215,8 @@ export class FakeJobMachines implements JobMachines {
   free = Infinity;
   /** How many more machines rendr's server starts for this account. Past that, its vCPU limit refuses them. */
   allowed = Infinity;
+  /** Machines the server can't delete (it can't find them). */
+  undeletable = new Set<string>();
 
   async list(jobId?: string): Promise<JobMachineSnapshot[]> {
     return this.machines.filter((machine) => !jobId || machine.jobId === jobId).map((machine) => ({ ...machine }));
@@ -229,6 +232,7 @@ export class FakeJobMachines implements JobMachines {
   }
 
   async remove(id: string): Promise<void> {
+    if (this.undeletable.has(id)) throw new CloudError("not-found", `You have no machine ${id}.`);
     this.removed.push(id);
     this.machines = this.machines.filter((machine) => machine.id !== id);
   }

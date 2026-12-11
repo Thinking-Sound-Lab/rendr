@@ -1,5 +1,7 @@
 import { CLOUD_BLENDER, MACHINES, MAX_VCPUS_PER_CUSTOMER, type Machine } from "@rendr/core/catalog";
 
+export { MAX_VCPUS_PER_CUSTOMER };
+
 /**
  * What the home page says about rendr, worked out from core where core has it, so the words stay true when the
  * catalog changes.
@@ -11,6 +13,14 @@ export const BLENDER = Object.keys(CLOUD_BLENDER).at(-1) ?? "5.2";
 /** Defaults from @rendr/core's config: a machine with nothing to do switches off, and none runs past its max hours. */
 export const IDLE_MINUTES = 15;
 export const MAX_HOURS = 6;
+
+/** The GPU server's defaults (packages/server/src/settings.ts): what one account may keep and download. */
+export const STORAGE_GB = 100;
+export const DOWNLOAD_GB_PER_DAY = 50;
+/** packages/infra's bucket lifecycle: a render job's files are deleted this many days after they're made. */
+export const JOB_FILE_DAYS = 7;
+/** packages/infra: how long the GPU server's logs are kept. */
+export const LOG_DAYS = 30;
 
 /** One build step and one preview on a project machine that was already on, measured on AWS on 2026-11-24. */
 export const MEASURED = { buildSeconds: 13, previewSeconds: 29, firstStartMinutes: 4 };

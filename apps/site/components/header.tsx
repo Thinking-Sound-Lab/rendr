@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import { Mark } from "./mark";
 
 const links = [
-  ["#how", "How it works"],
-  ["#pricing", "Pricing"],
-  ["#questions", "Questions"],
+  ["/#how", "How it works"],
+  ["/#pricing", "Pricing"],
+  ["/#questions", "Questions"],
   ["/login", "Sign in"],
 ] as const;
 
@@ -38,7 +38,7 @@ export function Header() {
   return (
     <header className="site-header" id="top">
       <div className="header-inner">
-        <a className="brand" href="#top" aria-label="rendr, back to the top">
+        <a className="brand" href="/#top" aria-label="rendr home">
           <Mark size={40} tone="dark" />
           rendr
         </a>

@@ -1,13 +1,14 @@
 import { formatUsd, MIN_BALANCE_TO_START_MICROS, type ApiKey, type BalanceEntry, type BalanceKind, type TopUp } from "@rendr/core/account";
-import { MACHINES } from "@rendr/core/catalog";
 import type { ReactNode } from "react";
 
 import { CopyButton } from "../../../components/copy-button";
+import { CHEAPEST } from "../../../components/facts";
 import { Mark } from "../../../components/mark";
 import { STILLS } from "../../../components/renders";
-import { Icon, type IconName } from "../icons";
+import { SectionHead } from "../../../components/section-head";
 import { revokeDevice, signOut, startTopUp } from "./actions";
 import { Notice } from "./notice";
+import "./dashboard.css";
 
 export type DashboardTab = "home" | "billing" | "devices";
 
@@ -26,11 +27,19 @@ export interface DashboardProps {
   topUpError?: string;
 }
 
-const TABS: { id: DashboardTab; label: string; icon: IconName; href: string }[] = [
-  { id: "home", label: "Home", icon: "home", href: "/dashboard" },
-  { id: "billing", label: "Billing", icon: "card", href: "/dashboard?tab=billing" },
-  { id: "devices", label: "Devices", icon: "devices", href: "/dashboard?tab=devices" },
+/** The dashboard's pages. The sidebar is the only place they're listed. */
+const PAGES: { id: DashboardTab; label: string; href: string }[] = [
+  { id: "home", label: "Home", href: "/dashboard" },
+  { id: "billing", label: "Billing", href: "/dashboard?tab=billing" },
+  { id: "devices", label: "Devices", href: "/dashboard?tab=devices" },
 ];
+
+const HELP = [
+  ["/#pricing", "GPU prices"],
+  ["/#questions", "Questions"],
+  ["/terms", "Terms"],
+  ["/privacy", "Privacy"],
+] as const;
 
 const ADD_FUNDS = "/dashboard?tab=billing#add-funds";
 
@@ -47,30 +56,28 @@ const KINDS: Record<BalanceKind, string> = {
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
 
-const CHEAPEST = Math.min(...Object.values(MACHINES).map((machine) => machine.usdPerHour));
-
 /** Things to ask an agent once it's set up, each with the words to paste. */
 const IDEAS: { title: string; art: string; text: ReactNode; prompt: string }[] = [
   {
-    title: "GPU machines",
+    title: "A GPU machine",
     art: STILLS.posterSmall,
     text: (
       <>
-        NVIDIA GPUs with Blender ready, from <b>${CHEAPEST.toFixed(2)}</b> an hour, billed by the second.
+        An NVIDIA GPU with Blender ready, from <b>${CHEAPEST.usdPerHour.toFixed(2)}</b> an hour, billed by the second.
       </>
     ),
     prompt: "Start a rendr GPU machine. Tell me which GPU it is and what it costs per hour before you start it.",
   },
   {
-    title: "Render jobs",
+    title: "A render",
     art: STILLS.passing,
     text: "An animation's frames split across as many GPUs as are free, then downloaded to your computer.",
     prompt: "Render the animation in my .blend file on rendr's cloud GPUs. Show me the estimate before you start.",
   },
   {
-    title: "Cloud projects",
+    title: "A cloud project",
     art: STILLS.tracksSmall,
-    text: "Your agent builds a scene on one GPU machine, checking previews as it goes, then renders it.",
+    text: "A scene built on one GPU machine, with previews as it goes, then rendered.",
     prompt: "Start a rendr cloud project and build me a Blender scene of a quiet train station at golden hour. Show me a preview.",
   },
 ];
@@ -118,257 +125,270 @@ function Notices({ balanceMicros, topUp, topUpError }: Pick<DashboardProps, "bal
   return notices.length > 0 ? <div className="notices">{notices}</div> : null;
 }
 
-function Sidebar({ tab }: { tab: DashboardTab }) {
-  return (
-    <aside className="sidebar">
-      <a className="sidebar-brand" href="/dashboard">
-        <Mark size={26} tone="dark" />
-        rendr
-      </a>
-      <nav className="side-nav" aria-label="Account">
-        {TABS.map((item) => (
-          <a key={item.id} className="side-link" href={item.href} aria-current={item.id === tab ? "page" : undefined}>
-            <Icon name={item.icon} />
-            {item.label}
-          </a>
-        ))}
-      </nav>
-      <nav className="sidebar-foot" aria-label="Help">
-        <a className="side-link" href="/#pricing">
-          <Icon name="tag" />
-          GPU prices
-        </a>
-        <a className="side-link" href="/#questions">
-          <Icon name="help" />
-          Questions
-        </a>
-        <a className="side-link" href="/">
-          <Icon name="globe" />
-          rendr&apos;s home page
-        </a>
-      </nav>
-    </aside>
-  );
-}
-
-function TopBar({ tab, email, name, balanceMicros }: Pick<DashboardProps, "tab" | "email" | "name" | "balanceMicros">) {
+/** The black strip along the top: rendr, the balance with a way to add to it, and the account. */
+function TopBar({ email, name, balanceMicros }: Pick<DashboardProps, "email" | "name" | "balanceMicros">) {
   const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase() || "?";
   return (
-    <header className="topbar">
-      <a className="topbar-brand" href="/dashboard">
-        <Mark size={22} tone="dark" />
-        rendr
-      </a>
-      <p className="topbar-title">{TABS.find((item) => item.id === tab)?.label}</p>
-      <div className="topbar-right">
-        <div className="balance-chip">
-          <span aria-label={`Balance ${formatUsd(balanceMicros)}`}>{formatUsd(balanceMicros)}</span>
-          <a href={ADD_FUNDS} aria-label="Add funds" title="Add funds">
-            <Icon name="plus" size={14} />
+    <header className="site-header console-top">
+      <div className="console-top-inner">
+        <a className="brand" href="/dashboard" aria-label="rendr dashboard">
+          <Mark size={34} tone="dark" />
+          rendr
+        </a>
+        <div className="console-top-right">
+          <a className="console-balance" href={ADD_FUNDS} aria-label={`Balance ${formatUsd(balanceMicros)}. Add funds`}>
+            <span>Balance</span>
+            <b>{formatUsd(balanceMicros)}</b>
           </a>
+          <a className="btn btn-small btn-light console-add" href={ADD_FUNDS}>
+            Add funds
+          </a>
+          <details className="console-menu">
+            <summary aria-label="Account">{initial}</summary>
+            <div className="console-menu-sheet">
+              <p>{email}</p>
+              <form action={signOut}>
+                <button type="submit" className="btn btn-small btn-block">
+                  Sign out of the website
+                </button>
+              </form>
+            </div>
+          </details>
         </div>
-        <details className="account-menu">
-          <summary aria-label="Account">{initial}</summary>
-          <div className="account-menu-sheet">
-            <p className="account-menu-email">{email}</p>
-            <form action={signOut}>
-              <button type="submit" className="ui-button ui-button-ghost">
-                <Icon name="out" />
-                Sign out of the website
-              </button>
-            </form>
-          </div>
-        </details>
       </div>
     </header>
   );
 }
 
-function HomeTab() {
+function Sidebar({ tab }: { tab: DashboardTab }) {
   return (
-    <section aria-label="Things to ask your agent">
-      <p className="section-label">Once your agent is set up, ask it for one of these.</p>
-      <div className="cards">
-        {IDEAS.map((idea) => (
-          <article className="feature-card" key={idea.title}>
-            <div className="feature-art">
-              <img src={idea.art} alt="" loading="lazy" decoding="async" />
-            </div>
-            <h3>{idea.title}</h3>
-            <p>{idea.text}</p>
-            <CopyButton value={idea.prompt} text="Copy prompt" className="ui-button" />
-          </article>
+    <nav className="console-nav" aria-label="Dashboard">
+      <ul className="console-pages">
+        {PAGES.map((page) => (
+          <li key={page.id}>
+            <a href={page.href} aria-current={page.id === tab ? "page" : undefined}>
+              {page.label}
+            </a>
+          </li>
         ))}
-      </div>
-    </section>
+      </ul>
+      <ul className="console-help" aria-label="Help">
+        {HELP.map(([href, label]) => (
+          <li key={href}>
+            <a href={href}>{label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
-function BillingTab({ balanceMicros, entries }: Pick<DashboardProps, "balanceMicros" | "entries">) {
+function HomePage({ name, prompt, installCommand }: Pick<DashboardProps, "name" | "prompt" | "installCommand">) {
+  const first = name?.split(/\s+/)[0];
+  return (
+    <>
+      <SectionHead
+        level={1}
+        id="page-title"
+        sticker="terminal"
+        title={first ? `Hello, ${first}` : "Welcome to rendr"}
+        lede="Set your agent up once, then ask it for GPU work. It tells you the cost and asks before it starts a GPU."
+      />
+      <section className="console-section" aria-labelledby="setup-title">
+        <div className="window">
+          <p className="window-bar">
+            <i />
+            <i />
+            <i />
+            <span id="setup-title">Paste this into Claude, Codex, Cursor or any agent with a terminal</span>
+          </p>
+          <pre className="prompt-text">{prompt}</pre>
+          <div className="console-setup-foot">
+            <CopyButton value={prompt} text="Copy prompt" className="btn btn-ink" />
+            <p className="console-install">
+              Or install it yourself: <code>{installCommand}</code>
+              <CopyButton value={installCommand} label="Copy the install command" />
+              then run <code>rendr login</code>
+            </p>
+          </div>
+        </div>
+      </section>
+      <section className="console-section" aria-labelledby="ideas-title">
+        <h2 className="console-h2" id="ideas-title">
+          Then ask it for
+        </h2>
+        <div className="panel-row">
+          {IDEAS.map((idea) => (
+            <article className="panel" key={idea.title}>
+              <div className="panel-inner">
+                <div className="panel-art">
+                  <img src={idea.art} alt="" loading="lazy" decoding="async" />
+                </div>
+                <div className="panel-body">
+                  <h3>{idea.title}</h3>
+                  <p className="panel-text">{idea.text}</p>
+                  <CopyButton value={idea.prompt} text="Copy prompt" className="btn btn-small console-idea-copy" />
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function BillingPage({ balanceMicros, entries }: Pick<DashboardProps, "balanceMicros" | "entries">) {
   const ready = balanceMicros >= MIN_BALANCE_TO_START_MICROS;
   return (
     <>
-      <div className="billing-grid">
-        <section className="box" aria-labelledby="balance-title">
-          <div className="box-body">
-            <h2 className="box-title" id="balance-title">
-              Balance
-            </h2>
-            <p className="box-note">GPU time comes out of this by the second, while a machine is on.</p>
-            <p className="balance-figure">{formatUsd(balanceMicros)}</p>
-            <p className={`balance-state ${ready ? "is-ready" : "is-low"}`}>
-              {ready ? "Enough to start a GPU" : `${formatUsd(MIN_BALANCE_TO_START_MICROS)} needed to start a GPU`}
-            </p>
+      <SectionHead
+        level={1}
+        id="page-title"
+        sticker="price"
+        title="Billing"
+        lede="GPU time comes out of your balance by the second, from the moment a machine starts until it switches off."
+      />
+      <div className="panel-row console-money">
+        <article className="panel">
+          <div className="panel-inner">
+            <div className="panel-body">
+              <p className="console-kicker">Your balance</p>
+              <p className="console-figure">{formatUsd(balanceMicros)}</p>
+              <p className={ready ? "console-state is-ready" : "console-state"}>
+                {ready ? "Enough to start a GPU" : `A GPU starts at ${formatUsd(MIN_BALANCE_TO_START_MICROS)} or more`}
+              </p>
+            </div>
           </div>
-        </section>
-        <section className="box" id="add-funds" aria-labelledby="add-funds-title">
-          <div className="box-body">
-            <h2 className="box-title" id="add-funds-title">
-              Add funds
-            </h2>
-            <p className="box-note">Whole dollars, from $10 to $1,000.</p>
-            <form action={startTopUp} className="presets">
-              {PRESETS.map((dollars) => (
-                <button key={dollars} type="submit" name="amount" value={dollars} className="ui-button">
-                  ${dollars}
-                </button>
-              ))}
-            </form>
-            <form action={startTopUp} className="custom-amount">
-              <label className="field">
-                Another amount, in dollars
-                <input type="number" name="amount" min={10} max={1000} step={1} required inputMode="numeric" placeholder="10 to 1,000" />
-              </label>
-              <button type="submit" className="ui-button ui-button-primary">
+        </article>
+        <article className="panel" id="add-funds" aria-labelledby="add-funds-title">
+          <div className="panel-inner">
+            <div className="panel-body">
+              <h2 className="console-kicker" id="add-funds-title">
                 Add funds
-              </button>
-            </form>
-            <p className="fine">Paid through Dodo Payments, in US dollars. Tax is added at checkout where it applies.</p>
+              </h2>
+              <form action={startTopUp} className="console-presets">
+                {PRESETS.map((dollars) => (
+                  <button key={dollars} type="submit" name="amount" value={dollars} className="btn btn-small">
+                    ${dollars}
+                  </button>
+                ))}
+              </form>
+              <form action={startTopUp} className="console-amount">
+                <label>
+                  Another amount, in whole dollars
+                  <input type="number" name="amount" min={10} max={1000} step={1} required inputMode="numeric" placeholder="10 to 1,000" />
+                </label>
+                <button type="submit" className="btn btn-ink btn-small">
+                  Add funds
+                </button>
+              </form>
+              <p className="console-fine">Paid through Dodo Payments, in US dollars. Tax is added at checkout where it applies.</p>
+            </div>
           </div>
-        </section>
+        </article>
       </div>
-      <section className="box" aria-labelledby="activity-title">
-        <div className="box-head">
-          <h2 className="box-title" id="activity-title">
-            Recent activity
-          </h2>
-          <span className="box-note">Top-ups and GPU time</span>
-        </div>
+      <section className="console-section" aria-labelledby="activity-title">
+        <h2 className="console-h2" id="activity-title">
+          Recent activity
+        </h2>
         {entries.length === 0 ? (
-          <p className="empty">Nothing yet. Top-ups and GPU time show up here.</p>
+          <p className="console-empty">Nothing yet. Top-ups and GPU time show up here.</p>
         ) : (
-          <ul className="rows">
-            {entries.map((entry) => (
-              <li key={entry.ref}>
-                <div>
-                  <p className="row-title">{KINDS[entry.kind]}</p>
-                  <p className="row-meta">{date.format(entry.createdAt)}</p>
-                </div>
-                <span className={entry.amountMicros > 0 ? "amount is-plus" : "amount"}>{signed(entry.amountMicros)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="price-panel">
+            <table className="price-table console-table">
+              <thead>
+                <tr>
+                  <th scope="col">What</th>
+                  <th scope="col">When</th>
+                  <th scope="col">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr key={entry.ref}>
+                    <th scope="row">{KINDS[entry.kind]}</th>
+                    <td>{date.format(entry.createdAt)}</td>
+                    <td className={entry.amountMicros > 0 ? "console-amount-cell is-plus" : "console-amount-cell"}>{signed(entry.amountMicros)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </>
   );
 }
 
-function DevicesTab({ devices }: Pick<DashboardProps, "devices">) {
+function DevicesPage({ devices }: Pick<DashboardProps, "devices">) {
   return (
-    <section className="box" aria-labelledby="devices-title">
-      <div className="box-head">
-        <div>
-          <h2 className="box-title" id="devices-title">
-            Signed-in devices
-          </h2>
-          <p className="box-note">Each rendr command signed in to this account. One you sign out is refused from its next request.</p>
-        </div>
-      </div>
+    <>
+      <SectionHead
+        level={1}
+        id="page-title"
+        sticker="laptop"
+        title="Devices"
+        lede="Each rendr command signed in to this account. One you sign out is refused from its next request."
+      />
       {devices.length === 0 ? (
-        <p className="empty">None yet. Your agent signs in with the prompt above.</p>
+        <p className="console-empty">None yet. Your agent signs in when you paste the prompt on the Home page.</p>
       ) : (
-        <ul className="rows">
-          {devices.map((device) => (
-            <li key={device.id}>
-              <div>
-                <p className="row-title">{device.name}</p>
-                <p className="row-meta">
-                  Signed in {date.format(device.createdAt)}
-                  {device.lastUsedAt !== undefined && ` · last used ${date.format(device.lastUsedAt)}`}
-                </p>
-              </div>
-              <form action={revokeDevice}>
-                <input type="hidden" name="id" value={device.id} />
-                <button type="submit" className="ui-button">
-                  Sign out
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
+        <div className="price-panel">
+          <table className="price-table console-table">
+            <thead>
+              <tr>
+                <th scope="col">Device</th>
+                <th scope="col">Signed in</th>
+                <th scope="col">Last used</th>
+                <th scope="col">
+                  <span className="visually-hidden">Sign out</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {devices.map((device) => (
+                <tr key={device.id}>
+                  <th scope="row">{device.name}</th>
+                  <td>{date.format(device.createdAt)}</td>
+                  <td>{device.lastUsedAt !== undefined ? date.format(device.lastUsedAt) : "Not yet"}</td>
+                  <td>
+                    <form action={revokeDevice}>
+                      <input type="hidden" name="id" value={device.id} />
+                      <button type="submit" className="btn btn-small">
+                        Sign out
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </section>
+    </>
   );
 }
 
-/** The dashboard, laid out like a cloud console: sidebar, a top bar with the balance, the setup on top, then tabs. */
+/**
+ * The dashboard, drawn like the home page and laid out like a cloud console: the black strip with the balance, the
+ * pages in a sidebar, and each page's own content once.
+ */
 export function DashboardView(props: DashboardProps) {
-  const { tab, name, prompt, installCommand } = props;
-  const first = name?.split(/\s+/)[0];
+  const { tab } = props;
   return (
-    <div className="shell">
-      <Sidebar tab={tab} />
-      <div className="main">
-        <TopBar tab={tab} email={props.email} name={name} balanceMicros={props.balanceMicros} />
-        <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />
-        <main className="page dither">
-          <div className="page-inner">
-            <h1>{first ? `Hello, ${first}` : "Welcome to rendr"}</h1>
-
-            <section className="agent-box" aria-labelledby="agent-title">
-              <p className="agent-box-head" id="agent-title">
-                <Icon name="terminal" />
-                Paste this into your agent to set up rendr
-              </p>
-              <pre>{prompt}</pre>
-              <div className="agent-box-foot">
-                <p className="works-with">
-                  <span>Works with</span>
-                  <span>Claude</span>
-                  <span>Codex</span>
-                  <span>Cursor</span>
-                </p>
-                <CopyButton value={prompt} text="Copy prompt" className="ui-button ui-button-primary" />
-              </div>
-            </section>
-
-            <section className="setup-strip" aria-label="Set it up by hand">
-              <p className="setup-strip-copy">
-                <b>Rather set it up yourself?</b>
-                <span>
-                  Run this in a terminal, then <code>rendr login</code>.
-                </span>
-              </p>
-              <p className="command">
-                <Icon name="terminal" size={14} />
-                {installCommand}
-              </p>
-              <CopyButton value={installCommand} text="Copy" className="ui-button" />
-            </section>
-
-            <nav className="tabs" aria-label="Dashboard">
-              {TABS.map((item) => (
-                <a key={item.id} href={item.href} aria-current={item.id === tab ? "page" : undefined}>
-                  {item.label}
-                </a>
-              ))}
-            </nav>
-
-            {tab === "home" && <HomeTab />}
-            {tab === "billing" && <BillingTab balanceMicros={props.balanceMicros} entries={props.entries} />}
-            {tab === "devices" && <DevicesTab devices={props.devices} />}
-          </div>
+    <div className="console">
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <TopBar email={props.email} name={props.name} balanceMicros={props.balanceMicros} />
+      <div className="console-body">
+        <Sidebar tab={tab} />
+        <main id="main" tabIndex={-1} className="console-main">
+          <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />
+          {tab === "home" && <HomePage name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
+          {tab === "billing" && <BillingPage balanceMicros={props.balanceMicros} entries={props.entries} />}
+          {tab === "devices" && <DevicesPage devices={props.devices} />}
         </main>
       </div>
     </div>

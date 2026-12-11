@@ -1,8 +1,9 @@
 import { Mark } from "./mark";
 
 const columns = [
-  { title: "Product", links: [["#how", "How it works"], ["#pricing", "Pricing"], ["#safety", "Safety"], ["#questions", "Questions"], ["/llms.txt", "rendr for AI agents"]] },
+  { title: "Product", links: [["/#how", "How it works"], ["/#pricing", "Pricing"], ["/#safety", "Safety"], ["/#questions", "Questions"], ["/llms.txt", "rendr for AI agents"]] },
   { title: "Account", links: [["/login", "Sign in"], ["/dashboard", "Dashboard"]] },
+  { title: "Legal", links: [["/terms", "Terms"], ["/privacy", "Privacy"], ["mailto:support@thinkingsoundlab.com", "support@thinkingsoundlab.com"]] },
 ] as const;
 
 export function Footer() {
@@ -10,11 +11,11 @@ export function Footer() {
     <footer className="footer">
       <div className="wrap footer-grid">
         <div className="footer-brand">
-          <a className="brand" href="#top">
+          <a className="brand" href="/#top">
             <Mark size={30} tone="dark" />
             rendr
           </a>
-          <p>© {new Date().getFullYear()} rendr</p>
+          <p>© {new Date().getFullYear()} Thinking Sound Lab</p>
         </div>
         {columns.map((column) => (
           <nav className="footer-col" key={column.title} aria-label={column.title}>

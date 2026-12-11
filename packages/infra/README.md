@@ -84,7 +84,10 @@ the rendr command at that version and creates a GitHub release. Pull requests ru
 
 The workflow reaches AWS through the role `rendr-github-deploy` (the `RendrCi` stack): only a job in the repository's
 `production` environment can take it, and it can only take CDK's bootstrap roles, read GPU images and publish the rendr
-command. Set up once:
+command. Its trust names the repository as GitHub's tokens do: this one is on GitHub's immutable subjects, which name it
+by its owner's and its own ids (`githubSubjectPrefix` in `production.json`, the `sub_claim_prefix` of
+`gh api repos/Thinking-Sound-Lab/rendr/actions/oidc/customization/sub`). A token that doesn't match is refused with
+"Not authorized to perform sts:AssumeRoleWithWebIdentity". Set up once:
 
 1. Deploy `RendrCi` with an admin sign-in (the role can't change itself):
    `pnpm --filter @rendr/infra exec cdk deploy RendrCi -c config=production`.

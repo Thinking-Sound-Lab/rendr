@@ -10,5 +10,6 @@
   "publicSubnetIds": "subnet-035bc6f4ce54e46db,subnet-0ae9926cdda13f31b",
   "githubRepository": "Thinking-Sound-Lab/rendr",
   "githubEnvironment": "production",
+  "githubSubjectPrefix": "repo:Thinking-Sound-Lab@230501294/rendr@1462871091",
   "githubOidcProviderArn": "arn:aws:iam::244836489506:oidc-provider/token.actions.githubusercontent.com"
 }

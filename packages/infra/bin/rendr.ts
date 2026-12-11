@@ -21,7 +21,8 @@ import { GpuStack } from "../lib/gpu-stack.ts";
  *   -c vpcId=vpc-...   the default VPC, otherwise looked up; with availabilityZones and
  *   -c publicSubnetIds=subnet-1,subnet-2 (one per zone, in order) too, nothing is looked up
  *   -c version=0.1.2   the release, which the server reports (/health)
- *   -c githubRepository=owner/name -c githubEnvironment=production [-c githubOidcProviderArn=...]   adds RendrCi
+ *   -c githubRepository=owner/name -c githubEnvironment=production [-c githubOidcProviderArn=...]
+ *     [-c githubSubjectPrefix=repo:owner@id/name@id]   adds RendrCi (the prefix for a repository on immutable subjects)
  */
 
 const app = new App();
@@ -77,6 +78,7 @@ if (repository) {
     repository,
     environment: context("githubEnvironment") ?? "production",
     oidcProviderArn: context("githubOidcProviderArn"),
+    subjectPrefix: context("githubSubjectPrefix"),
   });
 }
 

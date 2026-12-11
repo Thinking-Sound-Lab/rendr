@@ -14,9 +14,18 @@ const ACCOUNT = "123456789012";
 const FEATURE_FLAGS = JSON.parse(readFileSync(new URL("../cdk.json", import.meta.url), "utf8")).context;
 const PROVIDER = `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`;
 
-function role(oidcProviderArn?: string): Json {
+const IMMUTABLE = "repo:Thinking-Sound-Lab@230501294/rendr@1462871091";
+
+/** `subjectPrefix` null: none given. */
+function role(oidcProviderArn?: string, subjectPrefix: string | null = IMMUTABLE): Json {
   const app = new App({ context: FEATURE_FLAGS });
-  const stack = new CiStack(app, "RendrCi", { env: { account: ACCOUNT, region: "us-east-1" }, repository: "Thinking-Sound-Lab/rendr", environment: "production", oidcProviderArn });
+  const stack = new CiStack(app, "RendrCi", {
+    env: { account: ACCOUNT, region: "us-east-1" },
+    repository: "Thinking-Sound-Lab/rendr",
+    environment: "production",
+    oidcProviderArn,
+    subjectPrefix: subjectPrefix ?? undefined,
+  });
   const resources: Record<string, Json> = Template.fromStack(stack).toJSON().Resources;
   // Making a provider adds CDK's own role for its custom resource; the deploy role is the one by that name.
   const roles = Object.entries(resources).filter(([, resource]) => resource.Type === "AWS::IAM::Role" && resource.Properties.RoleName === DEPLOY_ROLE_NAME);
@@ -35,10 +44,19 @@ test("only the repository's production deploy job can take GitHub's deploy role"
   assert.deepEqual(trust.Condition, {
     StringEquals: {
       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-      "token.actions.githubusercontent.com:sub": "repo:Thinking-Sound-Lab/rendr:environment:production",
+      // As GitHub names a repository on immutable subjects: by its owner's and its own ids.
+      "token.actions.githubusercontent.com:sub": `${IMMUTABLE}:environment:production`,
     },
   });
   assert.equal(Object.values(resources).some((resource: Json) => resource.Type === "Custom::AWSCDKOpenIdConnectProvider"), false);
+});
+
+test("the subject is the repository's plain name unless it's given, and must name that repository", () => {
+  const [trust] = role(PROVIDER, null).role.AssumeRolePolicyDocument.Statement;
+  assert.equal(trust.Condition.StringEquals["token.actions.githubusercontent.com:sub"], "repo:Thinking-Sound-Lab/rendr:environment:production");
+  for (const wrong of ["repo:Someone-Else@1/rendr@2", "repo:Thinking-Sound-Lab@230501294/other@1", "repo:Thinking-Sound-Lab/rendr:*", "Thinking-Sound-Lab/rendr"]) {
+    assert.throws(() => role(PROVIDER, wrong), /subjectPrefix must name Thinking-Sound-Lab\/rendr/, wrong);
+  }
 });
 
 test("the deploy role can take CDK's roles, read GPU images and publish the rendr command, and nothing else", () => {

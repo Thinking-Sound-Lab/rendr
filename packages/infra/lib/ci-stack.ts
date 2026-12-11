@@ -14,6 +14,13 @@ export interface CiStackProps extends StackProps {
   /** The GitHub environment the deploy job runs in; only that job can take the role. */
   environment: string;
   /**
+   * How the repository's OIDC tokens name it, before `:environment:…`: `repo:owner/name` by default, or, for a
+   * repository on GitHub's immutable subjects, with its owner's and its own ids (`repo:owner@123/name@456`, the
+   * `sub_claim_prefix` of GET /repos/{owner}/{name}/actions/oidc/customization/sub). Ids can't be taken over by a
+   * repository made later under a reused name.
+   */
+  subjectPrefix?: string;
+  /**
    * The account's GitHub OIDC provider, if it has one already (an account has at most one per URL, and other projects
    * may have made it). Without it, the stack makes one.
    */
@@ -37,6 +44,11 @@ export class CiStack extends Stack {
       throw new Error("CiStack needs an explicit env (account and region): its policies name them.");
     }
     if (!/^[\w.-]+\/[\w.-]+$/.test(props.repository)) throw new Error(`repository must be owner/name, not ${props.repository}`);
+    const [owner, name] = props.repository.split("/");
+    const subjectPrefix = props.subjectPrefix ?? `repo:${props.repository}`;
+    if (subjectPrefix !== `repo:${props.repository}` && !new RegExp(`^repo:${escape(owner!)}@\\d+/${escape(name!)}@\\d+$`).test(subjectPrefix)) {
+      throw new Error(`subjectPrefix must name ${props.repository} (repo:owner/name or repo:owner@id/name@id), not ${subjectPrefix}`);
+    }
 
     const provider: IOpenIdConnectProvider = props.oidcProviderArn
       ? OpenIdConnectProvider.fromOpenIdConnectProviderArn(this, "GitHub", props.oidcProviderArn)
@@ -49,7 +61,7 @@ export class CiStack extends Stack {
       assumedBy: new WebIdentityPrincipal(provider.openIdConnectProviderArn, {
         StringEquals: {
           [`${GITHUB_TOKENS}:aud`]: "sts.amazonaws.com",
-          [`${GITHUB_TOKENS}:sub`]: `repo:${props.repository}:environment:${props.environment}`,
+          [`${GITHUB_TOKENS}:sub`]: `${subjectPrefix}:environment:${props.environment}`,
         },
       }),
     });
@@ -75,4 +87,8 @@ export class CiStack extends Stack {
 
     new CfnOutput(this, "DeployRoleArn", { value: this.role.roleArn, description: "The workflow's AWS_DEPLOY_ROLE_ARN." });
   }
+}
+
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

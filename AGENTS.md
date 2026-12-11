@@ -254,8 +254,9 @@ stay in step.
 
 ## Releases
 
-Every merge to `main` is a release (`.github/workflows/release.yml`; `packages/infra/README.md`, "Releases from
-GitHub"): the checks run again, then the next version is tagged `vX.Y.Z` (the newest tag's patch raised, or
+Every merge to `main` is released (`.github/workflows/release.yml`; `packages/infra/README.md`, "Releases from
+GitHub"; merges that land while one releases go out together in the next, and only `main`'s tip is ever released):
+the checks run again, then the next version is tagged `vX.Y.Z` (the newest tag's patch raised, or
 `packages/cli/package.json`'s version when that's higher: raise a minor or major there), the database migrations are
 applied, the GPU image is checked (never built: that's `rendr gpu setup --update --yes`, by hand), and the GPU server, the
 website and the rendr command are deployed at that version, then a GitHub release is published. Pull requests run

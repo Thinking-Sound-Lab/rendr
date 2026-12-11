@@ -94,8 +94,11 @@ command. Set up once:
 3. Tag the release that's live, so the next is one patch above it (`git tag v0.1.0 && git push origin v0.1.0`).
 4. Protect `main`: require the `checks` job.
 
-A run that fails stops before the rest; its version is used up, and `Run workflow` on the release workflow (or the next
-merge) releases again at the next version.
+Each deploy is checked before the next starts: the server's `/health`, the website's footer and the downloads'
+`cli/latest` must say the new version. A run that fails stops before the rest; its version is used up, and `Run
+workflow` on the release workflow (or the next merge) releases again at the next version. Only `main`'s tip is ever
+released, so re-running an older run can't put older code back. Releases run one at a time, and merges that land while
+one runs go out together in the next, whose GitHub release lists every pull request since the last version.
 
 ## If the first deploy fails
 

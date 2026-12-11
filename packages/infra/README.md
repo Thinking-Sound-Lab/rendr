@@ -72,6 +72,34 @@ ARM64 image (natively on an Apple silicon Mac).
 6. Point DNS at the load balancer with a CNAME from `gpu.rendr.example` to the `LoadBalancerDns` output. Then check:
    `curl https://gpu.rendr.example/health`.
 
+## Releases from GitHub
+
+Production's settings are committed in `production.json`, so `-c config=production` deploys exactly what's live
+(`cdk deploy RendrGpu -c config=production`). Every merge to `main` is a release (`.github/workflows/release.yml`):
+after the checks pass on `main`, it tags the next version (`packages/cli/scripts/next-version.ts`), applies the
+database migrations, checks that rendr's GPU image is new enough (`packages/server/scripts/check-image.ts`; it never
+builds one, which costs money), deploys `RendrGpu` with `-c version=<version>`, deploys the website on Vercel, publishes
+the rendr command at that version and creates a GitHub release. Pull requests run the same checks
+(`.github/workflows/checks.yml`), which `main`'s branch protection requires.
+
+The workflow reaches AWS through the role `rendr-github-deploy` (the `RendrCi` stack): only a job in the repository's
+`production` environment can take it, and it can only take CDK's bootstrap roles, read GPU images and publish the rendr
+command. Set up once:
+
+1. Deploy `RendrCi` with an admin sign-in (the role can't change itself):
+   `pnpm --filter @rendr/infra exec cdk deploy RendrCi -c config=production`.
+2. In GitHub, the environment `production`, deployable only from `main`, with:
+   - variables `AWS_DEPLOY_ROLE_ARN` (the stack's `DeployRoleArn` output), `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`;
+   - secrets `SUPABASE_DB_URL` (the session pooler's URL, password included) and `VERCEL_TOKEN`.
+3. Tag the release that's live, so the next is one patch above it (`git tag v0.1.0 && git push origin v0.1.0`).
+4. Protect `main`: require the `checks` job.
+
+Each deploy is checked before the next starts: the server's `/health`, the website's footer and the downloads'
+`cli/latest` must say the new version. A run that fails stops before the rest; its version is used up, and `Run
+workflow` on the release workflow (or the next merge) releases again at the next version. Only `main`'s tip is ever
+released, so re-running an older run can't put older code back. Releases run one at a time, and merges that land while
+one runs go out together in the next, whose GitHub release lists every pull request since the last version.
+
 ## If the first deploy fails
 
 CloudFormation rolls the stack back but keeps the bucket and both secrets, because they're retained. Their fixed names

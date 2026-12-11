@@ -1,0 +1,14 @@
+{
+  "account": "244836489506",
+  "region": "us-east-1",
+  "domain": "gpu.thinkingsoundlab.com",
+  "siteUrl": "https://rendr.thinkingsoundlab.com",
+  "supabaseUrl": "https://wqwognvyxfjvbjrhhwhj.supabase.co",
+  "certificateArn": "arn:aws:acm:us-east-1:244836489506:certificate/6914370f-7751-4f02-9785-b9fcad37fcbf",
+  "vpcId": "vpc-0df45d50b641c7135",
+  "availabilityZones": "us-east-1a,us-east-1b",
+  "publicSubnetIds": "subnet-035bc6f4ce54e46db,subnet-0ae9926cdda13f31b",
+  "githubRepository": "Thinking-Sound-Lab/rendr",
+  "githubEnvironment": "production",
+  "githubOidcProviderArn": "arn:aws:iam::244836489506:oidc-provider/token.actions.githubusercontent.com"
+}

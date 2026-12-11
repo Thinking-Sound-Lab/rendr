@@ -192,6 +192,11 @@ describe("GpuStack", () => {
     assert.deepEqual(Object.keys(secrets).sort(), ["RENDR_MACHINE_TOKEN_SECRET", "SUPABASE_SECRET_KEY"]);
 
     assert.equal(environment.RENDR_REGION, "us-east-1");
+    assert.equal(environment.RENDR_VERSION, undefined, "a deploy without a version leaves the server's default");
+    const versioned = Template.fromJSON(synth({ version: "0.1.7" }).toJSON()).toJSON().Resources as Record<string, Json>;
+    const [versionedTask] = Object.values(versioned).filter((resource: Json) => resource.Type === "AWS::ECS::TaskDefinition");
+    const versionedEnvironment = Object.fromEntries((versionedTask as Json).Properties.ContainerDefinitions[0].Environment.map((entry: Json) => [entry.Name, entry.Value]));
+    assert.equal(versionedEnvironment.RENDR_VERSION, "0.1.7", "a release's deploy tells the server which release it is");
     assert.equal(environment.RENDR_PUBLIC_URL, "https://gpu.rendr.example");
     assert.equal(environment.RENDR_SITE_URL, "https://rendr.example");
     assert.equal(environment.SUPABASE_URL, "https://abcd.supabase.co");

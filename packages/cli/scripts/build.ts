@@ -45,7 +45,9 @@ const cli = join(import.meta.dirname, "..");
 const core = join(cli, "..", "core");
 const dist = join(cli, "..", "..", "dist");
 const cache = join(dist, ".cache");
-const version: string = JSON.parse(readFileSync(join(cli, "package.json"), "utf8")).version;
+// A release's version comes from the workflow (RENDR_RELEASE_VERSION, scripts/next-version.ts); otherwise package.json's.
+const version: string = process.env.RENDR_RELEASE_VERSION || JSON.parse(readFileSync(join(cli, "package.json"), "utf8")).version;
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`The rendr command's version must be like 1.2.3, not ${JSON.stringify(version)}.`);
 // The Node that builds and tests the bundle is the one that ships with it.
 const nodeVersion = process.versions.node;
 

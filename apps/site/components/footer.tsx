@@ -15,7 +15,11 @@ export function Footer() {
             <Mark size={30} tone="dark" />
             rendr
           </a>
-          <p>© {new Date().getFullYear()} Thinking Sound Lab</p>
+          <p>
+            © {new Date().getFullYear()} Thinking Sound Lab
+            {/* The release this site is, set by .github/workflows/release.yml when it deploys. */}
+            {process.env.RENDR_RELEASE ? ` · rendr ${process.env.RENDR_RELEASE}` : null}
+          </p>
         </div>
         {columns.map((column) => (
           <nav className="footer-col" key={column.title} aria-label={column.title}>

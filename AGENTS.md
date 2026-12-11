@@ -170,7 +170,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (`components/features.tsx`, `questions.tsx`) until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
   root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
-  app's packages aren't installed); `vercel deploy --prod` from the root uploads what `.vercelignore` leaves.
+  app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release
+  workflow (`apps/site/vercel.json` turns Vercel's own deploys of it off), and the footer shows the release.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
   command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
@@ -250,6 +251,17 @@ stay in step.
   fakes in `packages/core/test/cloud/fakes.ts` and never call AWS.
 - Errors the user can act on are `CloudError`s whose message says what to do. The CLI, MCP tools and app
   show them as is.
+
+## Releases
+
+Every merge to `main` is released (`.github/workflows/release.yml`; `packages/infra/README.md`, "Releases from
+GitHub"; merges that land while one releases go out together in the next, and only `main`'s tip is ever released):
+the checks run again, then the next version is tagged `vX.Y.Z` (the newest tag's patch raised, or
+`packages/cli/package.json`'s version when that's higher: raise a minor or major there), the database migrations are
+applied, the GPU image is checked (never built: that's `rendr gpu setup --update --yes`, by hand), and the GPU server, the
+website and the rendr command are deployed at that version, then a GitHub release is published. Pull requests run
+`.github/workflows/checks.yml` (type check, tests, the server's, site's and stacks' builds), which `main` requires. Raise
+`OLDEST_SUPPORTED_CLI` by hand in a change that breaks older commands.
 
 ## Commands
 

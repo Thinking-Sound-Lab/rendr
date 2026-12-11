@@ -183,16 +183,25 @@ export class RendrAccount {
     return { email: saved.email, revoked: reachedServer, reachedServer };
   }
 
-  /** rendr's server with this computer's key, for a call that needs it. */
-  async #signedIn<T>(call: (api: RendrApi) => Promise<T>): Promise<T> {
+  /**
+   * Runs `call` with this computer's key, for a request to rendr that needs it (the account API, or the GPU server,
+   * cloud/rendr/api.ts). A key rendr says it doesn't know (a CloudError "sign-in") is forgotten, unless it came from
+   * RENDR_API_KEY.
+   */
+  async withKey<T>(call: (token: string) => Promise<T>): Promise<T> {
     const token = this.#apiKey ?? this.#credentials()?.token;
     if (!token) throw new CloudError("sign-in", `This computer isn't signed in to rendr (${this.apiUrl}). Run \`rendr login\`.`);
     try {
-      return await call(this.#api(token));
+      return await call(token);
     } catch (error) {
       if (error instanceof CloudError && error.code === "sign-in" && !this.#apiKey) rmSync(this.#files.credentials, { force: true });
       throw error;
     }
+  }
+
+  /** rendr's server with this computer's key, for a call that needs it. */
+  async #signedIn<T>(call: (api: RendrApi) => Promise<T>): Promise<T> {
+    return this.withKey((token) => call(this.#api(token)));
   }
 
   #api(token?: string): RendrApi {

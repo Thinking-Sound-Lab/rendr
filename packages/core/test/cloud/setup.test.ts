@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CloudError, GpuSetup } from "@rendr/core";
+import { CloudError, GpuSetup, IMAGE_VERSION } from "@rendr/core";
 
 import { FakeAlarm, FakeBaseImages, FakeClock, FakeImages, FakeNetwork, FakeRenderMachines, FakeSetupMachines, PLACEMENTS } from "./fakes.ts";
 
@@ -41,14 +41,57 @@ test("plan reads what setup would create and dry-runs the launch", async () => {
   assert.deepEqual(images.captured, []);
 });
 
+test("setup starts its machine in another zone when the planned one has no free machines", async () => {
+  const { setup, setupMachines } = world();
+  setupMachines.fullSubnets.add(PLACEMENTS[0]!.subnetId);
+  const plan = await setup.plan();
+  const progress: string[] = [];
+  await setup.create(plan, (message) => progress.push(message));
+  assert.deepEqual(
+    setupMachines.launched.map((spec) => spec.subnetId),
+    [PLACEMENTS[1]!.subnetId],
+  );
+  assert.match(progress[0]!, /in us-east-1b/);
+
+  const full = world();
+  for (const placement of PLACEMENTS) full.setupMachines.fullSubnets.add(placement.subnetId);
+  await assert.rejects(full.setup.create(await full.setup.plan()), (error: CloudError) => error.code === "no-capacity");
+});
+
+test("an image older than what machines rely on isn't \"set up\": setup asks for --update, and --update replaces it", async () => {
+  const { images, setup } = world();
+  images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION - 1 }];
+  await assert.rejects(setup.plan(), (error: CloudError) => error.code === "image-outdated" && /--update/.test(error.message));
+  assert.equal((await setup.plan({ update: true })).replaces, "ami-old");
+});
+
 test("plan refuses when the image exists or setup is under way", async () => {
   const done = world();
-  done.images.images = [{ id: "ami-old", name: "old", state: "ready" }];
+  done.images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION }];
   await assert.rejects(done.setup.plan(), (error: CloudError) => error.code === "already-set-up");
 
   const going = world();
   going.setupMachines.machine = { id: "i-setup", type: "g7e.2xlarge", state: "running", setup: "in-progress" };
   await assert.rejects(going.setup.plan(), (error: CloudError) => error.code === "busy");
+});
+
+test("an update makes a new image beside the ready one, and deletes the old one only once the new one is ready", async () => {
+  const { images, setup, setupMachines } = world();
+  images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION }];
+  setupMachines.bootLogs = [SUCCESS_LOG];
+  images.readyAfter = 100;
+  const plan = await setup.plan({ update: true });
+  assert.equal(plan.replaces, "ami-old");
+  await setup.create(plan);
+  const saving = await setup.follow(() => {}, { waitMs: 0 });
+  assert.equal(saving.done, false);
+  assert.equal(saving.imageId, "ami-new", "the machine's own image, not the old one that's newest-ready");
+  assert.deepEqual(images.removed, [], "customers' machines still start from the old one");
+  images.readyAfter = 0;
+  const done = await setup.follow(() => {}, { waitMs: 10_000 });
+  assert.equal(done.ok, true);
+  assert.deepEqual(images.removed, ["ami-old"]);
+  assert.deepEqual(images.images.map((image) => image.id), ["ami-new"]);
 });
 
 test("run sets a machine up, saves its disk as the image, then deletes the machine", async () => {
@@ -148,7 +191,7 @@ test("remove deletes GPU machines, the machine being set up, the image and their
   const { alarm, clock, images, machines, setup, setupMachines } = world();
   machines.machines = [{ id: "i-gpu-1", type: "g7e.2xlarge", state: "running", startedAt: new Date(clock.now()) }];
   setupMachines.machine = { id: "i-setup", type: "g7e.2xlarge", state: "stopped", setup: "ok" };
-  images.images = [{ id: "ami-old", name: "old", state: "ready" }];
+  images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION }];
   assert.deepEqual(await setup.remove(), ["i-gpu-1", "i-setup", "ami-old"]);
   assert.deepEqual(alarm.removed, ["i-gpu-1", "i-setup"]);
   assert.deepEqual(images.removed, ["ami-old"]);

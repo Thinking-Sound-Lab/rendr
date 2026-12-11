@@ -2,6 +2,8 @@ import { parseArgs } from "node:util";
 
 import { createGpu, formatJobProgress, loadConfig } from "@rendr/core";
 
+import { rendrAccount } from "../account.ts";
+
 export const JOB_HELP = `rendr job: a render job started by \`rendr render\`
 
 Usage
@@ -12,7 +14,6 @@ Usage
 Options
   --out <folder>     Download here instead of beside the .blend
   --json             Print the result as JSON (progress messages go to stderr)
-  --profile <name>   AWS profile to sign in with
 
 Exit codes: 0 done or still running, 1 finished with problems, 2 wrong usage
 `;
@@ -28,7 +29,6 @@ export async function jobCommand(argv: string[]): Promise<number> {
       cancel: { type: "boolean", default: false },
       out: { type: "string" },
       json: { type: "boolean", default: false },
-      profile: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -39,8 +39,7 @@ export async function jobCommand(argv: string[]): Promise<number> {
   }
 
   const config = loadConfig();
-  if (values.profile) config.awsProfile = values.profile;
-  const { jobs } = createGpu(config);
+  const { jobs } = createGpu(config, { account: rendrAccount() });
   if (values.cancel) {
     const removed = await jobs.cancel(id);
     const text = removed.length ? `Deleted ${removed.join(", ")}. Frames already rendered stay in the job.` : "None of the job's machines are on.";

@@ -22,8 +22,9 @@ import { TARGETS } from "./targets.ts";
  *
  *   dist/latest      the version, and dist/api-url the website it signs in to, for scripts/release.ts
  *
- * Usage: RENDR_API_URL=<rendr's website> pnpm cli:build [--all | <platform>-<arch> ...]   (default: this computer's system)
- * The command signs in to RENDR_API_URL; without it, to the site on the computer it runs on (pnpm site).
+ * Usage: RENDR_API_URL=<rendr's website> RENDR_GPU_URL=<rendr's GPU server> pnpm cli:build [--all | <platform>-<arch> ...]
+ * (default: this computer's system). The command signs in to RENDR_API_URL and does its GPU work through RENDR_GPU_URL;
+ * without them, through the site and GPU server on the computer it runs on (pnpm site, pnpm server).
  */
 
 /** Files in packages/core that the CLI reads at run time. */
@@ -37,6 +38,7 @@ const RUNTIME_FILES = [
   "cloud/project-job.sh",
   "cloud/project-machine.py",
   "cloud/gpu-task.sh",
+  "cloud/storage-proxy.py",
 ];
 
 const cli = join(import.meta.dirname, "..");
@@ -53,6 +55,8 @@ for (const target of targets) if (!TARGETS.includes(target)) throw new Error(`Un
 
 const apiUrl = process.env.RENDR_API_URL;
 if (!apiUrl) console.warn("RENDR_API_URL isn't set, so this build signs in to http://localhost:3000. Set it to rendr's website for a release.");
+const gpuUrl = process.env.RENDR_GPU_URL;
+if (!gpuUrl) console.warn("RENDR_GPU_URL isn't set, so this build's GPU work goes to http://localhost:8080. Set it to rendr's GPU server for a release.");
 
 mkdirSync(cache, { recursive: true });
 const bundle = join(cache, `rendr-${version}.mjs`);
@@ -68,6 +72,7 @@ await build({
   define: {
     "process.env.RENDR_VERSION": JSON.stringify(version),
     ...(apiUrl ? { "process.env.RENDR_DEFAULT_API_URL": JSON.stringify(apiUrl) } : {}),
+    ...(gpuUrl ? { "process.env.RENDR_DEFAULT_GPU_URL": JSON.stringify(gpuUrl) } : {}),
   },
   logLevel: "warning",
 });

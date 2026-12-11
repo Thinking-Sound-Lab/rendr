@@ -4,50 +4,53 @@ import { useEffect, useRef, useState } from "react";
 import { HERO_VIDEO } from "./renders";
 
 /**
- * The hero's render, looping without sound. It starts from here rather than with `autoplay`, so it can stay on its
- * first frame for anyone whose system asks for less motion; it has a pause button for everyone else.
+ * The hero's render, looping without sound. It starts from here rather than with `autoplay`: after the page has
+ * loaded, so the video doesn't hold up what's drawn first, and not at all for anyone whose system asks for less
+ * motion or to save data. The button follows what the video is actually doing.
  */
 export function HeroVideo() {
   const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     const element = video.current;
     if (!element) return;
     // React doesn't always set `muted` on the element itself, and browsers only autoplay muted video.
     element.muted = true;
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    element.addEventListener("play", onPlay);
+    element.addEventListener("pause", onPause);
+
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
     const apply = () => {
-      if (reduce.matches) {
-        element.pause();
-        setPlaying(false);
-      } else {
-        void element.play().then(
-          () => setPlaying(true),
-          () => setPlaying(false),
-        );
-      }
+      if (reduce.matches || saveData) element.pause();
+      else void element.play().catch(() => {});
     };
-    apply();
+    const start = () => apply();
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
     reduce.addEventListener("change", apply);
-    return () => reduce.removeEventListener("change", apply);
+    return () => {
+      element.removeEventListener("play", onPlay);
+      element.removeEventListener("pause", onPause);
+      window.removeEventListener("load", start);
+      reduce.removeEventListener("change", apply);
+    };
   }, []);
 
   const toggle = () => {
     const element = video.current;
     if (!element) return;
-    if (element.paused) {
-      void element.play().then(() => setPlaying(true), () => setPlaying(false));
-    } else {
-      element.pause();
-      setPlaying(false);
-    }
+    if (element.paused) void element.play().catch(() => {});
+    else element.pause();
   };
 
   return (
     <>
       <div className="hero-art" aria-hidden="true">
-        <video ref={video} muted loop playsInline preload="auto" poster={HERO_VIDEO.poster}>
+        <video ref={video} muted loop playsInline preload="metadata" poster={HERO_VIDEO.poster}>
           {HERO_VIDEO.sources.map((source) => (
             <source key={source.src} src={source.src} type="video/mp4" {...("media" in source ? { media: source.media } : {})} />
           ))}

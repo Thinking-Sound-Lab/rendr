@@ -1,7 +1,8 @@
-import { bootstrapScript, parseBootLog, type BootReport } from "./bootstrap.ts";
+import { bootstrapScript, IMAGE_VERSION, parseBootLog, type BootReport } from "./bootstrap.ts";
 import { machineSpec, SNAPSHOT_USD_PER_GB_MONTH } from "./catalog.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { CloudError } from "./errors.ts";
+import { launchInAnyZone } from "./zones.ts";
 import {
   ALARM_GRACE_MINUTES,
   type DefaultNetwork,
@@ -99,6 +100,11 @@ export interface SetupPlan {
   /** Rough one-off cost of the setup run. */
   setupUsd?: number;
   blenderVersion: string;
+  /**
+   * The ready image this one replaces, when setup makes a new image beside it (`rendr gpu setup --update`). Customers'
+   * machines keep starting from it until the new one is ready; then it's deleted.
+   */
+  replaces?: string;
 }
 
 export interface SetupResult extends BootReport {
@@ -137,11 +143,14 @@ export class GpuSetup {
     this.#clock = options.clock ?? systemClock;
   }
 
-  /** What setup would create, found with read-only calls. Also checks permissions with a dry run. */
-  async plan(): Promise<SetupPlan> {
+  /**
+   * What setup would create, found with read-only calls. Also checks permissions with a dry run. With `update`, a new
+   * image is made beside the ready one, which machines keep starting from until the new one is ready.
+   */
+  async plan(options: { update?: boolean } = {}): Promise<SetupPlan> {
     const { network, baseImages, setupMachines } = this.#deps;
     const { machineType, blenderVersion } = this.#options;
-    await this.#requireNotSetUp();
+    const replaces = await this.#requireNotSetUp(options.update ?? false);
 
     const [placement] = await network.placements(machineType);
     const [firewallId, baseImage] = await Promise.all([network.findFirewall(placement!.networkId), baseImages.baseImage()]);
@@ -163,15 +172,16 @@ export class GpuSetup {
       saveMinutes: SAVE_MINUTES,
       setupUsd: spec && (spec.onDemandUsdPerHour * SETUP_MINUTES) / 60,
       blenderVersion,
+      ...(replaces ? { replaces } : {}),
     };
   }
 
   /** Start the machine that sets itself up, and return its id. `follow` sees the rest through. */
   async create(plan: SetupPlan, onProgress: (message: string) => void = () => {}): Promise<string> {
     const { network, setupMachines, images, alarm } = this.#deps;
-    await this.#requireNotSetUp();
-    // An image the cloud failed to save earlier would only get in the way.
-    for (const image of await images.list()) await images.remove(image.id);
+    await this.#requireNotSetUp(plan.replaces !== undefined);
+    // An image the cloud failed to save earlier would only get in the way. A ready one stays until the new one is.
+    for (const image of await images.list()) if (image.state === "failed") await images.remove(image.id);
 
     const firewallId = plan.firewallId ?? (await network.createFirewall(plan.placement.networkId));
     const script = bootstrapScript({
@@ -179,8 +189,15 @@ export class GpuSetup {
       idleStopMinutes: this.#options.idleStopMinutes,
       maxRunHours: this.#options.maxRunHours,
     });
-    const id = await setupMachines.launch(this.#spec(plan.placement, plan.baseImage, firewallId, plan.diskGb, script));
-    onProgress(`Created ${id} in ${plan.placement.zone}. It sets itself up in about ${plan.setupMinutes} minutes, then saving the image takes about ${plan.saveMinutes}.`);
+    // The planned zone first, then the network's others: zones run out of GPU machines independently.
+    const others = (await network.placements(plan.machineType)).filter((one) => one.networkId === plan.placement.networkId && one.subnetId !== plan.placement.subnetId);
+    let zone = plan.placement.zone;
+    const id = await launchInAnyZone([plan.placement, ...others], plan.machineType, async (placement) => {
+      const launched = await setupMachines.launch(this.#spec(placement, plan.baseImage, firewallId, plan.diskGb, script));
+      zone = placement.zone;
+      return launched;
+    });
+    onProgress(`Created ${id} in ${zone}. It sets itself up in about ${plan.setupMinutes} minutes, then saving the image takes about ${plan.saveMinutes}.`);
     await alarm.ensure(id, plan.alarmMinutes, "stop");
     return id;
   }
@@ -201,7 +218,10 @@ export class GpuSetup {
     const { setupMachines, images } = this.#deps;
     const deadline = this.#clock.now() + waitMs;
     const machine = await setupMachines.find();
-    let [image] = await images.list();
+    const listed = await images.list();
+    // The image this machine is saved as (its name says so); without one, the newest. An older image may be ready
+    // beside it, still used by customers' machines until this one is.
+    let image = machine ? listed.find((one) => one.name === this.#imageName(machine.id)) : listed[0];
     if (!machine && !image) throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
 
     let report: BootReport = { done: true, ok: true, checks: {}, progress: [] };
@@ -212,7 +232,7 @@ export class GpuSetup {
         await this.#removeSetupMachine(machine.id);
         return report;
       }
-      image ??= { id: await images.capture(machine.id, this.#imageName(machine.id)), name: "", state: "pending" };
+      image ??= { id: await images.capture(machine.id, this.#imageName(machine.id)), name: "", state: "pending", version: IMAGE_VERSION };
     }
 
     if (image!.state === "pending") onProgress(SAVING);
@@ -225,6 +245,9 @@ export class GpuSetup {
       await images.remove(image.id);
       return { ...report, ok: false, failure: "the cloud couldn't save the image" };
     }
+    // Machines start from the newest ready image now, so older ones can go. Machines already running from one keep
+    // running: an image is only what a machine starts from.
+    for (const old of await images.list()) if (old.id !== image.id) await images.remove(old.id);
     return { ...report, imageId: image.id };
   }
 
@@ -249,15 +272,26 @@ export class GpuSetup {
     return removed;
   }
 
-  async #requireNotSetUp(): Promise<void> {
+  /** Throws if setup is under way, or, unless `update`, if an image is ready. Returns the ready image, if any. */
+  async #requireNotSetUp(update: boolean): Promise<string | undefined> {
     const [machine, images] = await Promise.all([this.#deps.setupMachines.find(), this.#deps.images.list()]);
     if (machine || images.some((image) => image.state === "pending")) {
       throw new CloudError("busy", "Setup is already under way. Run `rendr gpu setup` to follow it.");
     }
     const ready = images.find((image) => image.state === "ready");
-    if (ready) {
-      throw new CloudError("already-set-up", `The GPU image already exists (${ready.id}). To make a new one, remove it first with \`rendr gpu remove\`.`);
+    if (ready && !update) {
+      if (ready.version < IMAGE_VERSION) {
+        throw new CloudError(
+          "image-outdated",
+          `The GPU image (${ready.id}) was made by an older rendr, which machines can't use now: customers' machines start only from a newer one. Make it with \`rendr gpu setup --update\`.`,
+        );
+      }
+      throw new CloudError(
+        "already-set-up",
+        `The GPU image already exists (${ready.id}). To make a new one beside it, which customers' machines start from once it's ready, run \`rendr gpu setup --update\`.`,
+      );
     }
+    return ready?.id;
   }
 
   /** Wait for first-boot setup, which switches the machine off when it's done, whether it worked or not. */

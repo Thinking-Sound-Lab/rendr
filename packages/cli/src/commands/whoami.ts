@@ -24,6 +24,8 @@ export async function whoamiCommand(argv: string[]): Promise<number> {
     return values.help ? 0 : 2;
   }
   const me = await rendrAccount().whoami();
-  process.stdout.write(values.json ? `${JSON.stringify(me, null, 2)}\n` : `Signed in to rendr as ${me.email}. Balance: ${me.balance}.\n`);
+  // An older server doesn't say whether a GPU can start: say nothing then.
+  const low = me.canStart === false ? ` rendr starts a GPU machine with ${me.minimumToStart} or more: top up at ${me.topUpUrl}.` : "";
+  process.stdout.write(values.json ? `${JSON.stringify(me, null, 2)}\n` : `Signed in to rendr as ${me.email}. Balance: ${me.balance}.${low}\n`);
   return 0;
 }

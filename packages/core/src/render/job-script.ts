@@ -1,4 +1,4 @@
-import { startupScript, wholeNumber } from "../cloud/startup-script.ts";
+import { isSafeStorageUrl, startupScript, wholeNumber } from "../cloud/startup-script.ts";
 
 /* The values rendr fills into cloud/render-job.sh. Its file layout is described at the top of that script. */
 
@@ -14,12 +14,9 @@ export interface JobScriptOptions {
   video: boolean;
 }
 
-/** Plain https addresses only: the value goes into the script as it is. */
-const SAFE_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._-]+)+$/;
-
-/** cloud/render-job.sh for one chunk of a job. */
+/** cloud/render-job.sh for one chunk of a job. Its address goes into the script as it is, so it must be a safe one (isSafeStorageUrl). */
 export function jobScript(options: JobScriptOptions): string {
-  if (!SAFE_URL.test(options.jobUrl)) throw new Error(`Unsafe job address "${options.jobUrl}"`);
+  if (!isSafeStorageUrl(options.jobUrl)) throw new Error(`Unsafe job address "${options.jobUrl}"`);
   return startupScript("render-job.sh", {
     JOB_URL: options.jobUrl,
     CHUNK: wholeNumber(options.chunk, "chunk", 0),

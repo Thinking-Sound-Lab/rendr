@@ -10,5 +10,5 @@ export async function launchInAnyZone(placements: Placement[], machineType: stri
       if (!(error instanceof CloudError && error.code === "no-capacity")) throw error;
     }
   }
-  throw new CloudError("no-capacity", `AWS has no free ${machineType} machines in any zone of your default VPC right now. Try again in a few minutes.`);
+  throw new CloudError("no-capacity", `AWS has no free ${machineType} machines where rendr's machines run right now. Try again in a few minutes.`);
 }

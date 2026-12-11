@@ -58,7 +58,15 @@ export function toSnapshot(instance: Instance): MachineSnapshot | undefined {
  * deleted, and so is its system disk, a fresh copy of the image's (the image records that from the machine
  * it was saved from).
  */
-export async function launchFromImage(ec2: EC2Client, settings: AwsSettings, spec: RenderLaunch, tags: Tag[], startupScript?: string): Promise<string> {
+export async function launchFromImage(
+  ec2: EC2Client,
+  settings: AwsSettings,
+  spec: RenderLaunch,
+  tags: Tag[],
+  startupScript?: string,
+  /** EC2's idempotency token: the same request with it again returns the machine it started. */
+  clientToken?: string,
+): Promise<string> {
   const result = await call(settings, "create EC2 machines", () =>
     ec2.send(
       new RunInstancesCommand({
@@ -66,6 +74,7 @@ export async function launchFromImage(ec2: EC2Client, settings: AwsSettings, spe
         InstanceType: spec.machineType as _InstanceType,
         MinCount: 1,
         MaxCount: 1,
+        ClientToken: clientToken,
         // Default subnets give the machine a public address for outgoing traffic; the firewall blocks incoming.
         SubnetId: spec.subnetId,
         SecurityGroupIds: [spec.firewallId],
@@ -82,6 +91,23 @@ export async function launchFromImage(ec2: EC2Client, settings: AwsSettings, spe
   const id = result.Instances?.[0]?.InstanceId;
   if (!id) throw new Error("AWS created the machine but returned no id");
   return id;
+}
+
+export interface Ec2MachinesOptions {
+  /** Only this customer's machines: listed, and tagged when started (rendr's GPU server). */
+  owner?: string;
+  /**
+   * Only machines no customer owns (no rendr:user tag): the admin's view, so `rendr gpu remove` can never delete a
+   * customer's machine, even one started while it runs.
+   */
+  withoutOwner?: boolean;
+}
+
+/** The tags that narrow a listing to one customer, and mark a machine started for them. */
+export function ownerTags(owner: string | undefined, launchId: string | undefined): { filter: Record<string, string>; tags: { Key: string; Value: string }[] } {
+  const filter: Record<string, string> = owner ? { [TAGS.user]: owner } : {};
+  const tags = [...(owner ? [{ Key: TAGS.user, Value: owner }] : []), ...(launchId ? [{ Key: TAGS.launch, Value: launchId }] : [])];
+  return { filter, tags };
 }
 
 /** Deletes the instance, and with it its system disk. */

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import {
   CloudError,
+  IMAGE_VERSION,
   type BaseImage,
   type Clock,
   type DefaultNetwork,
@@ -110,6 +111,8 @@ export class FakeSetupMachines implements SetupMachines {
   /** Console output returned by successive bootLog calls; the last one repeats. */
   bootLogs: string[] = [];
   hang = false;
+  /** Zones (subnet ids) with no free machines: a launch there fails as AWS's would. */
+  fullSubnets = new Set<string>();
 
   async find(): Promise<SetupMachineSnapshot | undefined> {
     return this.machine && { ...this.machine };
@@ -120,6 +123,7 @@ export class FakeSetupMachines implements SetupMachines {
   }
 
   async launch(spec: SetupLaunch): Promise<string> {
+    if (this.fullSubnets.has(spec.subnetId)) throw new CloudError("no-capacity", "AWS has no free GPU machines of this type in this zone right now.");
     this.launched.push(spec);
     this.machine = { id: "i-setup", type: spec.machineType, state: "running", setup: "in-progress" };
     return "i-setup";
@@ -162,7 +166,7 @@ export class FakeImages implements ImageStore {
     const existing = this.images.find((image) => image.name === name);
     if (existing) return existing.id;
     this.captured.push([machineId, name]);
-    this.images.unshift({ id: "ami-new", name, state: "pending" });
+    this.images.unshift({ id: "ami-new", name, state: "pending", version: IMAGE_VERSION });
     this.#lists = 0;
     return "ami-new";
   }
@@ -209,12 +213,17 @@ export class FakeJobMachines implements JobMachines {
   removed: string[] = [];
   /** How many more machines AWS has free. Past that, every zone is full. */
   free = Infinity;
+  /** How many more machines rendr's server starts for this account. Past that, its vCPU limit refuses them. */
+  allowed = Infinity;
+  /** Machines the server can't delete (it can't find them). */
+  undeletable = new Set<string>();
 
   async list(jobId?: string): Promise<JobMachineSnapshot[]> {
     return this.machines.filter((machine) => !jobId || machine.jobId === jobId).map((machine) => ({ ...machine }));
   }
 
   async launch(spec: JobLaunch): Promise<string> {
+    if (this.allowed-- <= 0) throw new CloudError("quota", "rendr runs up to 16 vCPUs of machines for one account at a time.");
     if (this.free <= 0) throw new CloudError("no-capacity", "No free machines in this zone.");
     this.free--;
     const id = `i-job-${this.launched.push(spec)}`;
@@ -223,6 +232,7 @@ export class FakeJobMachines implements JobMachines {
   }
 
   async remove(id: string): Promise<void> {
+    if (this.undeletable.has(id)) throw new CloudError("not-found", `You have no machine ${id}.`);
     this.removed.push(id);
     this.machines = this.machines.filter((machine) => machine.id !== id);
   }

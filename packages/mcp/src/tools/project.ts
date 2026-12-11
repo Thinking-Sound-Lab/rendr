@@ -17,6 +17,7 @@ import {
   type MachineType,
 } from "@rendr/core";
 
+import { BALANCE } from "./account.ts";
 import { failure, text } from "./result.ts";
 
 
@@ -24,14 +25,15 @@ import { failure, text } from "./result.ts";
 const MACHINE_INPUT = z
   .enum(Object.keys(MACHINES) as [MachineType, ...MachineType[]])
   .optional()
-  .describe("GPU type to use instead, only one the user picked from the list rendr gave when AWS had none free. Omit otherwise");
+  .describe("GPU type to use instead, only one the user picked from the list rendr gave when none were free. Omit otherwise");
 
 /** Every step runs on the project's GPU machine, so each says what keeps it on and billed. */
 const MACHINE =
-  "It runs on the project's GPU machine, billed by the hour while it's on (project_status shows the price). The first step " +
-  "starts it (a few minutes); it stays on for the next steps and switches itself off after its idle minutes, or project_stop " +
-  "switches it off now. If AWS has no machines of its type free, the error lists other GPU types: ask the user which to " +
-  "use, then call again with `machine`.";
+  "It runs on the project's GPU machine (project_status shows its price). The first step starts it (a few minutes); it " +
+  "stays on for the next steps and switches itself off after its idle minutes, or project_stop switches it off now. " +
+  BALANCE +
+  " If there are no machines of its type free, the error lists other GPU types: ask the user which to use, then call " +
+  "again with `machine`.";
 
 export interface ProjectToolOptions {
   /** Offer the tools that start a machine. Leave them off when the client can't ask the user first. */

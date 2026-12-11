@@ -12,15 +12,21 @@
     "cli:build": "node packages/cli/scripts/build.ts",
     "cli:release": "node packages/cli/scripts/release.ts",
     "mcp": "node packages/mcp/src/main.ts",
+    "server": "node packages/server/src/main.ts",
+    "server:build": "node packages/server/scripts/build.ts",
     "desktop": "pnpm --filter @rendr/desktop dev",
     "desktop:build": "pnpm --filter @rendr/desktop build",
     "site": "pnpm --filter @rendr/site dev",
     "site:build": "pnpm --filter @rendr/site build",
     "typecheck": "tsc && pnpm --filter @rendr/desktop typecheck && pnpm --filter @rendr/site typecheck",
     "test": "node --test \"packages/*/test/**/*.test.ts\" \"apps/site/test/**/*.test.ts\"",
-    "desktop:smoke": "pnpm --filter @rendr/desktop smoke"
+    "desktop:smoke": "pnpm --filter @rendr/desktop smoke",
+    "infra:synth": "pnpm --filter @rendr/infra exec cdk synth",
+    "infra:diff": "pnpm --filter @rendr/infra exec cdk diff",
+    "infra:deploy": "pnpm server:build && pnpm --filter @rendr/infra exec cdk deploy"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@types/node": "^24.19.2",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"

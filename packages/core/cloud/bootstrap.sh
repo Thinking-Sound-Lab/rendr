@@ -1,8 +1,8 @@
 #!/bin/bash
 # First-boot setup for the machine that becomes rendr's GPU image. rendr fills in the {{...}} values and
 # passes this script as EC2 user data, so it runs once, as root, when the machine is created. It installs
-# Blender, the scratch disk and the idle timer, checks that Cycles and EEVEE can use the GPU, then switches
-# the machine off so rendr can save its disk as the image every GPU machine starts from.
+# Blender, the scratch disk, the idle timer and the storage proxy, checks that Cycles and EEVEE can use the
+# GPU, then switches the machine off so rendr can save its disk as the image every GPU machine starts from.
 # Progress goes to the serial console, where `rendr gpu setup` reads it: the line formats are a contract
 # with parseBootLog in src/cloud/bootstrap.ts.
 set -Eeuo pipefail
@@ -155,9 +155,33 @@ AccuracySec=10s
 WantedBy=timers.target
 UNIT
 
+say "Installing the storage proxy"
+# cloud/storage-proxy.py, which machine programs reach their files through. rendr fills it in gzipped and in
+# base64, to leave room in EC2's 16 KB. It waits for /etc/rendr/storage.env, which rendr's server has each
+# machine's startup script write (storagePreamble in src/cloud/storage-proxy.ts).
+install -d /opt/rendr
+base64 -d <<'PROXY' | gunzip > /opt/rendr/storage-proxy.py
+{{STORAGE_PROXY}}
+PROXY
+/usr/bin/python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), "proxy", "exec")' /opt/rendr/storage-proxy.py ||
+  fail "the image's python3 can't run the storage proxy"
+
+cat > /etc/systemd/system/rendr-storage-proxy.service <<'UNIT'
+[Unit]
+Description=rendr storage proxy: signs this machine's file requests to S3
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/rendr/storage-proxy.py
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
 systemctl daemon-reload
 # Enabled for the GPU machines made from the image: starting the timer now could switch this one off mid-setup.
-systemctl enable rendr-scratch.service rendr-idle.timer >/dev/null 2>&1
+systemctl enable rendr-scratch.service rendr-idle.timer rendr-storage-proxy.service >/dev/null 2>&1
 /usr/local/sbin/rendr-scratch
 
 say "Checking Cycles and EEVEE on the GPU"

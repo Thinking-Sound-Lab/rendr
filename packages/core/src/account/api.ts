@@ -53,6 +53,12 @@ export interface MeResponse {
   balanceMicros: number;
   /** Like "$10.00". */
   balance: string;
+  /** Whether rendr would start a GPU machine for this account now: the server decides, from the balance. */
+  canStart: boolean;
+  /** The least balance rendr starts a GPU machine with, like "$10.00". */
+  minimumToStart: string;
+  /** Where the person adds money: the website's dashboard. */
+  topUpUrl: string;
 }
 
 export interface VersionResponse {

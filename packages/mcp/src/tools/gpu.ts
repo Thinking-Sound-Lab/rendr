@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { formatGpuStatus, MACHINES, type GpuService, type GpuStatus, type MachineType } from "@rendr/core";
 
+import { BALANCE } from "./account.ts";
 import { failure, text } from "./result.ts";
 
 export interface GpuToolOptions {
@@ -46,15 +47,16 @@ export function registerGpuTools(server: McpServer, gpu: (machine?: MachineType)
       {
         title: "Switch the cloud GPU machine on",
         description:
-          "Start rendr's cloud GPU machine so scenes can render there. It's billed by the hour while on (gpu_status " +
-          "shows the price), so start it only when there's rendering to do, and call gpu_stop as soon as that's done. " +
-          "It also switches itself off after a few minutes without a render. Takes a few minutes. If AWS has none of " +
-          "its type free, the error lists other GPU types: ask the user which to use, then call again with `machine`.",
+          "Start a cloud GPU machine for the user so scenes can render there. Start it only when there's rendering to " +
+          "do, and call gpu_stop as soon as that's done (gpu_status shows the price). " +
+          BALANCE +
+          " It also switches itself off after a few minutes without a render. Takes a few minutes. If none of its type " +
+          "are free, the error lists other GPU types: ask the user which to use, then call again with `machine`.",
         inputSchema: {
           machine: z
             .enum(Object.keys(MACHINES) as [MachineType, ...MachineType[]])
             .optional()
-            .describe("GPU type to start instead, only one the user picked from the list rendr gave when AWS had none free"),
+            .describe("GPU type to start instead, only one the user picked from the list rendr gave when none were free"),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       },

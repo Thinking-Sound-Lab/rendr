@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./catalog": "./src/cloud/catalog.ts",
-    "./account": "./src/account/index.ts"
+    "./account": "./src/account/index.ts",
+    "./aws": "./src/cloud/aws/index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.1170.0",
@@ -15,5 +16,8 @@
     "@aws-sdk/client-ssm": "^3.1170.0",
     "@aws-sdk/client-sts": "^3.1170.0",
     "@aws-sdk/credential-providers": "^3.1170.0"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "2.119.2"
   }
 }

@@ -1,31 +1,43 @@
 import { parseArgs } from "node:util";
 
-import { createGpu, formatGpuStatus, formatSetupPlan, formatSetupResult, loadConfig, type Gpu, type GpuStatus } from "@rendr/core";
+import {
+  CloudError,
+  createAdminGpu,
+  createGpu,
+  formatGpuStatus,
+  formatSetupPlan,
+  formatSetupResult,
+  loadConfig,
+  type AdminGpu,
+  type SetupPlan,
+} from "@rendr/core";
 
+import { rendrAccount } from "../account.ts";
 import { machineOption } from "../machine.ts";
 
-export const GPU_HELP = `rendr gpu: the cloud GPU
+export const GPU_HELP = `rendr gpu: a cloud GPU machine of your own
 
-rendr keeps one saved image with Blender installed. Starting the GPU makes a fresh machine from it,
-and switching it off deletes the machine, so only the image is kept (and paid for) between renders.
+A GPU machine in rendr's cloud, with Blender installed, charged to your rendr balance by the second
+while it's on (rendr starts one when the balance is $10 or more). Switching it off deletes it.
 
 Usage
-  rendr gpu status              Whether it's on, what this run has cost, how far setup has got
-  rendr gpu start [--no-wait]   Start a GPU machine (billed by the hour) and wait until it's running
-                 [--machine <type>]   of this type instead of the configured one. If AWS has none free,
+  rendr gpu status              Whether it's on, and what this run has cost
+  rendr gpu start [--no-wait]   Start a GPU machine and wait until it's running
+                 [--machine <type>]   of this type instead of the configured one. If none are free,
                                       rendr lists the others to pick
-  rendr gpu stop [--no-wait]    Switch it off (deletes the machine; the image stays)
-  rendr gpu setup               Show what setup would create and what it costs. Creates nothing
-  rendr gpu setup --yes         Make the image. Takes about 25 minutes; --no-wait returns at once
-  rendr gpu remove [--yes]      Delete the image, and any GPU machine
+  rendr gpu stop [--no-wait]    Switch it off (deletes the machine)
 
-Setup carries on without rendr watching. Run \`rendr gpu setup\` again at any time to follow it.
+For rendr's admin, on rendr's own AWS account (--profile, or awsProfile in ~/.rendr/config.json):
+  rendr gpu setup [--yes]       Make rendr's GPU image, which customers' machines start from. About 25
+                                minutes; run it again at any time to follow it
+  rendr gpu setup --update [--yes]   Make a new image beside the ready one; machines switch to it once ready
+  rendr gpu remove [--yes]      Delete the image (refused while customers' machines are on)
 
 Options
   --json             Print the result as JSON (progress messages go to stderr)
   --no-wait          Return as soon as the change is under way
   -y, --yes          Go ahead with setup or remove
-  --profile <name>   AWS profile to sign in with (default: awsProfile in ~/.rendr/config.json)
+  --profile <name>   Admin only: the AWS profile to sign in to rendr's account with
 
 Exit codes: 0 done, 1 failed (the message says what to do), 2 wrong usage
 `;
@@ -59,6 +71,7 @@ export async function gpuCommand(argv: string[]): Promise<number> {
       json: { type: "boolean", default: false },
       wait: { type: "boolean", default: true },
       yes: { type: "boolean", short: "y", default: false },
+      update: { type: "boolean", default: false },
       machine: { type: "string" },
       profile: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
@@ -75,78 +88,78 @@ export async function gpuCommand(argv: string[]): Promise<number> {
   const config = loadConfig();
   if (values.profile) config.awsProfile = values.profile;
   if (machine) config.machine = machine;
-  const gpu = createGpu(config);
   const waitMs = values.wait ? WAIT_MS : 0;
 
   switch (action) {
     case "status": {
-      const status = await currentStatus(gpu);
+      const status = await createGpu(config, { account: rendrAccount() }).service.status();
       report(values, status, formatGpuStatus(status));
       return 0;
     }
     case "start": {
       progress("Switching the GPU machine on…");
-      const status = await gpu.service.start({ waitMs });
+      const status = await createGpu(config, { account: rendrAccount() }).service.start({ waitMs });
       report(values, status, formatGpuStatus(status));
       return 0;
     }
     case "stop": {
       progress("Switching the GPU machine off…");
-      const status = await gpu.service.stop({ waitMs });
+      const status = await createGpu(config, { account: rendrAccount() }).service.stop({ waitMs });
       report(values, status, formatGpuStatus(status));
       return 0;
     }
     case "setup":
-      return setupMachine(gpu, config.region, { ...values, waitMs });
+      return setupImage(createAdminGpu(config), config.region, { ...values, waitMs });
     case "remove":
-      return removeMachine(gpu, values);
+      return removeImage(createAdminGpu(config), values);
     default:
       process.stderr.write(`Unknown gpu command "${action}".\n\n${GPU_HELP}`);
       return 2;
   }
 }
 
-/** The GPU's status. While setup is under way, this also moves it on to its next step. */
-async function currentStatus(gpu: Gpu): Promise<GpuStatus> {
-  const status = await gpu.service.status();
-  if (status.state !== "setting-up") return status;
-  const result = await gpu.setup.follow(() => {}, { waitMs: 0 });
-  return result.done ? gpu.service.status() : status;
-}
-
-/** Without an image: show the plan, and start setup with --yes. During setup: follow it. Always safe to run again. */
-async function setupMachine(gpu: Gpu, region: string, options: Output & { yes: boolean; waitMs: number }): Promise<number> {
-  const status = await gpu.service.status();
-  if (status.state === "not-set-up") {
-    const plan = await gpu.setup.plan();
+/**
+ * Admin: with no image, show the plan, and start setup with --yes (with --update, beside the ready image). During
+ * setup: follow it. Always safe to run again.
+ */
+async function setupImage(admin: AdminGpu, region: string, options: Output & { yes: boolean; update: boolean; waitMs: number }): Promise<number> {
+  let plan: SetupPlan | undefined;
+  try {
+    plan = await admin.setup.plan({ update: options.update });
+  } catch (error) {
+    if (error instanceof CloudError && error.code === "already-set-up") {
+      report(options, { setUp: true }, error.message);
+      return 0;
+    }
+    if (!(error instanceof CloudError && error.code === "busy")) throw error;
+  }
+  if (plan) {
+    const again = `rendr gpu setup${options.update ? " --update" : ""} --yes`;
     if (!options.yes) {
-      report(options, plan, `${formatSetupPlan(plan, region)}\n\nNothing has been created. Run \`rendr gpu setup --yes\` to create it.`);
+      report(options, plan, `${formatSetupPlan(plan, region)}\n\nNothing has been created. Run \`${again}\` to create it.`);
       return 0;
     }
     if (!options.json) progress(`${formatSetupPlan(plan, region)}\n`);
-    await gpu.setup.create(plan, progress);
-  } else if (status.state !== "setting-up") {
-    report(options, status, `The GPU image is already set up.\n${formatGpuStatus(status)}`);
-    return 0;
+    await admin.setup.create(plan, progress);
   }
-
-  const result = await gpu.setup.follow(progress, options.waitMs ? {} : { waitMs: 0 });
+  const result = await admin.setup.follow(progress, options.waitMs ? {} : { waitMs: 0 });
   report(options, result, formatSetupResult(result));
   return result.done && !result.ok ? 1 : 0;
 }
 
-async function removeMachine(gpu: Gpu, options: Output & { yes: boolean }): Promise<number> {
-  const status = await gpu.service.status();
-  if (status.state === "not-set-up") {
-    report(options, { removed: [] }, "There's nothing to remove.");
-    return 0;
+/** Admin: deletes the image, never while a customer's machine is on. */
+async function removeImage(admin: AdminGpu, options: Output & { yes: boolean }): Promise<number> {
+  const live = await admin.customerMachines();
+  if (live > 0) {
+    report(options, { removed: [], customerMachines: live }, `${live} customer machine${live === 1 ? " is" : "s are"} on, so the image stays. They switch themselves off; try again later.`);
+    return 1;
   }
   if (!options.yes) {
-    const text = "This deletes rendr's GPU image, and any GPU machine or setup under way. Run `rendr gpu remove --yes` to delete them.";
+    const text = "This deletes rendr's GPU image, and any setup under way, so no customer machine can start until a new one is made. Run `rendr gpu remove --yes` to delete them.";
     report(options, { removed: [] }, text);
     return 0;
   }
-  const removed = await gpu.setup.remove();
-  report(options, { removed }, `Deleted ${removed.join(", ")}. The security group stays; it costs nothing.`);
+  const removed = await admin.setup.remove();
+  report(options, { removed }, removed.length ? `Deleted ${removed.join(", ")}. The security group stays; it costs nothing.` : "There's nothing to remove.");
   return 0;
 }

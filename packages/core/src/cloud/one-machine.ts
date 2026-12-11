@@ -1,14 +1,18 @@
 import { randomBytes } from "node:crypto";
+import { IMAGE_VERSION } from "./bootstrap.ts";
 
 import type { Clock } from "./clock.ts";
 import { CloudError, errorText, withNote } from "./errors.ts";
-import { ALARM_GRACE_MINUTES, type DefaultNetwork, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage, type Placement } from "./machine.ts";
+import { ALARM_GRACE_MINUTES, type DefaultNetwork, type GpuImage, type IdleAlarm, type ImageStore, type JobMachines, type JobStorage, type Placement } from "./machine.ts";
 import { launchInAnyZone } from "./zones.ts";
 
 /*
  * What render jobs, cloud projects and GPU tasks share: getting ready to start a job machine from rendr's image,
  * starting one with its backstop alarm, and telling from what a machine wrote whether its work is done.
  */
+
+/** What a customer is told while rendr's image is being made: nothing they can do but wait. */
+export const GPUS_UPDATING = "rendr's GPUs are being updated. Try again in a few minutes.";
 
 /**
  * A machine the cloud doesn't list yet may just be new, and one rendr is still starting has no id yet. After
@@ -31,15 +35,23 @@ export interface LaunchTargetDeps {
   storage: Pick<JobStorage, "prepare">;
 }
 
+/**
+ * The image machines start from: the newest ready one. While a new image is being made (`rendr gpu setup --update`),
+ * that's the one before it, so machines keep starting.
+ */
+export function readyImage(images: GpuImage[]): GpuImage | undefined {
+  return images.find((image) => image.state === "ready" && image.version >= IMAGE_VERSION);
+}
+
 /** Checks rendr's image, finds the zones that offer `machineType` and rendr's firewall, and prepares storage. Starts nothing. */
 export async function launchTarget(deps: LaunchTargetDeps, machineType: string): Promise<LaunchTarget> {
-  const [image] = await deps.images.list();
-  if (image?.state !== "ready") throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
+  const image = readyImage(await deps.images.list());
+  if (!image) throw new CloudError("not-set-up", GPUS_UPDATING);
   const placements = await deps.network.placements(machineType);
   const networkId = placements[0]?.networkId;
-  if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${machineType} in any zone of your default VPC.`);
+  if (!networkId) throw new CloudError("not-offered", `AWS doesn't offer ${machineType} where rendr's machines run.`);
   const firewallId = await deps.network.findFirewall(networkId);
-  if (!firewallId) throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
+  if (!firewallId) throw new CloudError("not-set-up", GPUS_UPDATING);
   const address = await deps.storage.prepare(await deps.network.storageRoute(networkId));
   return { address, imageId: image.id, placements, firewallId };
 }
@@ -82,7 +94,7 @@ export async function startMachine(deps: OneMachineDeps, spec: OneMachineSpec): 
       await deps.machines.remove(machineId);
     } catch (cleanup) {
       // The first error is what the user can fix; this one says what is still running.
-      throw withNote(error, `rendr then couldn't delete ${machineId} (${errorText(cleanup)}). It switches itself off when its work ends; check the EC2 console if it doesn't.`);
+      throw withNote(error, `rendr then couldn't delete ${machineId} (${errorText(cleanup)}). It switches itself off when its work ends, and after its idle minutes at most.`);
     }
     await deps.alarm.remove(machineId).catch(() => {});
     throw error;

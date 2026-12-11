@@ -16,7 +16,7 @@ export function machineTypeNamed(name: string): MachineType {
 /** "g6e.xlarge (L40S, 45 GB, $1.86/hour)" */
 export function describeMachine(type: MachineType): string {
   const spec = MACHINES[type];
-  return `${spec.instanceType} (${spec.gpu}, ${spec.gpuMemoryGb} GB, $${spec.onDemandUsdPerHour.toFixed(2)}/hour)`;
+  return `${spec.instanceType} (${spec.gpu}, ${spec.gpuMemoryGb} GB, $${spec.usdPerHour.toFixed(2)}/hour)`;
 }
 
 /**

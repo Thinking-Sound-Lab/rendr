@@ -21,9 +21,9 @@ export function formatGpuStatus(status: GpuStatus, now = Date.now()): string {
   const rate = status.usdPerHour === undefined ? "" : `${usd(status.usdPerHour)}/h`;
   switch (status.state) {
     case "not-set-up":
-      return "There's no GPU image yet. Create it with `rendr gpu setup`.";
+      return "rendr's GPUs are being set up. Try again in a few minutes.";
     case "setting-up":
-      return "rendr is setting up the GPU image. Follow it with `rendr gpu setup`.";
+      return "rendr's GPUs are being updated. Try again in a few minutes.";
     case "off":
       return `The GPU is off, so nothing is billed by the hour. \`rendr gpu start\` starts a ${label} from rendr's image${rate && `, ${rate} while on`}.`;
     case "starting":

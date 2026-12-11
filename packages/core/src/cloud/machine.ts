@@ -45,6 +45,8 @@ export interface GpuImage {
   name: string;
   /** "pending" while the cloud is still saving it. */
   state: "pending" | "ready" | "failed";
+  /** What it offers machines (IMAGE_VERSION when it was made); 1 for an image made before versions were recorded. */
+  version: number;
 }
 
 /** rendr's saved images. */

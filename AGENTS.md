@@ -1,7 +1,8 @@
 # rendr
 
-Build Blender scenes with Claude Code or Codex, then render them on cloud GPUs (AWS) instead of the
-local Mac.
+Build Blender scenes with Claude Code or Codex, then render them on cloud GPUs rented from rendr instead of the
+local Mac. Customers have a rendr account and a prepaid US-dollar balance, never an AWS login: rendr's GPU server
+(`packages/server`) does all their GPU work in rendr's own AWS account.
 
 ## Layout
 
@@ -74,8 +75,20 @@ local Mac.
   - `cloud/bootstrap.sh` runs once on the machine that becomes the GPU image. Its `{{VALUES}}` and console markers are a
     contract with `src/cloud/bootstrap.ts`; change both together. EC2 caps it at 16 KB.
   - `src/cloud` is cloud-neutral: services (`gpu-service.ts`, `setup.ts`) depend only on the interfaces
-    in `machine.ts` and `setup.ts`. AWS implements them in `cloud/aws/`, and `factory.ts` is the only
-    file that wires AWS in. A new cloud is new adapters plus a change to the factory, nothing else.
+    in `machine.ts` and `setup.ts`. AWS implements them in `cloud/aws/` (exported as `@rendr/core/aws`, for the GPU
+    server only), and `cloud/rendr/` implements them over rendr's GPU server. `factory.ts` wires them:
+    `createGpu(config)` gives every client (CLI, MCP, app) the services over the server, signed in with the rendr key
+    (`GpuApi`, `cloud/rendr/protocol.ts` for the routes); `createAdminGpu` gives rendr's admin `GpuSetup` on rendr's AWS
+    profile (`rendr gpu setup`/`remove`), the only client-side AWS left. The server answers errors as `{error, code}`
+    and the client rebuilds the CloudError from the code, so the services react to "no-capacity" or "quota" as before.
+  - Each customer's files are under their own folder: `projects/<uid>/…`, `jobs/<uid>/…` (`cloud/scope.ts`; the top
+    folder stays first so the bucket's lifecycle prefixes still match). Clients and machine programs use keys without
+    the uid. File bodies go straight to S3 with requests the server presigned (`cloud/upload.ts` is the part logic both
+    S3 and the server's storage share, resume included). `JobStorage.prepare` on the server answers the storage proxy's
+    address, `http://127.0.0.1:8091`: every machine runs `cloud/storage-proxy.py` (installed by `bootstrap.sh`), which
+    signs its programs' plain HTTP with credentials the server gives that one machine for its customer's folders only
+    (`cloud/storage-proxy.ts` holds the contract and the preamble the server puts at the top of every startup script).
+    Without credentials it answers 503, never 403, which programs would read as "not there yet".
 - `packages/core/src/account`: signing the rendr command in to rendr's server, as `gh auth login` does. `rendr login`
   makes an API key of its own, starts a sign-in (`DeviceLogins`) with only the key's SHA-256, and opens its approval
   page; the person approves its code on the website, and the command's poll hears that its key works now, which it
@@ -94,19 +107,68 @@ local Mac.
   `/api/version`, which `rendr update` asks, is never refused. `rendr update` runs the website's installer in a session
   of its own (`~/.rendr/update/`), so it carries on past the command's 90 s wait or an agent stopping it; a later
   `rendr update` waits for it and says how it went. Any installed version newer than the old one counts as updated.
+- Money (`packages/core/src/account`): balances change only through one-transaction Postgres functions that write
+  the ledger (`balance_entries`, each with a unique `ref`, so an event delivered twice counts once) and the balance
+  together (`supabase/migrations/*_balance.sql`, `*_machines.sql`). `top-ups.ts` is Dodo-free: the website turns Dodo's
+  webhooks into `PaymentEvent`s; only a webhook adds money, never the redirect back from checkout; a payment must match
+  its top-up's checkout (asked of Dodo), currency (USD, which checkouts are fixed to) and amount before tax. Refunds
+  and disputes take back at most what was added, and nothing from a top-up that added nothing (a mismatched payment,
+  refunded to settle it). One for a payment not recorded yet, made through one of rendr's checkouts, answers 500 so
+  Dodo delivers it again after the payment; a dispute won before it opened settles its take at $0
+  (`*_dispute_order.sql`).
+  `MIN_BALANCE_TO_START_MICROS` ($10) is what a machine needs to start, decided on the server
+  (`/api/me`'s `canStart`, the GPU server's checks). `supabase-store.ts` is the one Supabase store, for the website and
+  the GPU server; the money functions are tested against the real migrations in PGlite
+  (`test/account/supabase-sql.test.ts`), and `MemoryAccountStore` keeps the same one-step rules.
+- `packages/server`: rendr's GPU server (ECS Fargate, `packages/infra`), the one place customers' GPU work touches
+  AWS. `createGpuServer` is a `(Request) => Response` handler, so tests drive it in-process
+  (`test/end-to-end.test.ts` runs core's real services through it). It authenticates rendr keys (cached 30 s), limits
+  each key to bursts of 300 requests and 100 a second (a client told "busy" waits and retries, `GpuApi`), scopes every
+  key and machine to the customer (`rendr:user` tag; another customer's machine is "not found"), and checks each start
+  whatever the client sends: a catalog type, a startup script with its `#!` line under 16 KB, rendr's newest ready image
+  at `IMAGE_VERSION` or newer (the image's `rendr:image-version` tag; machines rely on what it installs) and
+  firewall, one of its subnets and that subnet's S3 gateway endpoint (made if missing, checked every few minutes),
+  $10 or more and room under the customer's vCPU cap (`MAX_VCPUS_PER_CUSTOMER`, which clients plan renders with),
+  reserved in one step (`reserve_machine`) with the client's launch id, which is also EC2's ClientToken, so a retry
+  gets the same machine. Machine tokens are an HMAC of the launch id (`machine-tokens.ts`), so a retried launch sends
+  EC2 identical user data. The meter (`meter.ts`, every minute in each task) charges every machine's whole life by the
+  second at its starting price, only forward (`charge_machine`), never time it didn't see, adopts machines with no row
+  (one adopted by the other task a moment ago keeps running; one whose row ended, whose customer is gone or whose type
+  isn't in the catalog is switched off), and switches machines off when their customer's balance runs out or past max
+  hours (on-machine limits are customer-controlled: their code runs as root). Each machine's step stands alone, so one
+  that fails is logged and the rest are still metered. Everything stored counts against the customer's quota, checked
+  and counted in one step (`reserve_storage`) before it's stored: an upload in parts counts its whole size when it
+  starts (`uploads` table) and its parts are signed only for that size; a whole-file upload (16 MB at most) is recorded
+  there too and counts until its file is there or its address runs out; a recount (hourly, and before refusing) lists
+  their folders plus the uploads under way. A machine rendr recorded starting can be deleted before EC2 lists it. Uploading needs a balance above $0; records are written whatever the
+  balance, so a customer at $0 can still stop and cancel. Downloads count against a daily allowance from where they
+  carry on, signed for that range and for two minutes. What machines write through their proxies isn't counted until
+  a recount. `pnpm server:build` bundles it with esbuild (Node won't strip types in `node_modules`).
+- `packages/infra`: the AWS CDK stack for the server: the data bucket `rendr-data-<account>-<region>` (its policy and
+  lifecycle live only here; the server can't change them, so no old rendr build can reopen them), the machine-storage
+  role (scoped by the session tag `rendr-user` and to rendr's VPC), the Fargate service and its load balancer, and the
+  two secrets. See its README; deploying costs money, so ask first.
 - `apps/site`: rendr's website (Next.js on Vercel), which is also the API the command calls (`app/api/`, thin
   wrappers over `core/src/account/routes.ts`). People sign in with Supabase Auth (email link, Google when
-  `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The
-  dashboard's one step is a prompt to paste into an agent (`lib/prompt.ts`): it installs the command
-  (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
+  `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The home
+  page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
+  Mono); the signed-in pages are the dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
+  cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The dashboard is laid out like a cloud
+  console (`dashboard/view.tsx`): a sidebar, a top bar with the balance, then the prompt to paste into an agent
+  (`lib/prompt.ts`), which installs the command (`/install`, which downloads a build from `RENDR_DOWNLOAD_URL`), runs
+  `rendr login` and `rendr guide`, and tabs for Home, Billing and Devices (`?tab=`). The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
-  `safeNext` keeps people on the site. The home page's GPU prices are core's catalog times `MARKUP`
+  `safeNext` keeps people on the site. Top-ups: the dashboard starts a Dodo checkout (`lib/dodo.ts`, the Pay What You Want product with rendr's amount),
+  and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`). Error codes, never messages, go in
+  the dashboard's address. The home page's GPU prices are core's catalog `usdPerHour`, the price the server meters with
   (`components/prices.tsx`), and its pictures are renders made on rendr (`public/renders/`, named in
   `components/renders.ts`): the hero loops a muted train video, which stays still for people who ask for less motion. It sells cloud GPUs, with Blender ready and open-source models "coming soon"
   (`components/features.tsx`, `questions.tsx`) until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
-  the settings; `apps/site/test` runs with `pnpm test`.
+  the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
+  root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
+  app's packages aren't installed); `vercel deploy --prod` from the root uploads what `.vercelignore` leaves.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
   command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
@@ -169,6 +231,9 @@ stay in step.
   - Codex runs through `codex app-server` on the user's `codex login`. Offer only models from `model/list`.
 - Anthropic's branding rules for Agent SDK products: call it "Claude" (never "Claude Code") and keep
   rendr's own look rather than imitating an Anthropic app.
+- Prices: each catalog machine has `onDemandUsdPerHour` (what AWS charges rendr) and `usdPerHour` (what the customer
+  pays; every price a customer sees, and what the meter charges). A machine is charged for its whole life, boot and
+  idle included. Top-ups are $10 to $1,000, through Dodo (merchant of record), with tax added at checkout.
 - The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as
   narrow, validated IPC calls in `shared/api.ts`, never by exposing Node to the window.
 
@@ -189,54 +254,64 @@ stay in step.
 ```bash
 pnpm rendr check <file.blend>   # inspect a scene (`rendr ...` once `pnpm cli:link` has run)
 pnpm rendr render <file.blend>  # plan a cloud render; --yes renders (costs money), `rendr job <id>` follows
-pnpm rendr gpu status           # also: start, stop, setup [--yes], remove [--yes]
+pnpm rendr gpu status           # also: start, stop; admin only: setup [--update] [--yes], remove [--yes]
 pnpm typecheck
 pnpm test                       # Blender integration tests skip if Blender isn't installed
 pnpm mcp                        # run the MCP server on stdio
 pnpm desktop                    # run the desktop app with hot reload
 pnpm desktop:smoke              # build the app and run its headless self-test
 pnpm site                       # the website and API on localhost:3000 (needs apps/site/.env.local)
+pnpm server                     # the GPU server on localhost:8080 (needs its settings: packages/server/src/settings.ts)
+pnpm server:build               # bundle it into packages/server/dist for its container
+pnpm infra:synth                # the CDK stack; infra:diff, infra:deploy (creates AWS resources: ask first)
 pnpm cli:release                # what publishing dist/ for the website's installer would do; --yes publishes
 ```
 
-The desktop self-test checks that the window loads, that the GPU status call answers (it reads AWS,
-changing nothing), and that Claude and Codex are signed in, without sending anything.
+The desktop self-test checks that the window loads, that the GPU status call answers (through the GPU
+server, changing nothing), and that Claude and Codex are signed in, without sending anything.
 `RENDR_SMOKE_CHAT=claude|codex` also types "Reply with just: OK" into the chat box (cheapest model) and
 waits for the reply, which uses a little of the user's quota. `RENDR_SMOKE_SCREENSHOTS=<dir>` saves
 screenshots.
 
-Per-user settings live in `~/.rendr/config.json` (see `RendrConfig` in `packages/core/src/config.ts`),
-e.g. `{"awsProfile": "my-sso-profile"}`. `RENDR_AWS_PROFILE` and `RENDR_AWS_REGION` override it. Set
+Per-user settings live in `~/.rendr/config.json` (see `RendrConfig` in `packages/core/src/config.ts`). `apiUrl` is
+the website and `gpuUrl` the GPU server (`RENDR_API_URL`, `RENDR_GPU_URL`; a release bakes both in: `RENDR_API_URL=…
+RENDR_GPU_URL=… pnpm cli:build`). `awsProfile` (`RENDR_AWS_PROFILE`) is for rendr's admin only, for
+`rendr gpu setup`/`remove`. Set
 `RENDR_BLENDER` to use a Blender other than `/Applications/Blender.app`.
 
 ## Cloud safety
 
-Anything that creates AWS resources (EC2 machines, security groups, alarms) costs money or changes the
-account. Ask before running it, and make every machine shut itself down when its work ends.
+Everything customers do in the cloud runs in rendr's AWS account through the GPU server, and costs rendr money until
+the meter charges it. Anything that creates AWS resources costs money or changes the account: ask before running it
+(`pnpm infra:deploy`, `rendr gpu setup --yes`, anything on real AWS), and make every machine shut itself down when its
+work ends.
 
-- rendr keeps one thing between renders: its image (an AMI). `rendr gpu setup` makes it: a setup machine
-  runs `bootstrap.sh` and switches itself off, rendr saves its disk as the image, then deletes the
-  machine. `start` launches a fresh GPU machine from the image; `stop` deletes it.
-- `rendr gpu setup` without `--yes` only reads, plus an EC2 dry run, and prints what it would create.
-  `status` and `stop` never create anything; `start` creates only a GPU machine and its alarm.
-- Every setup step is recorded in AWS (the machine's `rendr:setup` tag, the image's state), so
-  `GpuSetup.follow` can stop and resume at any point (`rendr gpu setup` again, or `rendr gpu status`).
-- `rendr render --yes` creates, on first use, a private S3 bucket `rendr-<account>-<region>` (jobs/ expire
-  after 7 days) and an S3 gateway endpoint on the default VPC's main route table (free). The bucket
-  policy lets requests through that endpoint read and write `jobs/*` and `projects/*` without credentials, which S3
-  counts as non-public, so Block Public Access stays on. Job machines carry no credentials.
+- A customer's machine starts only on the server, with a balance of $10 or more and room under their vCPU cap, from
+  rendr's image, in rendr's default VPC behind a security group that lets nothing in. It switches itself off after
+  `idleStopMinutes` without work and after `maxRunHours`; a CloudWatch alarm (made by the server) deletes it if that
+  fails; and the server's meter switches it off when its customer's balance runs out or past max hours plus 15 minutes,
+  since a customer's code runs as root and can keep the machine's own timer from firing.
+- Machines reach S3 only through their storage proxy, signed with credentials for their own customer's folders that
+  work only from rendr's VPC. The data bucket (made by `packages/infra`) has no unsigned or VPC-wide access, and the
+  server can't change its policy or lifecycle. The old bucket `rendr-<account>-<region>`, which let any machine in
+  without signing, isn't used any more; empty it once the server is live.
+- rendr keeps one thing between renders: its image (an AMI). `rendr gpu setup` (admin, on rendr's AWS profile) makes
+  it: a setup machine runs `bootstrap.sh` and switches itself off, rendr saves its disk as the image, then deletes the
+  machine. `--update` makes a new image beside the ready one; machines start from the newest ready image whose
+  `rendr:image-version` is `IMAGE_VERSION` or newer (raise it when machines need something new from `bootstrap.sh`;
+  setup then calls an older image outdated), and older ones are deleted only once the new one is ready. `rendr gpu
+  remove` refuses while customers' machines are on, and never lists or deletes a machine tagged `rendr:user`.
+- `rendr gpu setup` without `--yes` only reads, plus an EC2 dry run, and prints what it would create. Every setup step
+  is recorded in AWS (the machine's `rendr:setup` tag, the image's state), so `GpuSetup.follow` can stop and resume at
+  any point (`rendr gpu setup` again).
 - `pnpm cli:release` without `--yes` only reads. With it, it creates on first use a bucket
   `rendr-downloads-<account>-<region>`, the one public thing rendr makes: anyone may read `cli/*` (the rendr
-  command's builds), over HTTPS, and nothing else. It's separate from the job bucket, which stays private. Every
-  bucket rendr makes blocks public access before it's tagged (`createBucket`); the downloads bucket is opened for its
-  policy only after.
-- Machines live in the region's default VPC with a security group that allows no inbound traffic. A GPU
-  machine switches itself off, which deletes it, after `idleStopMinutes` without Blender running and
-  after `maxRunHours` in total, and a CloudWatch alarm deletes it if that timer ever fails. The setup
-  machine's alarm only stops it, so its disk can still be saved.
-- rendr only touches resources tagged `rendr:role`.
-- Agents may check and stop the machine freely, but starting it costs money, so they ask the user
+  command's builds), over HTTPS, and nothing else. Every bucket rendr makes blocks public access before it's tagged
+  (`createBucket`); the downloads bucket is opened for its policy only after.
+- rendr only touches resources tagged `rendr:role`; customers' machines also carry `rendr:user` and `rendr:launch`.
+- Agents may check and stop machines freely, but starting one spends the customer's balance, so they ask the user
   first. Through the CLI, the skill tells them to; in the app, `gpu_start` goes through rendr's approval
   card for Claude, and Codex gets no `gpu_start` (`--no-gpu-start`) until rendr can ask before Codex runs
   an MCP tool. Claude's auto mode would start the machine without asking, so `claude.ts` turns auto mode on
-  only after pinning the `rendr` server to per-action prompts (`setMcpPermissionModeOverride`).
+  only after pinning the `rendr` server to per-action prompts (`setMcpPermissionModeOverride`). The MCP tool
+  `account_status` only reads: money is added on the website, never by an agent.

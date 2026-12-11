@@ -1,4 +1,4 @@
-import { loadConfig, type RendrConfig } from "../config.ts";
+import { loadConfig, vcpuLimit, type RendrConfig } from "../config.ts";
 import { estimateRange, type Estimate, type FrameTimes } from "../render/estimate.ts";
 import { knownFrameTimes, RenderTimesFile, type RenderTimes } from "../render/times.ts";
 import { checkScene, type Issue } from "./checks.ts";
@@ -23,7 +23,7 @@ export async function checkSceneFile(blendFile: string, config: RendrConfig = lo
   const report = await inspectScene(blendFile);
   const issues = checkScene(report, config);
   const times = knownFrameTimes(renderTimes, report, config.machine);
-  const { low, high } = estimateRange({ frames: Math.max(frameCount(report), 0), machine: config.machine, vcpuQuota: config.vcpuQuota, times });
+  const { low, high } = estimateRange({ frames: Math.max(frameCount(report), 0), machine: config.machine, vcpuQuota: vcpuLimit(config), times });
   return {
     report,
     issues,

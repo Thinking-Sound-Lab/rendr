@@ -1,18 +1,43 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/geist-mono";
+
+import { siteOrigin } from "../lib/site";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "rendr · cloud GPUs your agent can run",
-  description:
-    "Your agent starts an NVIDIA GPU in the cloud, does the work there, and switches it off. Blender is ready today; open-source models come next. Billed by the second from a balance in US dollars.",
-};
+/*
+ * Fonts from the fontsource packages' files, through next/font: preloaded, and with fallbacks sized to match, so the
+ * big headline doesn't jump when its font arrives. globals.css reads them as --font-display, --font-sans, --font-mono.
+ */
+const display = localFont({
+  src: "../node_modules/@fontsource/bebas-neue/files/bebas-neue-latin-400-normal.woff2",
+  weight: "400",
+  variable: "--font-display",
+  fallback: ["Impact", "Arial Narrow", "sans-serif"],
+});
+const sans = localFont({
+  src: "../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
+  weight: "100 900",
+  variable: "--font-sans",
+});
+const mono = localFont({
+  src: "../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
+  weight: "100 900",
+  variable: "--font-mono",
+});
+
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    // Links in metadata (the share image, canonical) are made absolute with the site's own address, never the request's.
+    metadataBase: new URL(await siteOrigin()),
+    title: "rendr · cloud GPUs your agent can run",
+    description: "Rent NVIDIA GPUs with Blender ready, run by your AI agent and billed by the second.",
+  };
+}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

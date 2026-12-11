@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 
 import { checkSceneFile, createGpu, formatJobProgress, formatRenderPlan, loadConfig, TEST_FRAMES } from "@rendr/core";
 
+import { rendrAccount } from "../account.ts";
 import { machineOption } from "../machine.ts";
 
 export const RENDER_HELP = `rendr render: render a scene on cloud GPUs
@@ -29,7 +30,6 @@ Options
   --no-wait                Return once the machines have started; follow with \`rendr job <id>\`
   --json                   Print the result as JSON (progress messages go to stderr)
   -y, --yes                Go ahead: this costs money
-  --profile <name>         AWS profile to sign in with
 `;
 
 /** As long as a render takes, by default: frames download as they arrive. */
@@ -53,7 +53,6 @@ export async function renderCommand(argv: string[]): Promise<number> {
       wait: { type: "boolean", default: true },
       json: { type: "boolean", default: false },
       yes: { type: "boolean", short: "y", default: false },
-      profile: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -72,9 +71,8 @@ export async function renderCommand(argv: string[]): Promise<number> {
   const machine = machineOption(values.machine);
   if (machine === null) return 2;
   const config = loadConfig();
-  if (values.profile) config.awsProfile = values.profile;
   if (machine) config.machine = machine;
-  const { jobs } = createGpu(config);
+  const { jobs } = createGpu(config, { account: rendrAccount() });
   progress("Checking the scene…");
   const check = await checkSceneFile(file, config);
   if (!check.readyToRender) {

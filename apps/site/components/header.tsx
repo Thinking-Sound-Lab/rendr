@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Mark } from "./mark";
 
 const links = [
-  ["#product", "Product"],
+  ["#how", "How it works"],
   ["#pricing", "Pricing"],
   ["#questions", "Questions"],
+  ["/login", "Sign in"],
 ] as const;
 
 export function Header() {
@@ -15,14 +16,33 @@ export function Header() {
     if (menu.current) menu.current.open = false;
   };
 
+  // The phone menu closes on Escape and on a tap anywhere outside it.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && menu.current?.open) {
+        menu.current.open = false;
+        menu.current.querySelector("summary")?.focus();
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (menu.current?.open && !menu.current.contains(event.target as Node)) menu.current.open = false;
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, []);
+
   return (
-    <header className="header site-header" id="top">
+    <header className="site-header" id="top">
       <div className="header-inner">
-        <a className="brand" href="#top">
-          <Mark size={18} />
+        <a className="brand" href="#top" aria-label="rendr, back to the top">
+          <Mark size={40} tone="dark" />
           rendr
         </a>
-        <nav className="nav" aria-label="page">
+        <nav className="nav" aria-label="Main">
           {links.map(([href, label]) => (
             <a key={href} href={href}>
               {label}
@@ -30,10 +50,7 @@ export function Header() {
           ))}
         </nav>
         <div className="header-actions">
-          <a className="header-link" href="/login">
-            Sign in
-          </a>
-          <a className="pill pill-accent pill-small" href="/dashboard">
+          <a className="btn btn-small btn-light" href="/dashboard">
             Get started
           </a>
           <details className="nav-menu" ref={menu}>
@@ -42,14 +59,14 @@ export function Header() {
                 <path d="M2 5h12M2 11h12" stroke="currentColor" strokeWidth="1.5" />
               </svg>
             </summary>
-            <nav className="nav-sheet" aria-label="page">
+            <nav className="nav-sheet" aria-label="Menu">
               {links.map(([href, label]) => (
                 <a key={href} href={href} onClick={close}>
                   {label}
                 </a>
               ))}
-              <a href="/login" onClick={close}>
-                Sign in
+              <a href="/dashboard" onClick={close}>
+                Get started
               </a>
             </nav>
           </details>

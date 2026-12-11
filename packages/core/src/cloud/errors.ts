@@ -1,6 +1,7 @@
 export type CloudErrorCode =
   | "not-set-up"
   | "already-set-up"
+  | "image-outdated"
   | "setup-incomplete"
   | "busy"
   | "sign-in"
@@ -18,7 +19,10 @@ export type CloudErrorCode =
   | "outdated"
   | "server"
   | "update-failed"
-  | "invalid";
+  | "invalid"
+  | "balance"
+  | "storage-quota"
+  | "not-found";
 
 /**
  * A cloud problem the user can act on. The message says what to do, and the CLI, the MCP tools and the

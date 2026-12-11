@@ -1,0 +1,33 @@
+import { IDLE_MINUTES, MAX_HOURS } from "./facts";
+import { SectionHead } from "./section-head";
+
+const points = [
+  { title: "It asks before it spends", text: "rendr's guide tells your agent to tell you the cost and ask before it starts a GPU." },
+  {
+    title: "It switches itself off",
+    text: `After ${IDLE_MINUTES} minutes with nothing to do, and after ${MAX_HOURS} hours at most. If that ever failed, an alarm deletes the machine.`,
+  },
+  { title: "It can't overspend", text: "A machine needs $10 in your balance to start, and switches off when your balance runs out." },
+  { title: "Your files stay yours", text: "Each account's files live in their own folder. Machines take no incoming connections and reach only their own account's files." },
+  {
+    title: "Your agent, your login",
+    text: "Your agent runs on your own Claude or Codex account, and rendr never sees that sign-in. Payments go through Dodo Payments, the merchant of record.",
+  },
+];
+
+export function Safety() {
+  return (
+    <section className="section" id="safety" aria-labelledby="safety-title">
+      <div className="wrap">
+        <SectionHead id="safety-title" sticker="shield" title="Safe to hand to your agent." lede="A GPU costs money while it's on, so rendr keeps a lid on it." />
+        <ul className="safety">
+          {points.map((point) => (
+            <li key={point.title}>
+              <h3>{point.title}</h3> <p>{point.text}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

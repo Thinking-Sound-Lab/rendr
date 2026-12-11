@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import {
   CloudError,
+  IMAGE_VERSION,
   formatJobProgress,
   formatRenderPlan,
   guessFrameTimes,
@@ -19,7 +20,7 @@ import {
 
 import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakePacker, FakeStorage, FakeTimes } from "../cloud/fakes.ts";
 
-const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
+const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready", version: IMAGE_VERSION };
 const MP4 = { container: "MPEG4", codec: "H264", audioCodec: "AAC" };
 
 function sceneFolder(): string {
@@ -200,8 +201,17 @@ test("when AWS runs out of machines part way, the ones it gave share the frames"
     record.chunks.map((chunk: { start: number; end: number; machineId: string }) => [chunk.start, chunk.end, chunk.machineId]),
     [[1, 125, "i-job-1"], [126, 250, "i-job-2"]],
   );
-  assert.equal(messages.at(-1), "AWS had only 2 of the 4 g7e.2xlarge machines free, so those 2 share all 250 frames. It takes longer, for about the same cost.");
+  assert.equal(messages.at(-1), "Only 2 of the 4 g7e.2xlarge machines could start (AWS's free machines), so those 2 share all 250 frames. It takes longer, for about the same cost.");
   assert.deepEqual((await jobs.follow(id)).chunks.map((chunk) => chunk.state), ["starting", "starting"]);
+});
+
+test("when rendr's limit for one account stops a job part way, the message says so rather than blaming AWS", async () => {
+  const folder = sceneFolder();
+  const { jobs, machines } = world();
+  machines.allowed = 1;
+  const messages: string[] = [];
+  await jobs.start(jobs.plan({ check: check(folder), machines: 2 }), (message) => messages.push(message));
+  assert.match(messages.at(-1)!, /^Only 1 of the 2 g7e\.2xlarge machines could start \(rendr's limit for one account\), so that machine renders all 250 frames/);
 });
 
 test("when AWS has no machines free, start fails and leaves nothing running", async () => {
@@ -210,6 +220,23 @@ test("when AWS has no machines free, start fails and leaves nothing running", as
   machines.free = 0;
   await assert.rejects(jobs.start(jobs.plan({ check: check(folder), machines: 2 })), (error: CloudError) => error.code === "no-capacity");
   assert.deepEqual(machines.machines, []);
+});
+
+test("when one machine can't be deleted, start still deletes the others and reports what stopped it", async () => {
+  const folder = sceneFolder();
+  const { alarm, jobs, machines } = world();
+  machines.undeletable.add("i-job-1");
+  const messages: string[] = [];
+  let started = 0;
+  const start = jobs.start(jobs.plan({ check: check(folder), machines: 3 }), (message) => {
+    messages.push(message);
+    // The third machine's alarm fails.
+    if (message.startsWith("Started") && ++started === 2) alarm.fail = true;
+  });
+
+  await assert.rejects(start, /not allowed to create alarms/);
+  assert.deepEqual(machines.removed, ["i-job-3", "i-job-2"]);
+  assert.match(messages.at(-1)!, /^Couldn't delete i-job-1: it switches itself off after \d+ minutes with nothing to do\.$/);
 });
 
 test("when a machine can't get its backstop alarm, start deletes every machine it started", async () => {

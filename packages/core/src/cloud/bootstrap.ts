@@ -1,11 +1,21 @@
+import { gzipSync } from "node:zlib";
+
 import { CLOUD_BLENDER } from "./catalog.ts";
-import { startupScript, wholeNumber } from "./startup-script.ts";
+import { cloudFile, startupScript, wholeNumber } from "./startup-script.ts";
 
 /*
  * The contract between rendr and cloud/bootstrap.sh, the script a GPU machine runs on first boot: the
  * values rendr fills in, and the lines the script prints on the machine's serial console. Change both
  * sides together.
  */
+
+/**
+ * What an image made by this bootstrap.sh offers the machines that start from it. Machines rely on it, so the server
+ * starts them only from an image at this version or newer, and setup won't call an older one "set up". Raise it when a
+ * change to bootstrap.sh is something machines need. 1: before the storage proxy. 2: the storage proxy
+ * (cloud/storage-proxy.py), which every machine's startup script uses for its files.
+ */
+export const IMAGE_VERSION = 2;
 
 export interface BootstrapOptions {
   blenderVersion: string;
@@ -27,6 +37,8 @@ export function bootstrapScript(options: BootstrapOptions): string {
     BLENDER_SHA256: release.linuxX64Sha256,
     IDLE_MINUTES: wholeNumber(options.idleStopMinutes, "idleStopMinutes"),
     MAX_HOURS: wholeNumber(options.maxRunHours, "maxRunHours"),
+    // The script writes cloud/storage-proxy.py into the image. Compressed, it leaves room under EC2's 16 KB.
+    STORAGE_PROXY: gzipSync(cloudFile("storage-proxy.py"), { level: 9 }).toString("base64"),
   });
 }
 

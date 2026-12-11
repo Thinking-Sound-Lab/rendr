@@ -1,6 +1,7 @@
 import { machineSpec } from "./catalog.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { withOtherMachines } from "./capacity.ts";
+import { GPUS_UPDATING, readyImage } from "./one-machine.ts";
 import { CloudError } from "./errors.ts";
 import {
   ALARM_GRACE_MINUTES,
@@ -113,12 +114,13 @@ export class GpuService {
   async #launch(): Promise<MachineSnapshot> {
     const { images, network, machines, alarm, setupMachines } = this.#deps;
     const { machineType, idleStopMinutes } = this.#options;
-    const [image] = await images.list();
-    if (image?.state !== "ready") {
-      if (image?.state === "pending" || (await setupMachines.find())) {
-        throw new CloudError("setup-incomplete", "The GPU image is still being set up. Run `rendr gpu setup` to follow it until it's ready.");
+    const all = await images.list();
+    const image = readyImage(all);
+    if (!image) {
+      if (all.some((one) => one.state === "pending") || (await setupMachines.find())) {
+        throw new CloudError("setup-incomplete", GPUS_UPDATING);
       }
-      throw new CloudError("not-set-up", "There's no GPU image yet. Create it with `rendr gpu setup`.");
+      throw new CloudError("not-set-up", GPUS_UPDATING);
     }
 
     const placements = await network.placements(machineType);
@@ -127,7 +129,7 @@ export class GpuService {
     }
     const firewallId = await network.findFirewall(placements[0].networkId);
     if (!firewallId) {
-      throw new CloudError("not-set-up", "rendr's security group is missing. Run `rendr gpu remove`, then `rendr gpu setup` again.");
+      throw new CloudError("not-set-up", GPUS_UPDATING);
     }
     let id: string;
     try {
@@ -163,15 +165,15 @@ export class GpuService {
   }
 
   async #describeOff(): Promise<GpuStatus> {
-    const [[image], setupMachine] = await Promise.all([this.#deps.images.list(), this.#deps.setupMachines.find()]);
-    if (image?.state === "ready") return this.#describe(undefined, "off");
-    return this.#describe(undefined, setupMachine || image?.state === "pending" ? "setting-up" : "not-set-up");
+    const [images, setupMachine] = await Promise.all([this.#deps.images.list(), this.#deps.setupMachines.find()]);
+    if (readyImage(images)) return this.#describe(undefined, "off");
+    return this.#describe(undefined, setupMachine || images.some((image) => image.state === "pending") ? "setting-up" : "not-set-up");
   }
 
   #describe(machine: MachineSnapshot | undefined, offState: GpuState = "off"): GpuStatus {
     const machineType = machine?.type ?? this.#options.machineType;
     const spec = machineSpec(machineType);
-    const base = { machineType, gpu: spec?.gpu, usdPerHour: spec?.onDemandUsdPerHour, idleStopMinutes: this.#options.idleStopMinutes };
+    const base = { machineType, gpu: spec?.gpu, usdPerHour: spec?.usdPerHour, idleStopMinutes: this.#options.idleStopMinutes };
     if (!machine) return { state: offState, ...base };
 
     const on = machine.state === "starting" || machine.state === "running";
@@ -182,7 +184,7 @@ export class GpuService {
       machineId: machine.id,
       ...base,
       startedAt,
-      costSoFarUsd: hours !== undefined && spec ? hours * spec.onDemandUsdPerHour : undefined,
+      costSoFarUsd: hours !== undefined && spec ? hours * spec.usdPerHour : undefined,
     };
   }
 }

@@ -31,3 +31,11 @@ export function wholeNumber(value: number, name: string, min = 1): string {
   if (!Number.isInteger(value) || value < min) throw new Error(`${name} must be a whole number of at least ${min}, not ${value}`);
   return String(value);
 }
+
+/**
+ * A storage address safe to put in a startup script: https with plain path segments, or, on rendr's GPU server, the
+ * machine's own storage proxy (storage-proxy.ts), exactly. Nothing else, so nothing in it can break out of its quotes.
+ */
+export function isSafeStorageUrl(url: string): boolean {
+  return /^(https:\/\/[A-Za-z0-9.-]+(:\d+)?|http:\/\/127\.0\.0\.1:8091)(\/[A-Za-z0-9._-]+)+$/.test(url);
+}

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import { Mark } from "../../components/mark";
 import "./account.css";
 
 export const metadata: Metadata = {
@@ -9,16 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
+/** The signed-in pages are rendr's app: dark, in account.css. Each page draws its own frame. */
 export default function AccountLayout({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <header className="header">
-        <a className="brand" href="/">
-          <Mark />
-          rendr
-        </a>
-      </header>
-      <main className="account">{children}</main>
-    </>
-  );
+  return <div className="app-root">{children}</div>;
 }

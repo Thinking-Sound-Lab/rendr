@@ -307,6 +307,11 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return row ? topUp(row) : undefined;
   }
 
+  async topUpBySession(checkoutSessionId: string): Promise<TopUp | undefined> {
+    const row = check(await this.#db.from("top_ups").select().eq("checkout_session_id", checkoutSessionId).maybeSingle<TopUpRow>(), "read a top-up");
+    return row ? topUp(row) : undefined;
+  }
+
   async topUps(userId: string, limit: number): Promise<TopUp[]> {
     return rows(
       await this.#db.from("top_ups").select().eq("user_id", userId).order("created_at", { ascending: false }).limit(limit).returns<TopUpRow[]>(),
@@ -389,6 +394,11 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
 
   async machine(launchId: string): Promise<MachineRecord | undefined> {
     const row = check(await this.#db.from("machines").select().eq("launch_id", launchId).maybeSingle<MachineRow>(), "read a machine");
+    return row ? machine(row) : undefined;
+  }
+
+  async machineByInstance(instanceId: string): Promise<MachineRecord | undefined> {
+    const row = check(await this.#db.from("machines").select().eq("instance_id", instanceId).maybeSingle<MachineRow>(), "read a machine");
     return row ? machine(row) : undefined;
   }
 
@@ -479,12 +489,16 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.from("uploads").delete().eq("upload_id", uploadId), "record an upload's end");
   }
 
-  async uploadBytes(userId: string, since: number): Promise<number> {
-    const found = rows(
-      await this.#db.from("uploads").select("size").eq("user_id", userId).gte("started_at", iso(since)).returns<{ size: number | string }[]>(),
+  async uploadsSince(userId: string, since: number): Promise<UploadRecord[]> {
+    return rows(
+      await this.#db
+        .from("uploads")
+        .select()
+        .eq("user_id", userId)
+        .gte("started_at", iso(since))
+        .returns<{ upload_id: string; user_id: string; key: string; size: number | string; started_at: string }[]>(),
       "read uploads",
-    );
-    return found.reduce((sum, row) => sum + Number(row.size), 0);
+    ).map((row) => ({ uploadId: row.upload_id, userId: row.user_id, key: row.key, size: Number(row.size), startedAt: Date.parse(row.started_at) }));
   }
 
   async countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean> {

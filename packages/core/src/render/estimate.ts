@@ -66,7 +66,7 @@ export function estimateRender(input: EstimateInput): Estimate {
   const startupMinutes = input.startupMinutes ?? GUESSED_STARTUP_MINUTES;
   const maxMachines = Math.floor(input.vcpuQuota / machine.vcpus);
   if (maxMachines < 1) {
-    throw new Error(`A ${input.vcpuQuota}-vCPU quota can't run ${machine.instanceType}, which needs ${machine.vcpus} vCPUs.`);
+    throw new Error(`rendr's limit of ${input.vcpuQuota} vCPUs at once for one account can't run ${machine.instanceType}, which needs ${machine.vcpus} vCPUs.`);
   }
 
   const renderMinutes = (input.frames * input.secondsPerFrame) / 60;

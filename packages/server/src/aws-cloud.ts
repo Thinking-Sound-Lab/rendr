@@ -29,12 +29,12 @@ import {
 } from "@rendr/core/aws";
 import type { SentPart, SignedRequest } from "@rendr/core";
 
-import type { CloudInstance, InstanceState, ServerCloud, StorageBackend, TemporaryCredentials } from "./cloud.ts";
+import { UPLOAD_PRESIGN_SECONDS, type CloudInstance, type InstanceState, type ServerCloud, type StorageBackend, type TemporaryCredentials } from "./cloud.ts";
 import { MAX_READ_BYTES } from "./server.ts";
 import type { ServerSettings } from "./settings.ts";
 
 /** Presigned uploads last an hour: long enough for a slow part, short enough not to matter if one leaks. */
-const PRESIGN_SECONDS = 3600;
+const PRESIGN_SECONDS = UPLOAD_PRESIGN_SECONDS;
 /**
  * Presigned downloads last two minutes. S3 checks the time only when a download starts, so a slow one carries on;
  * a short life keeps an address from being fetched again and again past the allowance it was counted against.

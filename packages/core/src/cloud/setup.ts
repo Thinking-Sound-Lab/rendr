@@ -1,4 +1,4 @@
-import { bootstrapScript, parseBootLog, type BootReport } from "./bootstrap.ts";
+import { bootstrapScript, IMAGE_VERSION, parseBootLog, type BootReport } from "./bootstrap.ts";
 import { machineSpec, SNAPSHOT_USD_PER_GB_MONTH } from "./catalog.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { CloudError } from "./errors.ts";
@@ -232,7 +232,7 @@ export class GpuSetup {
         await this.#removeSetupMachine(machine.id);
         return report;
       }
-      image ??= { id: await images.capture(machine.id, this.#imageName(machine.id)), name: "", state: "pending" };
+      image ??= { id: await images.capture(machine.id, this.#imageName(machine.id)), name: "", state: "pending", version: IMAGE_VERSION };
     }
 
     if (image!.state === "pending") onProgress(SAVING);
@@ -280,6 +280,12 @@ export class GpuSetup {
     }
     const ready = images.find((image) => image.state === "ready");
     if (ready && !update) {
+      if (ready.version < IMAGE_VERSION) {
+        throw new CloudError(
+          "image-outdated",
+          `The GPU image (${ready.id}) was made by an older rendr, which machines can't use now: customers' machines start only from a newer one. Make it with \`rendr gpu setup --update\`.`,
+        );
+      }
       throw new CloudError(
         "already-set-up",
         `The GPU image already exists (${ready.id}). To make a new one beside it, which customers' machines start from once it's ready, run \`rendr gpu setup --update\`.`,

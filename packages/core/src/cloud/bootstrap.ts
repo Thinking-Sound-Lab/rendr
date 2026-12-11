@@ -9,6 +9,14 @@ import { cloudFile, startupScript, wholeNumber } from "./startup-script.ts";
  * sides together.
  */
 
+/**
+ * What an image made by this bootstrap.sh offers the machines that start from it. Machines rely on it, so the server
+ * starts them only from an image at this version or newer, and setup won't call an older one "set up". Raise it when a
+ * change to bootstrap.sh is something machines need. 1: before the storage proxy. 2: the storage proxy
+ * (cloud/storage-proxy.py), which every machine's startup script uses for its files.
+ */
+export const IMAGE_VERSION = 2;
+
 export interface BootstrapOptions {
   blenderVersion: string;
   idleStopMinutes: number;

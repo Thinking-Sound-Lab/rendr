@@ -98,7 +98,8 @@ export function createAdminGpu(config: RendrConfig = loadConfig()): AdminGpu {
       {
         setupMachines: new Ec2SetupMachines(ec2, settings),
         images: new Ec2Images(ec2, settings),
-        machines: new Ec2RenderMachines(ec2, settings),
+        // Never customers' machines: setup's remove deletes every machine this lists.
+        machines: new Ec2RenderMachines(ec2, settings, { withoutOwner: true }),
         network: new DefaultVpc(ec2, settings),
         baseImages: new DeepLearningImage(new SSMClient(options), ec2, settings),
         alarm: new CloudWatchIdleAlarm(new CloudWatchClient(options), ec2, settings),

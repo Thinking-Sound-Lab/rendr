@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CloudError, GpuSetup } from "@rendr/core";
+import { CloudError, GpuSetup, IMAGE_VERSION } from "@rendr/core";
 
 import { FakeAlarm, FakeBaseImages, FakeClock, FakeImages, FakeNetwork, FakeRenderMachines, FakeSetupMachines, PLACEMENTS } from "./fakes.ts";
 
@@ -58,9 +58,16 @@ test("setup starts its machine in another zone when the planned one has no free 
   await assert.rejects(full.setup.create(await full.setup.plan()), (error: CloudError) => error.code === "no-capacity");
 });
 
+test("an image older than what machines rely on isn't \"set up\": setup asks for --update, and --update replaces it", async () => {
+  const { images, setup } = world();
+  images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION - 1 }];
+  await assert.rejects(setup.plan(), (error: CloudError) => error.code === "image-outdated" && /--update/.test(error.message));
+  assert.equal((await setup.plan({ update: true })).replaces, "ami-old");
+});
+
 test("plan refuses when the image exists or setup is under way", async () => {
   const done = world();
-  done.images.images = [{ id: "ami-old", name: "old", state: "ready" }];
+  done.images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION }];
   await assert.rejects(done.setup.plan(), (error: CloudError) => error.code === "already-set-up");
 
   const going = world();
@@ -70,7 +77,7 @@ test("plan refuses when the image exists or setup is under way", async () => {
 
 test("an update makes a new image beside the ready one, and deletes the old one only once the new one is ready", async () => {
   const { images, setup, setupMachines } = world();
-  images.images = [{ id: "ami-old", name: "old", state: "ready" }];
+  images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION }];
   setupMachines.bootLogs = [SUCCESS_LOG];
   images.readyAfter = 100;
   const plan = await setup.plan({ update: true });
@@ -184,7 +191,7 @@ test("remove deletes GPU machines, the machine being set up, the image and their
   const { alarm, clock, images, machines, setup, setupMachines } = world();
   machines.machines = [{ id: "i-gpu-1", type: "g7e.2xlarge", state: "running", startedAt: new Date(clock.now()) }];
   setupMachines.machine = { id: "i-setup", type: "g7e.2xlarge", state: "stopped", setup: "ok" };
-  images.images = [{ id: "ami-old", name: "old", state: "ready" }];
+  images.images = [{ id: "ami-old", name: "old", state: "ready", version: IMAGE_VERSION }];
   assert.deepEqual(await setup.remove(), ["i-gpu-1", "i-setup", "ami-old"]);
   assert.deepEqual(alarm.removed, ["i-gpu-1", "i-setup"]);
   assert.deepEqual(images.removed, ["ami-old"]);

@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CloudError, formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, GPU_TASK_PROGRAMS, GpuTasks, type GpuImage, type GpuTaskKind } from "@rendr/core";
+import { IMAGE_VERSION, CloudError, formatGpuTask, formatGpuTaskCancel, formatGpuTaskPlan, GPU_TASK_PROGRAMS, GpuTasks, type GpuImage, type GpuTaskKind } from "@rendr/core";
 
 import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeStorage } from "../cloud/fakes.ts";
 
-const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
+const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready", version: IMAGE_VERSION };
 
 /** By default the image runs both tasks, so the tests reach the machine. rendr's image today runs neither. */
 function world(onImage: readonly GpuTaskKind[] = ["model", "lora"]) {

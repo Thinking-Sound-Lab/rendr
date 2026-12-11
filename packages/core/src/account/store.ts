@@ -129,6 +129,8 @@ export interface BalanceStore {
   setTopUpSession(id: string, checkoutSessionId: string): Promise<void>;
   topUp(id: string): Promise<TopUp | undefined>;
   topUpByPayment(paymentId: string): Promise<TopUp | undefined>;
+  /** The top-up whose checkout this was. */
+  topUpBySession(checkoutSessionId: string): Promise<TopUp | undefined>;
   /** The user's top-ups, newest first. */
   topUps(userId: string, limit: number): Promise<TopUp[]>;
   /** The user's ledger, newest first. */
@@ -142,7 +144,10 @@ export interface BalanceStore {
    * top-up never added anything (pending, or a payment that didn't match it): there's nothing to take back.
    */
   takeBack(topUpId: string, amountMicros: number, kind: "refund" | "dispute", ref: string, at: number): Promise<"added" | "duplicate" | "missing" | "unpaid">;
-  /** Gives back what the entry `takeRef` took (a dispute won or withdrawn). "missing" when nothing was taken. */
+  /**
+   * Gives back what the entry `takeRef` took (a dispute won or withdrawn). "missing" when nothing was taken; it then
+   * records `takeRef` as settled at $0, so a take delivered after the restore changes nothing.
+   */
   restoreTakeBack(topUpId: string, takeRef: string, ref: string, at: number): Promise<"added" | "duplicate" | "missing">;
   /** Adds an entry not tied to a top-up, like credit granted by hand. */
   addBalanceEntry(userId: string, amountMicros: number, kind: "adjustment", ref: string, at: number): Promise<"added" | "duplicate">;
@@ -199,6 +204,8 @@ export interface MachineStore {
     limits: { minBalanceMicros: number; maxVcpus: number },
   ): Promise<"reserved" | "balance" | "cap" | "already">;
   machine(launchId: string): Promise<MachineRecord | undefined>;
+  /** The machine that got this EC2 instance, if rendr recorded it. */
+  machineByInstance(instanceId: string): Promise<MachineRecord | undefined>;
   /** Machines that haven't ended, oldest first. */
   openMachines(): Promise<MachineRecord[]>;
   /** Records the instance a reservation got. Charging starts at `at` (the first time only). */
@@ -222,12 +229,15 @@ export interface MachineStore {
   setStoredBytes(userId: string, bytes: number): Promise<void>;
   /** Counts `bytes` more as stored if that keeps the customer within `quotaBytes`, in one step. False, counting nothing, if not. */
   reserveStorage(userId: string, bytes: number, quotaBytes: number): Promise<boolean>;
-  /** Records an upload in parts that has started, counted as stored at its whole size until it finishes. */
+  /**
+   * Records an upload that has started, counted as stored at its whole size until it finishes: one in parts, or the
+   * address of a whole-file upload (its id starts with "put:"), which counts until it's used or runs out.
+   */
   addUpload(upload: UploadRecord): Promise<void>;
   upload(uploadId: string): Promise<UploadRecord | undefined>;
   removeUpload(uploadId: string): Promise<void>;
-  /** The declared sizes of the customer's unfinished uploads started since `since`. */
-  uploadBytes(userId: string, since: number): Promise<number>;
+  /** The customer's recorded uploads started since `since`. */
+  uploadsSince(userId: string, since: number): Promise<UploadRecord[]>;
   /** Counts a download of `bytes` against the customer's `limit` for `day` (YYYY-MM-DD, UTC). False, counting nothing, if it's over. */
   countDownload(userId: string, bytes: number, limit: number, day: string): Promise<boolean>;
 }

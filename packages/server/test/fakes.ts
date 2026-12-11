@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { GpuImage, Placement, SentPart, SignedRequest, StoredFile } from "@rendr/core";
+import { IMAGE_VERSION, type GpuImage, type Placement, type SentPart, type SignedRequest, type StoredFile } from "@rendr/core";
 
 import type { CloudInstance, LaunchSpec, ServerCloud, StorageBackend, TemporaryCredentials } from "../src/cloud.ts";
 import { FakeAlarm, type FakeClock } from "../../core/test/cloud/fakes.ts";
@@ -167,7 +167,7 @@ export class FakeBackend implements StorageBackend {
 
 export class FakeCloud implements ServerCloud {
   images = { list: async (): Promise<GpuImage[]> => this.imageList.map((image) => ({ ...image })) };
-  imageList: GpuImage[] = [{ id: "ami-rendr", name: "rendr-gpu-blender-5.2.2-i-setup", state: "ready" }];
+  imageList: GpuImage[] = [{ id: "ami-rendr", name: "rendr-gpu-blender-5.2.2-i-setup", state: "ready", version: IMAGE_VERSION }];
   /** Networks the server made sure have their S3 gateway endpoint, in order. */
   routesChecked: string[] = [];
   /** Throws from the next checks of the S3 gateway endpoint. */
@@ -197,8 +197,11 @@ export class FakeCloud implements ServerCloud {
     this.storage = new FakeBackend(clock);
   }
 
+  /** Machines EC2 doesn't list yet: its listing lags a launch by a few seconds. */
+  unlisted = new Set<string>();
+
   async instances(): Promise<CloudInstance[]> {
-    return this.machines.map((machine) => ({ ...machine }));
+    return this.machines.filter((machine) => !this.unlisted.has(machine.id)).map((machine) => ({ ...machine }));
   }
 
   /** Like RunInstances with a ClientToken: the same launch id again returns the machine it started. */

@@ -28,7 +28,7 @@ export interface Payments {
   paymentSession(paymentId: string): Promise<string | undefined>;
 }
 
-/** What the provider's webhook says happened, in the provider's settlement currency's cents. */
+/** What the provider's webhook says happened. Amounts are in the smallest unit of the currency the customer paid in, which rendr's checkouts fix to US dollars. */
 export type PaymentEvent =
   | { kind: "paid"; paymentId: string; topUpId?: string; currency: string; totalCents: number; taxCents: number }
   /** `cents` absent: the whole payment. */
@@ -118,7 +118,7 @@ export class TopUps {
         return outcome === "missing" ? "unknown" : outcome;
       }
       case "refunded": {
-        const topUp = await this.#store.topUpByPayment(event.paymentId);
+        const topUp = await this.#topUpFor(event.paymentId);
         if (!topUp) return "unknown";
         if (topUp.status !== "paid") return "not-credited";
         // The refund's share of what was paid, tax included, comes off what the top-up added, before tax.
@@ -127,19 +127,35 @@ export class TopUps {
         return taken(await this.#store.takeBack(topUp.id, micros, "refund", `refund:${event.refundId}`, now));
       }
       case "dispute-taken": {
-        const topUp = await this.#store.topUpByPayment(event.paymentId);
+        const topUp = await this.#topUpFor(event.paymentId);
         if (!topUp) return "unknown";
         if (topUp.status !== "paid") return "not-credited";
         return taken(await this.#store.takeBack(topUp.id, topUp.amountMicros, "dispute", `dispute:${event.disputeId}`, now));
       }
       case "dispute-restored": {
-        const topUp = await this.#store.topUpByPayment(event.paymentId);
+        const topUp = await this.#topUpFor(event.paymentId);
         if (!topUp) return "unknown";
         if (topUp.status !== "paid") return "not-credited";
         const outcome = await this.#store.restoreTakeBack(topUp.id, `dispute:${event.disputeId}`, `dispute-restore:${event.disputeId}`, now);
         return outcome === "added" ? "restored" : outcome === "missing" ? "already" : "duplicate";
       }
     }
+  }
+
+  /**
+   * The top-up a refund or dispute is about. A payment rendr hasn't recorded yet that the provider says came through
+   * one of rendr's checkouts throws, so the webhook answers 500 and the event is delivered again: its payment.succeeded
+   * is still on its way (or being retried), and answering "unknown" would lose the refund for good.
+   */
+  async #topUpFor(paymentId: string): Promise<TopUp | undefined> {
+    const recorded = await this.#store.topUpByPayment(paymentId);
+    if (recorded) return recorded;
+    const session = await this.#payments.paymentSession(paymentId);
+    const topUp = session ? await this.#store.topUpBySession(session) : undefined;
+    if (topUp?.status === "pending") {
+      throw new CloudError("busy", `Payment ${paymentId} for top-up ${topUp.id} isn't recorded yet. Deliver this event again after it.`);
+    }
+    return undefined;
   }
 
   /** The payment was made through this top-up's checkout, in US dollars, for its amount before tax. */

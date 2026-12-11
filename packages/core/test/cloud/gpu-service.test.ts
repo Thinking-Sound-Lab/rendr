@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CloudError, GpuService, type GpuImage } from "@rendr/core";
+import { IMAGE_VERSION, CloudError, GpuService, type GpuImage } from "@rendr/core";
 
 import { FakeAlarm, FakeClock, FakeImages, FakeNetwork, FakeRenderMachines, FakeSetupMachines } from "./fakes.ts";
 
-const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
+const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready", version: IMAGE_VERSION };
 
 function world(image: GpuImage | null = READY) {
   const clock = new FakeClock();
@@ -80,7 +80,7 @@ test("start refuses without a ready image", async () => {
 
 test("while a new image is being made, machines keep starting from the ready one before it", async () => {
   const { images, machines, service } = world();
-  images.images = [{ id: "ami-new", name: "rendr-gpu-2", state: "pending" }, READY];
+  images.images = [{ id: "ami-new", name: "rendr-gpu-2", state: "pending", version: IMAGE_VERSION }, READY];
   images.readyAfter = Infinity;
   assert.equal((await service.status()).state, "off");
   await service.start({ waitMs: 0 });

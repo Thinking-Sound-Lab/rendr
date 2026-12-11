@@ -154,3 +154,23 @@ test("a refund and a dispute on one payment take back no more than it added, whi
   assert.equal(balance(), 2_000_000 - 10_000_000);
   assert.equal(store.topUpRows.get((paid as { topUpId: string }).topUpId)!.takenBackMicros, 10_000_000);
 });
+
+test("a refund delivered before its payment is recorded is delivered again, then taken back once the payment is", async () => {
+  const { topUps, balance, pay } = world();
+  const { paymentId, paid } = await pay(2500);
+  const refund: PaymentEvent = { kind: "refunded", refundId: "ref_early", paymentId };
+  await assert.rejects(topUps.apply(refund), (error) => error instanceof CloudError && error.code === "busy", "the webhook answers 500, so Dodo sends it again");
+  assert.equal(await topUps.apply(paid), "credited");
+  assert.equal(await topUps.apply(refund), "taken-back");
+  assert.equal(balance(), 0);
+  assert.equal(await topUps.apply({ kind: "refunded", refundId: "ref_other", paymentId: "pay_someone_elses" }), "unknown", "a payment that isn't rendr's is still unknown");
+});
+
+test("a dispute won before its opening arrives takes nothing when the opening does", async () => {
+  const { topUps, balance, pay } = world();
+  const { paymentId, paid } = await pay(2500);
+  await topUps.apply(paid);
+  assert.equal(await topUps.apply({ kind: "dispute-restored", disputeId: "dsp_late", paymentId }), "already");
+  assert.equal(await topUps.apply({ kind: "dispute-taken", disputeId: "dsp_late", paymentId }), "duplicate");
+  assert.equal(balance(), 25_000_000);
+});

@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import {
   CloudError,
   MIN_BALANCE_TO_START_MICROS,
+  PART_BYTES,
   partPlan,
   scopeKey,
   STORAGE_PROXY_ADDRESS,
@@ -15,12 +18,14 @@ import {
   type UnfinishedResponse,
 } from "@rendr/core";
 
-import type { StorageBackend } from "./cloud.ts";
+import { UPLOAD_PRESIGN_SECONDS, type StorageBackend } from "./cloud.ts";
 import { nothingLeft, tooLowToStart } from "./messages.ts";
 
 const GB = 1024 ** 3;
 /** S3 deletes an unfinished upload within a week (packages/infra's lifecycle); one older than this counts for nothing. */
 const UPLOAD_DAYS_MS = 8 * 24 * 3_600_000;
+/** The ids of whole-file uploads' records: the address handed out, counted until it's used or runs out. */
+const WHOLE_UPLOAD = "put:";
 
 export interface StorageLimits {
   storageQuotaBytes: number;
@@ -110,11 +115,27 @@ export class CustomerStorage {
     await this.#store.addStoredBytes(uid, -sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0));
   }
 
+  /**
+   * The address to upload a small file to in one request. It's counted as stored now, and recorded, so a recount keeps
+   * counting it until it's used or runs out: otherwise addresses not yet used would drop out of the count and let a
+   * customer collect any number of them past the quota.
+   */
   async uploadWhole(uid: string, key: string, size: number): Promise<SignedRequest> {
     checkSize(size);
+    // The rendr command sends a file whole only up to one part (core's upload.ts); anything bigger goes in parts.
+    if (size > PART_BYTES) throw new CloudError("invalid", `A file over ${PART_BYTES / 1024 / 1024} MB is uploaded in parts.`);
     await this.#paying(uid);
     await this.#reserve(uid, size);
-    return this.#backend.presignPut(scopeKey(uid, key), size);
+    const scoped = scopeKey(uid, key);
+    const uploadId = `${WHOLE_UPLOAD}${randomUUID()}`;
+    try {
+      await this.#store.addUpload({ uploadId, userId: uid, key: scoped, size, startedAt: this.#clock.now() });
+      return await this.#backend.presignPut(scoped, size);
+    } catch (error) {
+      await this.#store.removeUpload(uploadId).catch(() => {});
+      await this.#store.addStoredBytes(uid, -size);
+      throw error;
+    }
   }
 
   /** Unfinished uploads of the key that the server started, with the size each was started for. */
@@ -217,7 +238,7 @@ export class CustomerStorage {
   /** The customer's own upload of this key, started for a file of `size` bytes. */
   async #ownUpload(uid: string, key: string, uploadId: string, size: number) {
     checkSize(size);
-    const upload = await this.#store.upload(uploadId);
+    const upload = uploadId.startsWith(WHOLE_UPLOAD) ? undefined : await this.#store.upload(uploadId);
     if (!upload || upload.userId !== uid || upload.key !== scopeKey(uid, key)) {
       throw new CloudError("not-found", `That upload of ${key} has ended, or isn't yours. Upload the file again.`);
     }
@@ -225,14 +246,30 @@ export class CustomerStorage {
     return upload;
   }
 
-  /** What the customer keeps: their files, and the uploads under way, counted at the size they started for. */
+  /**
+   * What the customer keeps: their files, plus the uploads under way at the size they started for. A whole-file
+   * address counts until its file is there at that size or the address runs out; records of uploads that can't be
+   * used any more are removed.
+   */
   async #recount(uid: string): Promise<number> {
-    const [jobs, projects, uploading] = await Promise.all([
+    const now = this.#clock.now();
+    const [jobs, projects, uploads] = await Promise.all([
       this.#backend.list(scopeKey(uid, "jobs/")),
       this.#backend.list(scopeKey(uid, "projects/")),
-      this.#store.uploadBytes(uid, this.#clock.now() - UPLOAD_DAYS_MS),
+      this.#store.uploadsSince(uid, 0),
     ]);
-    const total = [...jobs, ...projects].reduce((sum, file) => sum + file.size, 0) + uploading;
+    const files = [...jobs, ...projects];
+    const stored = new Map(files.map((file) => [file.key, file.size]));
+    let total = files.reduce((sum, file) => sum + file.size, 0);
+    for (const upload of uploads) {
+      const whole = upload.uploadId.startsWith(WHOLE_UPLOAD);
+      if (now - upload.startedAt > (whole ? UPLOAD_PRESIGN_SECONDS * 1000 : UPLOAD_DAYS_MS)) {
+        await this.#store.removeUpload(upload.uploadId);
+        continue;
+      }
+      if (whole && stored.get(upload.key) === upload.size) continue;
+      total += upload.size;
+    }
     await this.#store.setStoredBytes(uid, total);
     return total;
   }

@@ -111,8 +111,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   the ledger (`balance_entries`, each with a unique `ref`, so an event delivered twice counts once) and the balance
   together (`supabase/migrations/*_balance.sql`, `*_machines.sql`). `top-ups.ts` is Dodo-free: the website turns Dodo's
   webhooks into `PaymentEvent`s; only a webhook adds money, never the redirect back from checkout; a payment must match
-  its top-up's checkout (asked of Dodo), currency (USD) and amount before tax. Refunds and disputes take back at most
-  what was added, and nothing from a top-up that added nothing (a mismatched payment, refunded to settle it).
+  its top-up's checkout (asked of Dodo), currency (USD, which checkouts are fixed to) and amount before tax. Refunds
+  and disputes take back at most what was added, and nothing from a top-up that added nothing (a mismatched payment,
+  refunded to settle it). One for a payment not recorded yet, made through one of rendr's checkouts, answers 500 so
+  Dodo delivers it again after the payment; a dispute won before it opened settles its take at $0
+  (`*_dispute_order.sql`).
   `MIN_BALANCE_TO_START_MICROS` ($10) is what a machine needs to start, decided on the server
   (`/api/me`'s `canStart`, the GPU server's checks). `supabase-store.ts` is the one Supabase store, for the website and
   the GPU server; the money functions are tested against the real migrations in PGlite
@@ -122,7 +125,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (`test/end-to-end.test.ts` runs core's real services through it). It authenticates rendr keys (cached 30 s), limits
   each key to bursts of 300 requests and 100 a second (a client told "busy" waits and retries, `GpuApi`), scopes every
   key and machine to the customer (`rendr:user` tag; another customer's machine is "not found"), and checks each start
-  whatever the client sends: a catalog type, a startup script with its `#!` line, rendr's newest ready image and
+  whatever the client sends: a catalog type, a startup script with its `#!` line under 16 KB, rendr's newest ready image
+  at `IMAGE_VERSION` or newer (the image's `rendr:image-version` tag; machines rely on what it installs) and
   firewall, one of its subnets and that subnet's S3 gateway endpoint (made if missing, checked every few minutes),
   $10 or more and room under the customer's vCPU cap (`MAX_VCPUS_PER_CUSTOMER`, which clients plan renders with),
   reserved in one step (`reserve_machine`) with the client's launch id, which is also EC2's ClientToken, so a retry
@@ -134,8 +138,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   hours (on-machine limits are customer-controlled: their code runs as root). Each machine's step stands alone, so one
   that fails is logged and the rest are still metered. Everything stored counts against the customer's quota, checked
   and counted in one step (`reserve_storage`) before it's stored: an upload in parts counts its whole size when it
-  starts (`uploads` table) and its parts are signed only for that size; a recount (hourly, and before refusing) lists
-  their folders plus the uploads under way. Uploading needs a balance above $0; records are written whatever the
+  starts (`uploads` table) and its parts are signed only for that size; a whole-file upload (16 MB at most) is recorded
+  there too and counts until its file is there or its address runs out; a recount (hourly, and before refusing) lists
+  their folders plus the uploads under way. A machine rendr recorded starting can be deleted before EC2 lists it. Uploading needs a balance above $0; records are written whatever the
   balance, so a customer at $0 can still stop and cancel. Downloads count against a daily allowance from where they
   carry on, signed for that range and for two minutes. What machines write through their proxies isn't counted until
   a recount. `pnpm server:build` bundles it with esbuild (Node won't strip types in `node_modules`).
@@ -292,8 +297,10 @@ work ends.
   without signing, isn't used any more; empty it once the server is live.
 - rendr keeps one thing between renders: its image (an AMI). `rendr gpu setup` (admin, on rendr's AWS profile) makes
   it: a setup machine runs `bootstrap.sh` and switches itself off, rendr saves its disk as the image, then deletes the
-  machine. `--update` makes a new image beside the ready one; machines start from the newest ready image, and older
-  ones are deleted only once the new one is ready. `rendr gpu remove` refuses while customers' machines are on.
+  machine. `--update` makes a new image beside the ready one; machines start from the newest ready image whose
+  `rendr:image-version` is `IMAGE_VERSION` or newer (raise it when machines need something new from `bootstrap.sh`;
+  setup then calls an older image outdated), and older ones are deleted only once the new one is ready. `rendr gpu
+  remove` refuses while customers' machines are on, and never lists or deletes a machine tagged `rendr:user`.
 - `rendr gpu setup` without `--yes` only reads, plus an EC2 dry run, and prints what it would create. Every setup step
   is recorded in AWS (the machine's `rendr:setup` tag, the image's state), so `GpuSetup.follow` can stop and resume at
   any point (`rendr gpu setup` again).

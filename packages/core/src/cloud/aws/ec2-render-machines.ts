@@ -9,16 +9,21 @@ export class Ec2RenderMachines implements RenderMachines {
   #ec2: EC2Client;
   #settings: AwsSettings;
   #owner: string | undefined;
+  #withoutOwner: boolean;
 
   constructor(ec2: EC2Client, settings: AwsSettings, options: Ec2MachinesOptions = {}) {
     this.#ec2 = ec2;
     this.#settings = settings;
     this.#owner = options.owner;
+    this.#withoutOwner = options.withoutOwner ?? false;
   }
 
   async list(): Promise<MachineSnapshot[]> {
     const instances = await findInstances(this.#ec2, this.#settings, GPU_ROLE, ownerTags(this.#owner, undefined).filter);
-    return instances.map(toSnapshot).filter((machine) => machine !== undefined);
+    return instances
+      .filter((instance) => !this.#withoutOwner || !instance.Tags?.some((tag) => tag.Key === TAGS.user))
+      .map(toSnapshot)
+      .filter((machine) => machine !== undefined);
   }
 
   /**

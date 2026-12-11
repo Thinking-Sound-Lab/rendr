@@ -13,14 +13,19 @@ function setting(name: string): string {
   return value;
 }
 
-function client(): DodoPayments {
+function client(fetchFn?: typeof fetch): DodoPayments {
   const environment = process.env.DODO_PAYMENTS_ENVIRONMENT === "live_mode" ? "live_mode" : "test_mode";
-  return new DodoPayments({ bearerToken: setting("DODO_PAYMENTS_API_KEY"), webhookKey: setting("DODO_PAYMENTS_WEBHOOK_KEY"), environment });
+  return new DodoPayments({
+    bearerToken: setting("DODO_PAYMENTS_API_KEY"),
+    webhookKey: setting("DODO_PAYMENTS_WEBHOOK_KEY"),
+    environment,
+    ...(fetchFn ? { fetch: fetchFn } : {}),
+  });
 }
 
-/** Top-ups' payment provider, on Dodo. */
-export function dodoPayments(): Payments {
-  const dodo = client();
+/** Top-ups' payment provider, on Dodo. Tests pass `fetch` to see what's sent. */
+export function dodoPayments(options: { fetch?: typeof fetch } = {}): Payments {
+  const dodo = client(options.fetch);
   const product = setting("DODO_TOP_UP_PRODUCT_ID");
   return {
     async createCheckout({ topUpId, amountCents, email, returnUrl }) {
@@ -29,7 +34,10 @@ export function dodoPayments(): Payments {
         customer: { email },
         metadata: { top_up_id: topUpId },
         return_url: returnUrl,
-        feature_flags: { allow_discount_code: false },
+        // Balances are US dollars, and a top-up is credited only when it was paid in them (TopUps), so the buyer
+        // can't switch the checkout to another currency.
+        billing_currency: "USD",
+        feature_flags: { allow_discount_code: false, allow_currency_selection: false },
       });
       if (!session.checkout_url) throw new Error(`Dodo made checkout ${session.session_id} without a page`);
       return { sessionId: session.session_id, url: session.checkout_url };

@@ -1,6 +1,7 @@
 export type CloudErrorCode =
   | "not-set-up"
   | "already-set-up"
+  | "image-outdated"
   | "setup-incomplete"
   | "busy"
   | "sign-in"

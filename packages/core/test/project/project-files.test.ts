@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import {
   CloudError,
+  IMAGE_VERSION,
   CloudProjects,
   formatProjectFiles,
   formatProjectPlan,
@@ -20,7 +21,7 @@ import { FakeAlarm, FakeClock, FakeImages, FakeJobMachines, FakeNetwork, FakeSce
 
 /* Files from the user's computer: a project started from a .blend and the files it uses, and files uploaded later. */
 
-const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready" };
+const READY: GpuImage = { id: "ami-gpu", name: "rendr-gpu", state: "ready", version: IMAGE_VERSION };
 
 function world() {
   const clock = new FakeClock();

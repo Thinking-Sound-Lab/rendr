@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-import { ApiKeys, CloudError, GPU_PATHS, MACHINE_CREDENTIALS_PATH, partPlan, STORAGE_PROXY_ADDRESS, VERSION_HEADER } from "@rendr/core";
+import { ApiKeys, CloudError, GPU_PATHS, IMAGE_VERSION, MACHINE_CREDENTIALS_PATH, partPlan, STORAGE_PROXY_ADDRESS, VERSION_HEADER } from "@rendr/core";
 
 import { MemoryAccountStore } from "../../core/test/account/fakes.ts";
 import { FakeClock } from "../../core/test/cloud/fakes.ts";
@@ -123,6 +123,40 @@ test("storage stops at the customer's quota, counted again before refusing", asy
   // The count drifted high (files deleted by lifecycle rules): a fresh count lets it through.
   await store.setStoredBytes(MIA, 5000);
   assert.equal((await call(mia, GPU_PATHS.uploadWhole, { key: "projects/p-1/c", size: 300 })).status, 200);
+});
+
+test("whole-file upload addresses count until they're used or run out, so they can't be collected past the quota", async () => {
+  const MiB = 1024 * 1024;
+  const { call, person, store, clock, cloud } = world({ storageQuotaBytes: 40 * MiB });
+  const mia = await person(MIA, 20 * DOLLARS);
+  const ask = (name: string) => call(mia, GPU_PATHS.uploadWhole, { key: `projects/p-1/${name}`, size: 16 * MiB });
+
+  assert.equal((await ask("a")).status, 200);
+  assert.equal((await ask("b")).status, 200);
+  const third = await ask("c");
+  assert.deepEqual([third.status, third.body.code], [429, "storage-quota"], "the recount before refusing still counts the unused addresses");
+  const big = await call(mia, GPU_PATHS.uploadWhole, { key: "projects/p-1/big", size: 16 * MiB + 1 });
+  assert.deepEqual([big.status, big.body.code], [400, "invalid"], "a file over one part goes in parts");
+
+  // One address is used: the file counts once, not as a file and an address.
+  cloud.storage.objects.set(`projects/${MIA}/p-1/a`, { body: Buffer.alloc(16 * MiB), etag: '"a"', modified: new Date(clock.now()) });
+  await store.setStoredBytes(MIA, 10 ** 12);
+  assert.equal((await ask("c")).status, 429, "a: 16 MiB stored, b: 16 MiB not used yet, c: 16 MiB more is over 40");
+
+  // Once the addresses have run out, the one never used counts for nothing, and its record goes.
+  clock.time += 61 * 60_000;
+  await store.setStoredBytes(MIA, 10 ** 12);
+  assert.equal((await ask("c")).status, 200);
+  assert.equal((await store.uploadsSince(MIA, 0)).filter((one) => one.uploadId.startsWith("put:")).length, 1, "only c's address is left");
+});
+
+test("a request with malformed parts is refused as invalid, not as a server failure", async () => {
+  const { call, person } = world();
+  const mia = await person(MIA, 20 * DOLLARS);
+  for (const parts of [[null], [7], [[]], "parts"]) {
+    const answer = await call(mia, GPU_PATHS.uploadComplete, { key: "projects/p-1/x", size: 20 * 1024 * 1024, uploadId: "up-1", parts });
+    assert.deepEqual([answer.status, answer.body.code], [400, "invalid"], JSON.stringify(parts));
+  }
 });
 
 test("presigned uploads are signed for their exact size, and parts for their checksum, sent as a header", async () => {
@@ -283,6 +317,36 @@ test("a customer lists and deletes only their own machines", async () => {
   assert.equal(cloud.machines[0]!.state, "pending");
   assert.equal((await call(mia, GPU_PATHS.terminate, { kind: "job", id })).status, 200);
   assert.equal(cloud.machines[0]!.state, "terminated");
+});
+
+test("a machine started a moment ago can be deleted before EC2 lists it, but only by its customer", async () => {
+  const { call, person, cloud } = world();
+  const mia = await person(MIA, 50 * DOLLARS);
+  const leo = await person(LEO, 50 * DOLLARS);
+  const { id } = (await call(mia, GPU_PATHS.launch, job())).body;
+  cloud.unlisted.add(id);
+  assert.deepEqual((await call(leo, GPU_PATHS.terminate, { kind: "job", id })).body.code, "not-found");
+  assert.deepEqual((await call(mia, GPU_PATHS.terminate, { kind: "gpu", id })).body.code, "not-found", "it's a job machine");
+  assert.equal(cloud.machines[0]!.state, "pending");
+  assert.equal((await call(mia, GPU_PATHS.terminate, { kind: "job", id })).status, 200);
+  assert.equal(cloud.machines[0]!.state, "terminated");
+});
+
+test("a start refused for its script's size reserves nothing", async () => {
+  const { call, person, store } = world();
+  const mia = await person(MIA, 50 * DOLLARS);
+  const big = await call(mia, GPU_PATHS.launch, job({ startupScript: `#!/bin/bash\n${"x".repeat(16 * 1024)}` }));
+  assert.deepEqual([big.status, big.body.code], [400, "invalid"]);
+  assert.deepEqual(await store.openMachines(), [], "so it doesn't hold the customer's room under the cap");
+});
+
+test("machines start only from an image made for what they rely on", async () => {
+  const { call, person, cloud } = world();
+  const mia = await person(MIA, 50 * DOLLARS);
+  cloud.imageList = [{ id: "ami-old", name: "rendr-gpu-old", state: "ready", version: IMAGE_VERSION - 1 }];
+  const refused = await call(mia, GPU_PATHS.launch, job());
+  assert.deepEqual([refused.status, refused.body.code], [503, "not-set-up"]);
+  assert.deepEqual(cloud.launches, []);
 });
 
 test("the meter charges by the second, once however often or at once it runs", async () => {

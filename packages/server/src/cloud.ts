@@ -8,6 +8,9 @@ import type { DefaultNetwork, IdleAlarm, ImageStore, JobStorage, SentPart, Setup
 export type InstanceState = "pending" | "running" | "stopping" | "shutting-down" | "stopped" | "terminated";
 
 /** A machine rendr started for a customer, as EC2 lists it, terminated ones included while EC2 still lists them. */
+/** How long a presigned upload (a whole file, or a part) can be used. Whole-file reservations count until then. */
+export const UPLOAD_PRESIGN_SECONDS = 3600;
+
 export interface CloudInstance {
   id: string;
   type: string;

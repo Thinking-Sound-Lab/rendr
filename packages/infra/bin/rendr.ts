@@ -1,9 +1,17 @@
+import { readFileSync } from "node:fs";
+
 import { App } from "aws-cdk-lib";
 
+import { CiStack } from "../lib/ci-stack.ts";
 import { GpuStack } from "../lib/gpu-stack.ts";
 
 /*
- * cdk deploy -c domain=gpu.rendr.example -c siteUrl=https://rendr.example -c supabaseUrl=https://abcd.supabase.co
+ * rendr's production, as committed in production.json (what .github/workflows/release.yml deploys):
+ *   cdk deploy RendrGpu -c config=production [-c version=0.1.2]
+ *   cdk deploy RendrCi -c config=production      (once, with an admin sign-in: GitHub's deploy role)
+ *
+ * Or every setting by hand, each -c overriding the config's:
+ *   cdk deploy -c domain=gpu.rendr.example -c siteUrl=https://rendr.example -c supabaseUrl=https://abcd.supabase.co
  *
  * Optional:
  *   -c certificateArn=arn:aws:acm:...   otherwise the stack requests one, validated by DNS
@@ -12,12 +20,24 @@ import { GpuStack } from "../lib/gpu-stack.ts";
  *   -c region=us-east-1   the default
  *   -c vpcId=vpc-...   the default VPC, otherwise looked up; with availabilityZones and
  *   -c publicSubnetIds=subnet-1,subnet-2 (one per zone, in order) too, nothing is looked up
+ *   -c version=0.1.2   the release, which the server reports (/health)
+ *   -c githubRepository=owner/name -c githubEnvironment=production [-c githubOidcProviderArn=...]   adds RendrCi
  */
 
 const app = new App();
 
+/** A config file beside this folder's package.json, named by -c config=<name>: its settings are the defaults. */
+function config(): Record<string, unknown> {
+  const name: unknown = app.node.tryGetContext("config");
+  if (name === undefined || name === null || name === "") return {};
+  if (typeof name !== "string" || !/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`-c config= takes a name like production, not ${String(name)}`);
+  return JSON.parse(readFileSync(new URL(`../${name}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+}
+
+const defaults = config();
+
 function context(name: string): string | undefined {
-  const value: unknown = app.node.tryGetContext(name);
+  const value: unknown = app.node.tryGetContext(name) ?? defaults[name];
   return value === undefined || value === null || value === "" ? undefined : String(value);
 }
 
@@ -46,6 +66,18 @@ new GpuStack(app, "RendrGpu", {
   vpcId: context("vpcId"),
   availabilityZones: list("availabilityZones"),
   publicSubnetIds: list("publicSubnetIds"),
+  version: context("version"),
 });
+
+const repository = context("githubRepository");
+if (repository) {
+  new CiStack(app, "RendrCi", {
+    env: { account, region },
+    description: "The role GitHub Actions deploys rendr with",
+    repository,
+    environment: context("githubEnvironment") ?? "production",
+    oidcProviderArn: context("githubOidcProviderArn"),
+  });
+}
 
 app.synth();

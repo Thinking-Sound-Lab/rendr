@@ -22,6 +22,7 @@ const SETTINGS: GpuServerSettings = {
   downloadBytesPerDay: 100_000,
   bucket: "rendr-data-1-us-east-1",
   region: "us-east-1",
+  version: "0.1.7",
 };
 const MIA = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 const LEO = "0a1b2c3d-4e5f-4061-8728-394a5b6c7d8e";
@@ -57,7 +58,7 @@ function job(overrides: Record<string, unknown> = {}) {
 
 test("health answers without a key; everything else needs one, from a command that isn't too old", async () => {
   const { server, send, person } = world();
-  assert.equal(await (await server.handle(new Request("https://gpu.test/health"))).text(), "ok");
+  assert.equal(await (await server.handle(new Request("https://gpu.test/health"))).text(), "ok 0.1.7", "and which release it is");
   const anonymous = await send(GPU_PATHS.list, { prefix: "projects/" }, {});
   assert.deepEqual([anonymous.status, anonymous.body.code], [401, "sign-in"]);
   const token = await person(MIA, 0);

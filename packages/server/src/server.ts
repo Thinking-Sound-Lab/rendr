@@ -54,6 +54,7 @@ export type GpuServerSettings = Pick<
   | "downloadBytesPerDay"
   | "bucket"
   | "region"
+  | "version"
 >;
 
 export interface GpuServerDeps {
@@ -167,7 +168,8 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
 
   async function handle(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === GPU_PATHS.health && request.method === "GET") return new Response("ok");
+    // Says which release answered: the load balancer checks only that it's 200.
+    if (path === GPU_PATHS.health && request.method === "GET") return new Response(`ok ${settings.version}`);
     try {
       if (request.method !== "POST") throw new CloudError("not-found", `rendr's GPU server takes POSTs, not ${request.method}.`);
       return Response.json((await route(path, request, await readBody(request))) ?? {}, { headers: { "cache-control": "no-store" } });

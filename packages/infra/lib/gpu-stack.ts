@@ -70,6 +70,8 @@ export interface GpuStackProps extends StackProps {
   availabilityZones?: string[];
   /** The VPC's public subnets in `availabilityZones`, in that order. With vpcId and the zones, nothing is looked up. */
   publicSubnetIds?: string[];
+  /** The release being deployed (the vX.Y.Z tag without the v), which the server reports. Each one starts new tasks. */
+  version?: string;
 }
 
 export class GpuStack extends Stack {
@@ -200,6 +202,7 @@ export class GpuStack extends Stack {
         RENDR_SITE_URL: props.siteUrl,
         SUPABASE_URL: props.supabaseUrl,
         PORT: String(PORT),
+        ...(props.version ? { RENDR_VERSION: props.version } : {}),
       },
       secrets: {
         SUPABASE_SECRET_KEY: ContainerSecret.fromSecretsManager(supabaseSecret),

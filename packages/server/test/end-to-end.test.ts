@@ -29,6 +29,7 @@ const SETTINGS: GpuServerSettings = {
   downloadBytesPerDay: 10 ** 12,
   bucket: "rendr-data-1-us-east-1",
   region: "us-east-1",
+  version: "dev",
 };
 
 async function world(balanceMicros = 50_000_000) {

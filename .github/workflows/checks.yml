@@ -1,0 +1,58 @@
+# Everything a change must pass before it reaches main: every pull request runs it (main's branch protection requires
+# the "checks" job), and the release workflow runs it again on main before deploying anything.
+name: checks
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same pull request replaces the run under way. Called by the release, each run is its own.
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # The desktop app is type-checked, not run: its Electron download isn't needed.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Tests
+        # Blender's integration tests skip: there's no Blender here.
+        run: pnpm test
+
+      - name: Build the GPU server
+        run: pnpm server:build
+
+      - name: Build the website
+        run: pnpm site:build
+        env:
+          # The build needs an address for links; the deploy sets the real one.
+          RENDR_SITE_URL: https://rendr.example
+
+      - name: Synthesize the AWS stacks
+        # Production's settings (packages/infra/production.json) name everything, so nothing is looked up in AWS.
+        run: pnpm --filter @rendr/infra exec cdk synth -c config=production --quiet

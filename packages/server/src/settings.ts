@@ -33,6 +33,8 @@ export interface ServerSettings {
   downloadBytesPerDay: number;
   /** HTTP port. PORT, default 8080 */
   port: number;
+  /** The release this server is (the vX.Y.Z tag without the v), set by the deploy. RENDR_VERSION, default "dev" */
+  version: string;
 }
 
 const GB = 1024 ** 3;
@@ -72,5 +74,6 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): ServerSettin
     storageQuotaBytes: number(env, "RENDR_STORAGE_QUOTA_GB", 100) * GB,
     downloadBytesPerDay: number(env, "RENDR_DOWNLOAD_GB_PER_DAY", 50) * GB,
     port: number(env, "PORT", 8080),
+    version: env.RENDR_VERSION || "dev",
   };
 }

@@ -1,0 +1,118 @@
+# Every merge to main is a release. After the checks pass again on main, one job, in order:
+#   1. picks the version (packages/cli/scripts/next-version.ts) and tags the commit vX.Y.Z;
+#   2. applies new database migrations (supabase/migrations) to production;
+#   3. stops if rendr's GPU image is older than this release's machines need (making one costs money: the admin runs
+#      `rendr gpu setup --update --yes`, then re-runs this workflow);
+#   4. deploys the GPU server (the RendrGpu stack), which reports the version at /health;
+#   5. deploys the website on Vercel, whose footer shows the version (Vercel itself doesn't deploy main: vercel.json);
+#   6. builds and publishes the rendr command at the version;
+#   7. publishes a GitHub release with the merged pull requests.
+# A step that fails stops the rest; the version is used up either way, so the next run is the next version.
+# Setup it needs (once): packages/infra/README.md, "Releases from GitHub".
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One release at a time, in order; one under way is never cancelled halfway.
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    name: release
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: https://rendr.thinkingsoundlab.com
+    permissions:
+      contents: write # the version's tag and GitHub release
+      id-token: write # AWS's deploy role (rendr-github-deploy), by OIDC
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      AWS_REGION: us-east-1
+      SITE_URL: https://rendr.thinkingsoundlab.com
+      GPU_URL: https://gpu.thinkingsoundlab.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags, for the version
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Version
+        id: version
+        run: |
+          version="$(node packages/cli/scripts/next-version.ts)"
+          git tag "v$version" "$GITHUB_SHA"
+          git push origin "v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "## rendr $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Database migrations
+        run: npx -y supabase@3.3.0 db push --remote="$SUPABASE_DB_URL" --yes
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+      - name: Check the GPU image
+        run: node packages/server/scripts/check-image.ts
+
+      - uses: docker/setup-qemu-action@v3 # the server's image is ARM64
+
+      - name: GPU server
+        run: |
+          pnpm server:build
+          pnpm --filter @rendr/infra exec cdk deploy RendrGpu -c config=production -c version="$VERSION" --require-approval never
+          echo "GPU server: $(curl -fsS --retry 5 --retry-delay 10 "$GPU_URL/health")" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+
+      - name: Website
+        run: |
+          npx -y vercel@61.0.0 deploy --prod --yes --token "$VERCEL_TOKEN" --build-env RENDR_RELEASE="$VERSION" --env RENDR_RELEASE="$VERSION"
+          echo "Website: $SITE_URL" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+
+      - name: rendr command
+        run: |
+          RENDR_RELEASE_VERSION="$VERSION" RENDR_API_URL="$SITE_URL" RENDR_GPU_URL="$GPU_URL" pnpm cli:build --all
+          pnpm cli:release --yes
+          echo "rendr command: $(curl -fsS "$SITE_URL/api/version")" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+
+      - name: GitHub release
+        run: gh release create "v$VERSION" --title "rendr $VERSION" --generate-notes --verify-tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

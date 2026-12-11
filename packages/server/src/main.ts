@@ -74,7 +74,7 @@ const listener = createServer((incoming, outgoing) => void respond(incoming, out
 // Longer than the ALB's idle timeout, so the load balancer, not Node, closes idle connections.
 listener.keepAliveTimeout = 125_000;
 listener.headersTimeout = 126_000;
-listener.listen(settings.port, () => console.log(`rendr: GPU server on :${settings.port}`));
+listener.listen(settings.port, () => console.log(`rendr: GPU server ${settings.version} on :${settings.port}`));
 
 every(METER_MS, "metering", async () => {
   const report = await server.meter.once();

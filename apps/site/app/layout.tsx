@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
+import { SiteAnalytics } from "../components/site-analytics";
 import { siteOrigin } from "../lib/site";
 import "./globals.css";
 
@@ -30,6 +31,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     // Links in metadata (the share image, canonical) are made absolute with the site's own address, never the request's.
     metadataBase: new URL(await siteOrigin()),
+    // Device approval links can contain a sign-in code. Keep it out of referrers.
+    referrer: "strict-origin",
     title: "rendr · cloud GPUs your agent can run",
     description: "Rent NVIDIA GPUs with Blender ready, run by your AI agent and billed by the second.",
   };
@@ -38,7 +41,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteAnalytics />
+      </body>
     </html>
   );
 }

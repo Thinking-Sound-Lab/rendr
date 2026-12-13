@@ -28,6 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
+      updated="December 13, 2026"
       contents={contents}
       summary={
         <p>
@@ -67,6 +68,11 @@ export default function PrivacyPage() {
             make.
           </li>
           <li>
+            <b>Website visits.</b> We use Vercel Web Analytics to count visitors and see which pages they visit. Reports include the page
+            path, referring site, approximate location, browser and device type. We remove query strings and fragments from page URLs
+            before sending them to analytics.
+          </li>
+          <li>
             <b>Technical information.</b> Like most websites, our servers and hosting providers log requests, including IP addresses and browser
             or command versions. Our sign-in provider keeps records of sign-ins.
           </li>
@@ -80,7 +86,7 @@ export default function PrivacyPage() {
             Your sign-in to Claude, Codex or any other agent, or your conversations with it. We only receive what your agent sends rendr through
             the rendr command, such as commands, scripts and files.
           </li>
-          <li>Advertising or analytics trackers. The site uses no tracking cookies.</li>
+          <li>Advertising identifiers. The site uses no tracking cookies.</li>
         </ul>
       </Section>
 
@@ -108,7 +114,7 @@ export default function PrivacyPage() {
             <b>Amazon Web Services</b>: the GPU machines, file storage and the server that runs them, in the United States (us-east-1).
           </li>
           <li>
-            <b>Vercel</b>: hosts this website.
+            <b>Vercel</b> hosts this website and provides cookieless traffic reports.
           </li>
           <li>
             <b>Dodo Payments</b>: the merchant of record for top-ups. It handles payment, tax and receipts under its own privacy policy.

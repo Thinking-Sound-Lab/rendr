@@ -6,8 +6,6 @@ import { Header } from "./header";
 /** Who runs rendr, and where to write: the legal pages name both. */
 export const OPERATOR = "Thinking Sound Lab";
 export const CONTACT = "support@thinkingsoundlab.com";
-/** When the Terms and Privacy Policy last changed. Change it with them. */
-export const LEGAL_UPDATED = "December 10, 2026";
 
 export function Contact() {
   return <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
@@ -26,11 +24,13 @@ export function Section({ id, title, children }: { id: string; title: string; ch
 /** A legal page in the site's look: a tall title, the date it changed, a plain summary, contents, then the sections. */
 export function LegalPage({
   title,
+  updated,
   summary,
   contents,
   children,
 }: {
   title: string;
+  updated: string;
   summary: ReactNode;
   contents: { id: string; title: string }[];
   children: ReactNode;
@@ -45,7 +45,7 @@ export function LegalPage({
         <div className="wrap legal-grid">
           <div className="legal-head">
             <h1>{title}</h1>
-            <p className="legal-updated">Last updated {LEGAL_UPDATED}</p>
+            <p className="legal-updated">Last updated {updated}</p>
             <div className="legal-summary">{summary}</div>
           </div>
           <nav className="legal-contents" aria-label="On this page">

@@ -152,4 +152,8 @@ export {
 } from "./project/tasks.ts";
 
 // Skills every agent gets
+export { ANIMATION_RESOURCES, readGuide } from "./toolbox/guide.ts";
 export { prepareToolbox, SKILL_SOURCES, TOOLBOX_DIR, type SkillSource, type Toolbox, type ToolboxOptions } from "./toolbox/skills.ts";
+
+export { AUDIO_KINDS, audioRequest, NARRATORS, ProductionAudio, type AudioRequest, type AudioResult, type NarrationProfile, type Narrator, type Voice, type VoiceCatalog } from "./production/audio.ts";
+export { Productions, MAX_SHOTS, SPECIALISTS, type Specialist, type Decision as ProductionDecision } from "./production/productions.ts";

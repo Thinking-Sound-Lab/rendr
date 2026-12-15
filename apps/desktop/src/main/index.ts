@@ -35,7 +35,14 @@ let window: BrowserWindow | null = null;
 const pathReady = loadLoginShellPath();
 const tools = rendrToolsAt(join(repoRoot, "packages", "mcp", "src", "main.ts"));
 // The skills both agents get. The first launch downloads Remotion's and HyperFrames'; later ones only check.
-const toolbox = prepareToolbox({ bundled: { rendr: join(repoRoot, "packages", "cli", "skill") } }).then(
+const cliDir = join(repoRoot, "packages", "cli");
+const toolbox = prepareToolbox({
+  bundled: {
+    rendr: join(cliDir, "skill"),
+    "rendr-gpu": join(cliDir, "skills", "rendr-gpu"),
+    "rendr-animation": join(cliDir, "skills", "rendr-animation"),
+  },
+}).then(
   (box) => {
     for (const problem of box.problems) console.warn(problem);
     return box;

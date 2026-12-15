@@ -1,11 +1,15 @@
-import { MAX_VCPUS_PER_CUSTOMER } from "@rendr/core";
+import { MAX_VCPUS_PER_CUSTOMER, NARRATORS, type Narrator } from "@rendr/core";
+
+import type { ElevenLabsConfig } from "./elevenlabs.ts";
 
 /*
  * The GPU server's settings, from its environment. packages/infra sets them on the ECS task; `pnpm server` reads them
- * from the shell. Everything has a default except what can't be guessed.
+ * from packages/server/.env or the shell. Everything has a default except what can't be guessed.
  */
 
 export interface ServerSettings {
+  elevenLabs?: ElevenLabsConfig;
+  audioDailyLimit?: number;
   /** AWS region of rendr's machines and bucket. RENDR_REGION */
   region: string;
   /** rendr's data bucket, made by packages/infra: rendr-data-<account>-<region>. RENDR_DATA_BUCKET */
@@ -58,8 +62,44 @@ function number(env: NodeJS.ProcessEnv, name: string, fallback: number): number 
   return value;
 }
 
+function elevenLabsSettings(env: NodeJS.ProcessEnv): ElevenLabsConfig | undefined {
+  // Read the whole secret so deployments with the original two fields still work.
+  // Do not include JSON parse errors or untrusted field values in startup logs.
+  let data: unknown;
+  try {
+    data = env.RENDR_ELEVENLABS_CONFIG ? JSON.parse(env.RENDR_ELEVENLABS_CONFIG) : {
+      apiKey: env.ELEVENLABS_API_KEY, voiceId: env.RENDR_ELEVENLABS_VOICE_ID,
+      voices: env.RENDR_ELEVENLABS_VOICES?.trim() ? JSON.parse(env.RENDR_ELEVENLABS_VOICES) : undefined,
+    };
+  } catch {
+    throw new Error("The ElevenLabs configuration and voice map must be valid JSON objects.");
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid ElevenLabs configuration.");
+  const raw = data as Record<string, unknown>;
+  const apiKey = typeof raw.apiKey === "string" ? raw.apiKey.trim() : "";
+  const voiceId = typeof raw.voiceId === "string" ? raw.voiceId.trim() : "";
+  const validId = (id: unknown): id is string => typeof id === "string" && id !== "disabled" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+  if (!apiKey || apiKey === "disabled" || !validId(voiceId)) return undefined;
+  if (raw.voices === undefined) return { apiKey, voiceId };
+  if (!raw.voices || typeof raw.voices !== "object" || Array.isArray(raw.voices)) throw new Error("Expected a Rendr voice map.");
+  const voices: Partial<Record<Narrator, string>> = {};
+  const used = new Set<string>();
+  for (const [style, id] of Object.entries(raw.voices)) {
+    if (!Object.hasOwn(NARRATORS, style) || !validId(id) || used.has(id)) {
+      throw new Error("Each configured Rendr narrator needs a supported style and a distinct voice ID.");
+    }
+    voices[style as Narrator] = id;
+    used.add(id);
+  }
+  return { apiKey, voiceId, voices };
+}
+
 export function loadSettings(env: NodeJS.ProcessEnv = process.env): ServerSettings {
+  const audioDailyLimit = number(env, "RENDR_AUDIO_DAILY_LIMIT", 10);
+  if (!Number.isSafeInteger(audioDailyLimit)) throw new Error("RENDR_AUDIO_DAILY_LIMIT must be a whole number.");
   return {
+    elevenLabs: elevenLabsSettings(env),
+    audioDailyLimit,
     region: env.RENDR_REGION || "us-east-1",
     bucket: required(env, "RENDR_DATA_BUCKET"),
     machineRoleArn: required(env, "RENDR_MACHINE_ROLE_ARN"),

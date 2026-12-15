@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { ApiKeys, CloudError, createGpu, DEFAULT_CONFIG, GpuApi, RendrStorage, STORAGE_PROXY_ADDRESS } from "@rendr/core";
+import { ApiKeys, CloudError, createGpu, DEFAULT_CONFIG, GPU_PATHS, GpuApi, ProductionAudio, RendrStorage, STORAGE_PROXY_ADDRESS } from "@rendr/core";
 
 import { MemoryAccountStore } from "../../core/test/account/fakes.ts";
 import { FakeClock } from "../../core/test/cloud/fakes.ts";
@@ -32,11 +32,12 @@ const SETTINGS: GpuServerSettings = {
   version: "dev",
 };
 
-async function world(balanceMicros = 50_000_000) {
+async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audioDailyLimit = 10, voices?: NonNullable<GpuServerSettings["elevenLabs"]>["voices"]) {
   const clock = new FakeClock();
   const store = new MemoryAccountStore();
   const cloud = new FakeCloud(clock);
-  const server = createGpuServer({ store, cloud, clock, settings: SETTINGS, log: () => {} });
+  const settings = audioFetch ? { ...SETTINGS, elevenLabs: { apiKey: "private-rendr-test-key", voiceId: "RendrVoice", voices }, audioDailyLimit } : SETTINGS;
+  const server = createGpuServer({ store, cloud, clock, settings, audioFetch, log: () => {} });
   store.accounts.set(MIA, { userId: MIA, email: "mia@example.com", balanceMicros });
   const { token } = await new ApiKeys({ store, clock }).create(MIA, "rendr on test");
   let failPart: number | undefined;
@@ -56,8 +57,9 @@ async function world(balanceMicros = 50_000_000) {
   };
   const account = { withKey: <T>(call: (key: string) => Promise<T>) => call(token) };
   const gpu = createGpu({ ...DEFAULT_CONFIG, gpuUrl: SETTINGS.publicUrl, machine: "g6.xlarge" }, { account, fetch: fetchFn });
-  const storage = new RendrStorage(new GpuApi({ gpuUrl: SETTINGS.publicUrl, account, fetch: fetchFn }), fetchFn);
-  return { clock, store, cloud, server, gpu, storage, parts, failNextPart: (number: number) => (failPart = number) };
+  const api = new GpuApi({ gpuUrl: SETTINGS.publicUrl, account, fetch: fetchFn });
+  const storage = new RendrStorage(api, fetchFn);
+  return { clock, store, cloud, server, gpu, storage, api, parts, failNextPart: (number: number) => (failPart = number) };
 }
 
 test("a project starts on the server: its records in the customer's folder, its machine tagged and alarmed", async () => {
@@ -115,4 +117,207 @@ test("a big upload stopped part way carries on from the parts S3 kept, and downl
   await storage.download("projects/p-1/files/fluid.vdb", target);
   assert.ok(readFileSync(target).equals(content));
   assert.equal(store.downloads.get(MIA)?.bytes, content.length - 1000, "only what was left to fetch is counted");
+});
+
+test("production handoffs persist in the customer's own folder without starting a machine", async () => {
+  const { gpu, cloud, storage } = await world(0);
+  const { productionId, revision } = await gpu.productions.start({ prompt: "A watch", humans: false, narration: false, sound: false });
+  const position = { productionId, revision, stage: "script" };
+  const race = await Promise.allSettled([1, 2].map(() => gpu.productions.change(position, { action: "claim" })));
+  assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal((await gpu.productions.status(productionId)).phase, "working");
+  assert.ok(cloud.storage.objects.has(`projects/${MIA}/productions/${productionId}.json`));
+  assert.equal((await storage.list("projects/productions/")).length, 1);
+  assert.equal(cloud.launches.length, 0);
+});
+
+const audioBrief = { prompt: "Private details of a watch", humans: false, narration: true, sound: true };
+
+test("Rendr provides the ElevenLabs voice and key, aligns narration and reuses one private take", async (t) => {
+  const calls: Request[] = [];
+  const mp3 = Buffer.from("ID3voice");
+  const { gpu, api, cloud, store, server, clock } = await world(1_000_000, async (input, init) => {
+    calls.push(new Request(input, init));
+    return Response.json({
+      audio_base64: mp3.toString("base64"),
+      alignment: {
+        characters: [..."Hi all"],
+        character_start_times_seconds: [0, 0.1, 0.2, 0.3, 0.4, 0.5],
+        character_end_times_seconds: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+      },
+    });
+  }, 1);
+  const dir = mkdtempSync(join(tmpdir(), "rendr-speech-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const audio = new ProductionAudio(api, dir);
+  assert.deepEqual((await audio.voices()).voices.map((v) => v.voice), ["default"]);
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  const request = { productionId, kind: "narration", text: "Hi all" } as const;
+  await assert.rejects(audio.generate(request), /claimed narration/);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  await assert.rejects(api.call(GPU_PATHS.audio, { ...request, kind: "music", seconds: 4 }), /claimed sound/);
+  await assert.rejects(api.call(GPU_PATHS.audio, { ...request, seconds: 1 }), /Omit seconds/);
+  const race = await Promise.allSettled([audio.generate(request), audio.generate(request)]);
+  const first = race.find((r) => r.status === "fulfilled");
+  assert.ok(first, JSON.stringify(race));
+  const take = first.value;
+  assert.deepEqual(readFileSync(take.file), mp3);
+  assert.equal(take.wordCount, 2);
+  assert.deepEqual(JSON.parse(readFileSync(take.wordsFile!, "utf8")), [
+    { w: "Hi", start: 0, end: 0.2 }, { w: "all", start: 0.3, end: 0.6 },
+  ]);
+  writeFileSync(take.file, "local edit");
+  const replay = await audio.generate(request);
+  assert.deepEqual(readFileSync(replay.file), mp3);
+  assert.equal(readFileSync(take.file, "utf8"), "local edit");
+  await assert.rejects(audio.generate({ ...request, text: "more" }), /daily audio limit/);
+  const other = "66b4a8a7-bb9f-426f-94b4-60a13e0ca514";
+  store.accounts.set(other, { userId: other, email: "other@example.com", balanceMicros: 50_000_000 });
+  const { token } = await new ApiKeys({ store, clock }).create(other, "test");
+  for (const key of ["", token]) {
+    const response = await server.handle(new Request(SETTINGS.publicUrl + GPU_PATHS.audio, {
+      method: "POST", headers: { authorization: "Bearer " + key }, body: JSON.stringify(request),
+    }));
+    assert.equal((await response.json()).code, key ? "not-found" : "sign-in");
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.url, "https://api.elevenlabs.io/v1/text-to-speech/RendrVoice/with-timestamps?output_format=mp3_44100_128");
+  assert.equal(calls[0]!.headers.get("xi-api-key"), "private-rendr-test-key");
+  assert.equal(calls[0]!.redirect, "error");
+  assert.deepEqual(await calls[0]!.json(), { text: "Hi all", model_id: "eleven_v4" });
+  for (const { body } of cloud.storage.objects.values()) assert.ok(!body.includes("private-rendr-test-key"));
+  assert.equal((await store.account(MIA))?.balanceMicros, 1_000_000);
+  assert.equal(cloud.launches.length, 0);
+});
+
+test("Rendr audio fails closed and keeps provider authentication errors separate from Rendr sign-in", async () => {
+  let calls = 0;
+  const fail: typeof fetch = async () => {
+    calls++;
+    return new Response("private-rendr-test-key", { status: 401 });
+  };
+  for (const [balance, provider, expected] of [
+    [1, undefined, /not enabled/], [0, fail, /funded/], [1, fail, /couldn't complete/],
+  ] as const) {
+    const { api, gpu } = await world(balance, provider);
+    const { productionId, revision } = await gpu.productions.start(audioBrief);
+    await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+    const input = { productionId, kind: "narration", text: "Hi", apiKey: "ignored" };
+    await assert.rejects(api.call(GPU_PATHS.audio, input), (error) => {
+      assert.ok(error instanceof CloudError && error.code !== "sign-in");
+      assert.doesNotMatch(error.message, /private-rendr-test-key/);
+      assert.match(error.message, expected);
+      return true;
+    });
+    if (provider && balance) await assert.rejects(api.call(GPU_PATHS.audio, input), /requested recently/);
+  }
+  assert.equal(calls, 1);
+});
+
+test("post-production generates effects and music, sharing a daily allowance across midnight retries", async () => {
+  const attempts: string[] = [];
+  const { api, clock, gpu } = await world(100_000, async (input, init) => {
+    attempts.push(new URL(new Request(input, init).url).pathname);
+    return attempts.length === 1 ? new Response(null, { status: 503 }) : new Response("ID3music");
+  }, 1);
+  const { productionId } = await gpu.productions.start({ ...audioBrief, narration: false });
+  for (const stage of ["script", "assets", "shot-1-animation", "continuity", "render", "sound"]) {
+    const position = { productionId, stage };
+    const { revision } = await gpu.productions.status(productionId);
+    const active = await gpu.productions.change({ ...position, revision }, { action: "claim" });
+    if (stage === "sound") break;
+    const handoffs = active.next!.checkpoints.map(({ stage }) => ({
+      stage, result: "test", artifact: "test.json", shots: stage === "storyboard" ? 1 : undefined,
+    }));
+    const review = await gpu.productions.change({ ...position, revision: active.revision }, {
+      action: "submit_group", claim: active.claim!, handoffs,
+    });
+    await gpu.productions.change({ ...position, revision: review.revision }, { action: "approve" });
+  }
+  clock.time = Date.parse("2026-11-18T23:59:59Z");
+  const click = { productionId, kind: "effect", text: "a click", seconds: 1 };
+  const music = { productionId, kind: "music", text: "ticking", seconds: 4 };
+  await assert.rejects(api.call(GPU_PATHS.audio, click), /couldn't complete/);
+  await assert.rejects(api.call(GPU_PATHS.audio, music), /daily audio limit/);
+  clock.time += 2_000;
+  await assert.rejects(api.call(GPU_PATHS.audio, click), /requested recently/);
+  await api.call(GPU_PATHS.audio, music);
+  assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music"]);
+});
+
+test("the voice catalog exposes only available styles and keeps identical scripts separate by narrator", async (t) => {
+  const calls: string[] = [];
+  const { gpu, api } = await world(1_000_000, async (input, init) => {
+    const request = new Request(input, init);
+    calls.push(new URL(request.url).pathname);
+    assert.deepEqual(await request.json(), { text: "Hi", model_id: "eleven_v4" });
+    return Response.json({
+      audio_base64: Buffer.from("ID3take" + calls.length).toString("base64"),
+      alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
+    });
+  }, 2, { "deep-male": "RendrVoice", "energetic-female": "SecondVoice" });
+  const dir = mkdtempSync(join(tmpdir(), "rendr-catalog-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const audio = new ProductionAudio(api, dir);
+  const catalog = await audio.voices();
+  assert.equal(catalog.defaultVoice, "deep-male");
+  assert.deepEqual(catalog.voices.map((v) => v.voice), ["deep-male", "energetic-female"]);
+  assert.doesNotMatch(JSON.stringify(catalog), /RendrVoice|SecondVoice|private-rendr-test-key/);
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  const request = { productionId, kind: "narration", text: "Hi" } as const;
+  await assert.rejects(audio.generate({ ...request, voice: "calm-female" }), /unavailable/);
+  for (const extra of [{ voice: "SecondVoice" }, { voice: "__proto__" }, { voiceId: "SecondVoice" }]) {
+    await assert.rejects(api.call(GPU_PATHS.audio, { ...request, ...extra }), /production_voices/);
+  }
+  assert.equal(calls.length, 0);
+  const first = await audio.generate(request);
+  assert.equal(first.voice, "deep-male");
+  const alternate = await audio.generate({ ...request, voice: "energetic-female" });
+  assert.equal(alternate.voice, "energetic-female");
+  assert.notDeepEqual(readFileSync(first.file), readFileSync(alternate.file));
+  const replay = await audio.generate({ ...request, voice: "deep-male" });
+  assert.deepEqual(readFileSync(first.file), readFileSync(replay.file));
+  assert.deepEqual(calls, ["/v1/text-to-speech/RendrVoice/with-timestamps", "/v1/text-to-speech/SecondVoice/with-timestamps"]);
+});
+
+test("Jeremy uses the advertised v4 settings, preserves cadence and skips legacy takes", async (t) => {
+  const calls: Request[] = [];
+  const text = "One turn.\nStill nothing.\n\nThen... it spins!";
+  const profile = { model_id: "eleven_v4", voice_settings: { stability: 0.2, similarity_boost: 0.75, clone_strength: 0 } };
+  const { gpu, api, cloud } = await world(1_000_000, async (input, init) => {
+    calls.push(new Request(input, init));
+    const characters = [...text];
+    return Response.json({
+      audio_base64: Buffer.from("ID3fresh").toString("base64"),
+      alignment: {
+        characters,
+        character_start_times_seconds: characters.map((_, i) => i / 10),
+        character_end_times_seconds: characters.map((_, i) => (i + 1) / 10),
+      },
+    });
+  }, 1, { jeremy: "RendrVoice" });
+  const dir = mkdtempSync(join(tmpdir(), "rendr-jeremy-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const audio = new ProductionAudio(api, dir);
+  const catalog = await audio.voices();
+  assert.equal(catalog.defaultVoice, "jeremy");
+  assert.deepEqual(catalog.voices[0]?.profile, profile);
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  const request = { productionId, kind: "narration", text } as const;
+  const oldDigest = createHash("sha256").update(JSON.stringify([request, "RendrVoice"])).digest("hex");
+  await cloud.storage.writeIf(`jobs/audio/${MIA}/${oldDigest}.json`, JSON.stringify({ audio: "b2xk" }), undefined);
+  const take = await audio.generate({ ...request, voice: "jeremy" });
+  assert.equal(take.voice, "jeremy");
+  assert.deepEqual(take.profile, profile);
+  assert.equal(take.wordCount, 7);
+  const saved = JSON.parse(readFileSync(join(take.file, "..", "profile.json"), "utf8"));
+  assert.deepEqual(saved, { voice: "jeremy", profile });
+  const replay = await audio.generate(request);
+  assert.deepEqual(replay.profile, profile);
+  assert.equal(readFileSync(replay.file, "utf8"), "ID3fresh");
+  assert.equal(calls.length, 1);
+  assert.equal(new URL(calls[0]!.url).pathname, "/v1/text-to-speech/RendrVoice/with-timestamps");
+  assert.deepEqual(await calls[0]!.json(), { text, ...profile });
 });

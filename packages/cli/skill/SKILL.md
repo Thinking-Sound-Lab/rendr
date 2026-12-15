@@ -1,12 +1,13 @@
 ---
 name: rendr
 description: >-
-  Build a Blender scene on a cloud computer and render it on cloud GPUs rented from rendr, with the `rendr` command.
-  Use when Claude or ChatGPT should create a .blend, run Blender Python, preview a frame, render in the
-  cloud, run an open source model, or train a LoRA. Never run Blender on the local computer.
+  General Rendr account, setup, sign-in, update and CLI reference. Use rendr-gpu for specific Blender builds
+  and renders, or rendr-animation for end-to-end video production.
 ---
 
 # rendr
+
+For a full video from a prompt, follow `rendr guide animation`. For a specific asset, scene or render, follow `rendr guide gpu`.
 
 `rendr` is a command on PATH. It never prompts, prints text (or JSON with `--json`, with progress on stderr),
 and exits 0 when done, 1 when something failed or isn't ready (the message says what to do), 2 on wrong usage.

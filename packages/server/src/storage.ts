@@ -1,8 +1,8 @@
+import { canStart, hasCredits } from "@rendr/core/account";
 import { randomUUID } from "node:crypto";
 
 import {
   CloudError,
-  MIN_BALANCE_TO_START_MICROS,
   PART_BYTES,
   partPlan,
   scopeKey,
@@ -59,8 +59,10 @@ export class CustomerStorage {
 
   /** The address machines reach their files at: their storage proxy. Only for a customer who could start a machine. */
   async prepare(uid: string): Promise<{ address: string }> {
-    const balance = (await this.#store.account(uid))?.balanceMicros ?? 0;
-    if (balance < MIN_BALANCE_TO_START_MICROS) throw tooLowToStart(balance, this.#limits.siteUrl);
+    const account = await this.#store.account(uid);
+    const balance = account?.balanceMicros ?? 0;
+    if (account?.subscription && !canStart(account)) throw new CloudError("balance", "A GPU needs at least 1 monthly credit. Check Billing.");
+    if (!canStart(account)) throw tooLowToStart(balance, this.#limits.siteUrl);
     return { address: STORAGE_PROXY_ADDRESS };
   }
 
@@ -216,8 +218,10 @@ export class CustomerStorage {
 
   /** Throws unless the customer's balance is above $0: uploading, which is what fills storage, needs one. */
   async #paying(uid: string): Promise<void> {
-    const balance = (await this.#store.account(uid))?.balanceMicros ?? 0;
-    if (balance <= 0) throw nothingLeft(balance, this.#limits.siteUrl);
+    const account = await this.#store.account(uid);
+    const balance = account?.balanceMicros ?? 0;
+    if (account?.subscription && !hasCredits(account)) throw new CloudError("balance", "No monthly credits remain for uploads. Check Billing.");
+    if (!hasCredits(account)) throw nothingLeft(balance, this.#limits.siteUrl);
   }
 
   /** Counts `bytes` more as stored, or throws if that's over the quota. A count over it is made again before refusing. */

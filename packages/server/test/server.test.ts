@@ -259,6 +259,8 @@ test("a retried start gets the machine the first one started, never a second", a
   const first = (await call(mia, GPU_PATHS.launch, request)).body.id;
   const again = (await call(mia, GPU_PATHS.launch, request)).body.id;
   assert.equal(again, first);
+  const swapped = await call(mia, GPU_PATHS.launch, { ...request, machineType: "g7e.2xlarge" });
+  assert.equal(swapped.body.code, "invalid");
   assert.equal(cloud.machines.length, 1);
   const leo = await person(LEO, 50 * DOLLARS);
   assert.equal((await call(leo, GPU_PATHS.launch, request)).body.code, "invalid", "someone else's launch id");

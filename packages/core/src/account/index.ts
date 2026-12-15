@@ -48,3 +48,4 @@ export {
   type TopUpsDeps,
 } from "./top-ups.ts";
 export { checkClientVersion, isOlderVersion, isRelease, LATEST_HEADER, OLDEST_SUPPORTED_CLI, VERSION_HEADER } from "./versions.ts";
+export { PLANS, PLAN_IDS, GPU_CREDITS, isPlan, hasCredits, canStart, audioCredits, planSummary, publicPlan, type Plan, type Subscription, type PaidPeriod } from "./subscriptions.ts";

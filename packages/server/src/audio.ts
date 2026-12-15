@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { audioCredits, hasCredits } from "@rendr/core/account";
+import { createHash, randomUUID } from "node:crypto";
 import { audioRequest, CloudError, NARRATORS, Productions, scopeKey, type Narrator, type VoiceCatalog, type AccountStore, type AudioResult, type Clock } from "@rendr/core";
 
 import type { StorageBackend } from "./cloud.ts";
@@ -56,7 +57,12 @@ export class ManagedAudio {
     const cached = await storage.readVersioned(file);
     if (cached) return label(JSON.parse(cached.text));
 
-    if (((await store.account(uid))?.balanceMicros ?? 0) <= 0) {
+    const account = await store.account(uid);
+    const credits = audioCredits(request.kind, request.text, request.seconds);
+    if (account?.subscription && (account.subscription.credits < credits || !store.chargeAudio || !store.refundAudio)) {
+      throw new CloudError("balance", `This clip needs ${credits} credits. Check Billing. Nothing was generated.`);
+    }
+    if (!hasCredits(account)) {
       throw new CloudError("balance", "Rendr audio requires a funded Rendr account. No clip was generated.");
     }
     await Productions.requireAudioStage(
@@ -81,11 +87,20 @@ export class ManagedAudio {
     if (!(await storage.writeIf(ledger, JSON.stringify(attempts), current?.version))) {
       throw new CloudError("scene-not-ready", "Another audio request is in progress. Check your production before retrying.");
     }
-    const result = await new ElevenLabs({ apiKey: config.apiKey, voiceId }, this.#deps.fetch).generate({ ...content, voice });
-    if (!(await storage.writeIf(file, JSON.stringify(result), undefined))) {
-      const winner = await storage.readVersioned(file);
-      if (winner) return label(JSON.parse(winner.text));
+    const ref = randomUUID();
+    const debit = await store.chargeAudio?.(uid, credits, ref);
+    if (debit === "balance" || debit === "duplicate") throw new CloudError("balance", "Check your remaining credits. No clip was generated.");
+    try {
+      const result = await new ElevenLabs({ apiKey: config.apiKey, voiceId }, this.#deps.fetch).generate({ ...content, voice });
+      if (await storage.writeIf(file, JSON.stringify(result), undefined)) return label(result);
+    } catch (error) {
+      if (debit === "charged") await store.refundAudio!(uid, ref);
+      throw error;
     }
-    return label(result);
+    // A concurrent request published the same take. Only its winner is billable.
+    if (debit === "charged") await store.refundAudio!(uid, ref);
+    const winner = await storage.readVersioned(file);
+    if (!winner) throw new CloudError("unreachable", "Check for an existing take before retrying.");
+    return label(JSON.parse(winner.text));
   }
 }

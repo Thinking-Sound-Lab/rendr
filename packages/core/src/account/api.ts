@@ -48,7 +48,9 @@ export interface DeviceTokenRequest {
 export type DeviceTokenResponse = { status: "pending" | "slow_down" | "denied" | "expired" } | { status: "approved"; email: string };
 
 export interface MeResponse {
+  subscription?: ReturnType<typeof import("./subscriptions.ts").publicPlan>;
   email: string;
+  plansAvailable?: boolean;
   /** In millionths of a US dollar. */
   balanceMicros: number;
   /** Like "$10.00". */

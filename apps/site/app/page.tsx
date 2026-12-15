@@ -1,3 +1,4 @@
+import { PLAN_IDS, PLANS } from "@rendr/core/account";
 import type { Metadata } from "next";
 
 import { AgentPrompt } from "../components/agent-prompt";
@@ -16,8 +17,9 @@ import { Stats } from "../components/stats";
 import { agentPrompt } from "../lib/prompt";
 import { siteOrigin } from "../lib/site";
 
+const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
 const TITLE = "Blender on cloud GPUs, run by your AI agent · rendr";
-const DESCRIPTION = `Rent NVIDIA GPUs with Blender ready. Your AI agent builds, previews and renders your scene in the cloud, then switches off. From ${usd(CHEAPEST.usdPerHour)}/h, billed by the second.`;
+const DESCRIPTION = monthly ? "Make animated shorts or render Blender projects with your agent. Monthly GPU and audio credits from $19." : `Rent NVIDIA GPUs with Blender ready. Your AI agent builds, previews and renders your scene in the cloud, then switches off. From ${usd(CHEAPEST.usdPerHour)}/h, billed by the second.`;
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -38,10 +40,13 @@ function structuredData(origin: string): string {
         "@type": "Service",
         name: "rendr cloud GPUs for Blender",
         serviceType: "Cloud GPU rendering",
-        description: `NVIDIA GPUs in the cloud with Blender ${BLENDER} installed, started and run by an AI agent, billed by the second from a prepaid balance.`,
+        description: monthly ? DESCRIPTION : `NVIDIA GPUs in the cloud with Blender ${BLENDER} installed, started and run by an AI agent, billed by the second from a prepaid balance.`,
         provider: { "@id": `${origin}/#org` },
         areaServed: "Worldwide",
-        offers: BY_PRICE.map((machine) => ({
+        offers: monthly ? PLAN_IDS.map(id => ({
+          "@type": "Offer", name: PLANS[id].name, priceCurrency: "USD", price: PLANS[id].usd,
+          priceSpecification: { "@type": "UnitPriceSpecification", price: PLANS[id].usd, priceCurrency: "USD", unitCode: "MON" },
+        })) : BY_PRICE.map((machine) => ({
           "@type": "Offer",
           name: `NVIDIA ${machine.gpu}, ${machine.gpuMemoryGb} GB`,
           priceCurrency: "USD",
@@ -75,7 +80,7 @@ export default async function Page() {
         <Features />
         <Compare />
         <Prices />
-        <Stats />
+        {!monthly && <Stats />}
         <Safety />
         <AgentPrompt prompt={prompt} origin={origin} />
         <Questions />

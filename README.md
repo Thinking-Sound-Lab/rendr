@@ -172,3 +172,49 @@ Run `rendr audio voices` to list enabled styles. For a local check, use `rendr a
 2. `rendr render`: split frames across GPU machines, join them into the scene's video, download it.
 3. MCP render tools, so agents can start and track renders.
 4. Desktop app: render queue, gallery, credits, and handing work between Claude Code and Codex.
+
+## Monthly subscriptions
+
+The site switches new purchases from top-ups to monthly plans when `RENDR_SUBSCRIPTIONS=on`.
+The switch defaults to off. Existing subscriptions keep metering and processing webhooks in either mode.
+
+| Plan | Monthly USD before tax | Credits | Concurrent GPUs | Eligible GPUs |
+| --- | ---: | ---: | ---: | --- |
+| Creator | $19 | 400 | 1 | L4 |
+| Pro | $49 | 1,200 | 2 | L4, L40S |
+| Studio | $119 | 3,000 | 4 | L4, L40S, A10G, RTX PRO 6000 |
+
+GPU rates per machine-hour are 60 credits for L4, 75 for A10G, 140 for L40S and 255 for RTX PRO 6000.
+The meter includes boot and idle seconds. The same allowance covers Rendr audio. A new clip costs
+5 credits per 600 characters of narration, 1 per 5 seconds of effects or 6 per 30 seconds of music,
+rounded up per clip. The existing audio request limits still apply. Cached clips are free.
+The site uses 100 credits per 30-second Short as an illustration. Actual GPU time, retries and audio vary.
+
+Run `rendr whoami --json` or use `account_status` before a job. Pick a listed GPU explicitly,
+for example `--machine g6.xlarge` on Creator. For four simultaneous Blackwell machines, set
+`vcpuQuota` to 32 in the client's config. Quotas apply across all projects and jobs. Availability depends on AWS.
+The server enforces plan limits independently of the client. No overages or rollover. Existing prepaid dollars
+remain separate while subscribed. They are available for new work after cancellation takes effect.
+An upgrade charges the full price difference and adds the credit difference for the current period.
+
+### Enabling checkout
+
+1. Apply `supabase/migrations/20261215180000_subscriptions.sql` before releasing the GPU server and site.
+   Leave sales disabled until the new meter is running. Keep old payment and webhook settings for outstanding checkouts.
+2. In Dodo test mode, configure three monthly, fixed USD, tax-exclusive products at the prices above.
+   Use quantity one, no trials, discounts, usage pricing or add-ons. In the customer portal enable billing management
+   and cancellation at period end. Keep plan changes in Rendr so users confirm the amount first.
+3. Set the three product IDs and server-only Dodo settings in `apps/site/.env.example` in the site environment.
+   Use matching test credentials and a separate test database. Configure signed delivery to `/api/dodo/webhook` for
+   `payment.succeeded`, subscription lifecycle events including `subscription.renewed`, `refund.succeeded` and dispute events.
+   Keep the managed ElevenLabs key on the GPU server. Never put provider keys into the CLI or MCP.
+4. Build and run the test site with `RENDR_SUBSCRIPTIONS=on`. Complete a Creator checkout, replay the signed payment,
+   upgrade to Pro, renew, cancel, and test failed payments, partial refunds and disputes. Verify one grant per payment
+   in `subscription_payments` and metering in `credit_entries`. A browser redirect alone must never issue credits.
+   Inspect any logged mismatch or conflicting second subscription against Dodo before resolving or refunding it.
+5. Only after test-mode verification, configure matching live products, keys and webhook secret and enable the flag
+   at build and runtime. To pause sales, switch it off and rebuild. Keep product mappings and webhooks active for
+   existing accounts. Reconcile active subscriptions before retiring the meter or reverting migrations.
+
+See the [Dodo subscription guide](https://docs.dodopayments.com/developer-resources/subscription-integration-guide)
+and [plan changes](https://docs.dodopayments.com/developer-resources/subscription-upgrade-downgrade).

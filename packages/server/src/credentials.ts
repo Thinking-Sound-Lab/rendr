@@ -1,3 +1,4 @@
+import { hasCredits } from "@rendr/core/account";
 import { type AccountStore, type Clock, type MachineCredentials, type MachineStore } from "@rendr/core";
 
 import type { ServerCloud, TemporaryCredentials } from "./cloud.ts";
@@ -52,7 +53,7 @@ export class MachineCredentialService {
     const instance = instances.find((one) => one.id === machine.instanceId);
     // Just started: it may not be listed yet.
     const listed = instance ? instance.state === "pending" || instance.state === "running" : now - (machine.launchedAt ?? now) < 5 * 60_000;
-    if (!listed || (account?.balanceMicros ?? 0) <= 0) throw refused;
+    if (!listed || !hasCredits(account)) throw refused;
 
     let credentials = this.#kept.get(launchId);
     if (!credentials || credentials.expiration - REUSE_UNTIL_MS <= now) {

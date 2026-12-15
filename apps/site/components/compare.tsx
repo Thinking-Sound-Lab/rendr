@@ -1,6 +1,8 @@
 import { BLENDER, CHEAPEST, DEAREST, MAX_GPUS, MEMORY } from "./facts";
 import { SectionHead } from "./section-head";
 
+const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
+
 /** Plain differences, no speed claims: what changes when the GPU work moves off the person's computer. */
 const rows = [
   { what: "While it renders", mac: "Busy until the last frame", rendr: "Stays free for your next idea" },
@@ -12,7 +14,7 @@ const rows = [
   { what: "A long animation", mac: "One machine, frame after frame", rendr: `Frames split across up to ${MAX_GPUS} GPUs` },
   { what: "Set-up", mac: "You install and update Blender", rendr: `Blender ${BLENDER}, the NVIDIA driver and CUDA, ready` },
   { what: "The scene", mac: "You build it by hand", rendr: "Your agent builds it and shows you previews" },
-  { what: "Cost", mac: "No hourly cost", rendr: `From $${CHEAPEST.usdPerHour.toFixed(2)} an hour, nothing once it's off` },
+  { what: "Cost", mac: "No hourly cost", rendr: monthly ? "Plans from $19 a month" : `From $${CHEAPEST.usdPerHour.toFixed(2)} an hour, nothing once it's off` },
 ];
 
 export function Compare() {

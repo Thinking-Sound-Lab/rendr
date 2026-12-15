@@ -321,3 +321,30 @@ test("Jeremy uses the advertised v4 settings, preserves cadence and skips legacy
   assert.equal(new URL(calls[0]!.url).pathname, "/v1/text-to-speech/RendrVoice/with-timestamps");
   assert.deepEqual(await calls[0]!.json(), { text, ...profile });
 });
+
+test("a failed ElevenLabs call returns the subscriber's reserved narration credits", async () => {
+  const { api, gpu, store } = await world(0, async () => new Response(null, { status: 401 }));
+  store.accounts.get(MIA)!.subscription = {
+    plan: "creator", credits: 5, until: Date.now()+86400000, cancelling: false,
+    status: "active", subscriptionId: "sub", customerId: "cust",
+  };
+  const debits: string[] = [];
+  const returns: string[] = [];
+  Object.assign(store, {
+    async chargeAudio(user: string, credits: number, ref: string) {
+      assert.equal(user, MIA);
+      assert.equal(credits, 5);
+      debits.push(ref);
+      return "charged";
+    },
+    async refundAudio(user: string, ref: string) {
+      assert.equal(user, MIA);
+      returns.push(ref);
+    },
+  });
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  await assert.rejects(api.call(GPU_PATHS.audio, { productionId, kind: "narration", text: "Hello" }), /couldn't complete/);
+  assert.equal(debits.length, 1);
+  assert.deepEqual(returns, debits);
+});

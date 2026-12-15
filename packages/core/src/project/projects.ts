@@ -1,3 +1,4 @@
+import { GPU_CREDITS } from "../account/subscriptions.ts";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -114,6 +115,7 @@ export interface ProjectRun {
   failure?: string;
   /** The project's GPU machines that are on, and billed. */
   machinesOn: number;
+  creditsPerHour?: number;
   usdPerHour: number;
   idleStopMinutes: number;
 }
@@ -283,12 +285,12 @@ export class CloudProjects {
       const notes = [
         `It reads ${basename(from)} (${megabytes(bytes)}) with this computer's Blender (headless, with its scripts off) to find every file it uses ` +
           "(linked .blend files, textures, caches), then uploads the scene and them, at their paths relative to the scene's folder. " +
-          `No GPU machine starts: the project's first exec, preview or render starts one (${spec.instanceType}, ${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour).`,
+          `No GPU machine starts: the project's first exec, preview or render starts one (${spec.instanceType}, ${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour prepaid or ${GPU_CREDITS[spec.instanceType]} credits/hour on a plan).`,
       ];
       return { action, machineType: spec.instanceType, gpu: spec.gpu, usdPerHour: spec.usdPerHour, idleStopMinutes: idle, notes };
     }
     const notes = [
-      `Runs on the project's GPU machine: one ${spec.instanceType} (${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour) from rendr's image. ` +
+      `Runs on the project's GPU machine: one ${spec.instanceType} (${spec.gpu}, $${spec.usdPerHour.toFixed(2)}/hour prepaid or ${GPU_CREDITS[spec.instanceType]} credits/hour on a plan) from rendr's image. ` +
         `If it's off, rendr starts it, which takes a few minutes. It stays on for the next step and switches itself off after ${idle} minutes ` +
         "with nothing to do. It's billed the whole time it's on.",
     ];
@@ -995,6 +997,7 @@ export class CloudProjects {
       sceneReady: outcome.sceneReady,
       machinesOn: outcome.machinesOn,
       // The machine that's on, which may not be the configured type until the next step replaces it.
+      creditsPerHour: GPU_CREDITS[(machineSpec(outcome.machineType ?? "") ? outcome.machineType as MachineType : this.#projectMachine(project))],
       usdPerHour: machineSpec(outcome.machineType ?? "")?.usdPerHour ?? MACHINES[this.#projectMachine(project)].usdPerHour,
       idleStopMinutes: this.#options.idleStopMinutes,
     };

@@ -1,13 +1,15 @@
 import { IDLE_MINUTES, MAX_HOURS } from "./facts";
 import { SectionHead } from "./section-head";
 
+const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
+
 const points = [
   { title: "It asks before it spends", text: "rendr's guide tells your agent to tell you the cost and ask before it starts a GPU." },
   {
     title: "It switches itself off",
     text: `After ${IDLE_MINUTES} minutes with nothing to do, and after ${MAX_HOURS} hours at most. If that ever failed, an alarm deletes the machine.`,
   },
-  { title: "It can't overspend", text: "A machine needs $10 in your balance to start, and switches off when your balance runs out." },
+  { title: "It can't overspend", text: monthly ? "No automatic overages. Machines switch off when monthly credits run out." : "A machine needs $10 in your balance to start, and switches off when your balance runs out." },
   { title: "Your files stay yours", text: "Each account's files live in their own folder. Machines take no incoming connections and reach only their own account's files." },
   {
     title: "Your agent, your login",

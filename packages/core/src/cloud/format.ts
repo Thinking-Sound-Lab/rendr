@@ -1,3 +1,5 @@
+import { GPU_CREDITS } from "../account/subscriptions.ts";
+import type { MachineType } from "./catalog.ts";
 import type { GpuStatus } from "./gpu-service.ts";
 import type { SetupPlan, SetupResult } from "./setup.ts";
 
@@ -18,7 +20,8 @@ function machineLabel(status: { machineType?: string; gpu?: string }): string {
 
 export function formatGpuStatus(status: GpuStatus, now = Date.now()): string {
   const label = machineLabel(status);
-  const rate = status.usdPerHour === undefined ? "" : `${usd(status.usdPerHour)}/h`;
+  const credits = GPU_CREDITS[status.machineType as MachineType];
+  const rate = status.usdPerHour === undefined ? "" : `${usd(status.usdPerHour)}/h prepaid${credits ? ` or ${credits} credits/h on a plan` : ""}`;
   switch (status.state) {
     case "not-set-up":
       return "rendr's GPUs are being set up. Try again in a few minutes.";
@@ -30,7 +33,7 @@ export function formatGpuStatus(status: GpuStatus, now = Date.now()): string {
       return `The GPU machine is starting: ${label}. It's usually running within a few minutes.`;
     case "running": {
       const ranFor = status.startedAt ? ` for ${duration(now - status.startedAt.getTime())}` : "";
-      const spent = status.costSoFarUsd === undefined ? "" : `, ${usd(status.costSoFarUsd)} so far at ${rate}`;
+      const spent = status.costSoFarUsd === undefined ? "" : `, prepaid equivalent ${usd(status.costSoFarUsd)} so far at ${rate}`;
       return [
         `The GPU machine is on${ranFor}: ${label}${spent}.`,
         `It switches itself off after ${status.idleStopMinutes} minutes without a render.`,

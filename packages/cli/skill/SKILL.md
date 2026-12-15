@@ -14,10 +14,9 @@ and exits 0 when done, 1 when something failed or isn't ready (the message says 
 
 ## Sign in
 
-rendr is signed in to the user's rendr account. Its balance, in US dollars, pays for the cloud GPU machines, charged by
-the second while each is on, and rendr starts a machine only when the balance is $10 or more. The user adds money on
-rendr's website (the dashboard); you never do, and rendr never asks for a card here. `rendr whoami` says who's signed
-in, the balance, and whether it's enough to start a machine, with the top-up link. If it isn't signed in:
+Check `account_status` or `rendr whoami --json` before quoting or starting paid work. Monthly plans share credits across GPU time and managed audio. Use only listed machines and stay within the account's simultaneous GPU limit. Specify `g6.xlarge` (L4) and one machine by default. Estimate credits from total machine hours including startup and idle time, using the account's rates. Narration costs 5 credits per 600 characters, music 6 per 30 seconds and effects 1 per 5 seconds, rounded up per new clip. Cached clips are free. Stop idle machines before waiting for feedback. If credits run out, direct the user to Billing to upgrade or wait for renewal. Never buy a plan for them.
+
+Prepaid accounts use dollar prices and need $10 to start. Only users can manage billing. If it isn't signed in:
 
 ```bash
 rendr login     # opens the sign-in page in the user's browser and waits up to 90 s for them to approve it
@@ -169,9 +168,7 @@ Don't run them for a user.
   `rendr job <id> --cancel`, `rendr model cancel`, `rendr lora cancel`) are free and stop spending.
 - Run `rendr project stop <id>` when the user is done with a project for now, rather than leave the machine on
   until its idle timer.
-- Before asking to start a machine, check `rendr whoami`. When rendr says the balance is too low (under $10 to start,
-  or nothing left to store files), tell the user their balance and give them the top-up link it prints; don't run the
-  command again until they say they've topped up. A machine switches off by itself when the balance runs out.
+- Check the balance and plan before asking to start. A machine switches off when funds run out.
 - When rendr says there are no free machines of a GPU type (or that it isn't offered), it lists the other GPU types it
   can use, with their prices. Show the user that list and ask which to use, or whether to wait and try again; don't
   pick for them. Then run the same command with `--machine <type>`. A project keeps the type it was given for its

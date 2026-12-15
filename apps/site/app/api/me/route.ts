@@ -1,3 +1,4 @@
+import { subscriptionsEnabled } from "../../../lib/subscriptions";
 import { describeMe } from "@rendr/core/account";
 
 import { accountServices } from "../../../lib/accounts";
@@ -8,5 +9,5 @@ export const dynamic = "force-dynamic";
 
 /** `rendr whoami`: the account behind the key, its balance, and whether rendr would start a GPU machine for it. */
 export async function GET(request: Request) {
-  return answer(request, async () => describeMe(accountServices(), request.headers.get("authorization"), await siteOrigin()));
+  return answer(request, async () => describeMe(accountServices(), request.headers.get("authorization"), await siteOrigin(), subscriptionsEnabled()));
 }

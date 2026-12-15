@@ -1,0 +1,318 @@
+-- Monthly credits use millionths of a credit, separate from prepaid US dollars.
+-- The account row serializes checkouts, grants, worker starts and both kinds of usage.
+create table public.subscription_checkouts (
+  session_id text primary key,
+  user_id uuid not null references public.accounts(user_id) on delete cascade,
+  plan text not null check (plan in ('creator','pro','studio')),
+  url text not null,
+  created_at timestamptz not null default now(),
+  subscription_id text unique
+);
+create index subscription_sessions on public.subscription_checkouts(user_id, created_at desc);
+
+create table public.subscriptions (
+  user_id uuid primary key references public.accounts(user_id) on delete cascade,
+  subscription_id text unique not null,
+  customer_id text not null,
+  plan text not null check (plan in ('creator','pro','studio')),
+  status text not null,
+  cancelling boolean not null default false,
+  upgrade_pending_until timestamptz,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at),
+  remaining bigint not null check (remaining >= 0)
+);
+
+create table public.subscription_payments (
+  payment_id text primary key,
+  user_id uuid not null references public.accounts(user_id) on delete cascade,
+  subscription_id text not null,
+  starts_at timestamptz not null,
+  amount_cents bigint not null check (amount_cents > 0),
+  grant_micros bigint not null check (grant_micros > 0),
+  refunded_cents bigint not null default 0,
+  held_micros bigint not null default 0,
+  disputed boolean not null default false
+);
+
+create table public.credit_entries (
+  ref text primary key,
+  user_id uuid not null references public.accounts(user_id) on delete cascade,
+  kind text not null,
+  amount bigint not null,
+  starts_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index credit_history on public.credit_entries(user_id, created_at desc);
+alter table public.subscription_checkouts enable row level security;
+alter table public.subscriptions enable row level security;
+alter table public.subscription_payments enable row level security;
+alter table public.credit_entries enable row level security;
+revoke all on public.subscription_checkouts, public.subscriptions, public.subscription_payments, public.credit_entries from public, anon, authenticated;
+grant select, insert, update on public.subscription_checkouts, public.subscriptions, public.subscription_payments to service_role;
+grant select, insert on public.credit_entries to service_role;
+
+-- Only return a checkout URL once it is durably bound to the signed-in account.
+-- If two requests race, hand out just one provider session.
+create function public.save_subscription_checkout(p_user uuid, p_session text, p_plan text, p_url text)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  pending public.subscription_checkouts%rowtype;
+begin
+  perform 1 from public.accounts where user_id=p_user for update;
+  if not found or exists(select from public.subscriptions where user_id=p_user and
+      (ends_at > now() or status not in ('expired','cancelled','failed'))) then return null; end if;
+  select * into pending from public.subscription_checkouts where user_id=p_user
+    and subscription_id is null and created_at > now()-interval '15 minutes' order by created_at desc limit 1;
+  if found then
+    if pending.plan = p_plan then return pending.url; end if;
+    return null;
+  end if;
+  insert into public.subscription_checkouts(session_id,user_id,plan,url) values(p_session,p_user,p_plan,p_url);
+  return p_url;
+end;
+$$;
+
+-- Serialize charge attempts across tabs and site instances. A confirmed
+-- payment clears the lease. A failed or interrupted attempt expires by itself.
+create function public.reserve_subscription_upgrade(p_subscription text, p_plan text, p_ends timestamptz)
+returns boolean language plpgsql security invoker set search_path = '' as $$
+begin
+  update public.subscriptions set upgrade_pending_until=now()+interval '15 minutes'
+    where subscription_id=p_subscription and plan=p_plan and status='active' and not cancelling
+      and date_trunc('milliseconds',ends_at)=p_ends and ends_at>now()
+      and (upgrade_pending_until is null or upgrade_pending_until<=now());
+  return found;
+end;
+$$;
+
+-- Grant exactly once, only for a paid period. An immediate, full-price difference
+-- upgrade adds the difference in credits and preserves consumption and the reset date.
+create function public.apply_subscription_payment(p jsonb)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  uid uuid;
+  sub public.subscriptions%rowtype;
+  sid text := p->>'subscriptionId';
+  pid text := p->>'paymentId';
+  plan_id text := p->>'plan';
+  start_at timestamptz := (p->>'starts')::timestamptz;
+  end_at timestamptz := (p->>'ends')::timestamptz;
+  cents integer := (p->>'netCents')::integer;
+  price integer := case plan_id when 'creator' then 1900 when 'pro' then 4900 when 'studio' then 11900 end;
+  amount bigint := case plan_id when 'creator' then 400000000 when 'pro' then 1200000000 when 'studio' then 3000000000 end;
+  old_price integer;
+  old_allowance bigint;
+  carry bigint := 0;
+begin
+  if exists(select from public.subscription_payments where payment_id=pid) then return 'duplicate'; end if;
+  select user_id into uid from public.subscription_checkouts where subscription_id=sid;
+  if uid is null then
+    select user_id into uid from public.subscription_checkouts where session_id=p->>'session' and plan=plan_id and subscription_id is null;
+  end if;
+  if uid is null then return 'unknown'; end if;
+  perform 1 from public.accounts where user_id=uid for update;
+  if exists(select from public.subscription_payments where payment_id=pid) then return 'duplicate'; end if;
+  if price is null or cents is null or end_at <= start_at or end_at > start_at + interval '32 days' or start_at > now()+interval '5 minutes' then return 'mismatch'; end if;
+  if end_at <= now() then return 'stale'; end if;
+  select * into sub from public.subscriptions where user_id=uid;
+  if found then
+    if sub.ends_at > end_at or sub.starts_at > start_at then return 'stale'; end if;
+    if sub.subscription_id <> sid and exists(select from public.subscription_checkouts where subscription_id=sid) then return 'stale'; end if;
+    if sub.subscription_id <> sid and (sub.ends_at > now() or sub.status not in ('expired','cancelled','failed')) then return 'conflict'; end if;
+    if sub.subscription_id = sid and sub.customer_id <> p->>'customerId' then return 'mismatch'; end if;
+    if sub.ends_at = end_at then
+      if sub.plan=plan_id then
+        if cents<>price then return 'mismatch'; end if;
+        return 'duplicate';
+      end if;
+      old_price := case sub.plan when 'creator' then 1900 when 'pro' then 4900 else 11900 end;
+      old_allowance := case sub.plan when 'creator' then 400000000 when 'pro' then 1200000000 else 3000000000 end;
+      if price <= old_price or cents <> price-old_price then return 'mismatch'; end if;
+      amount := amount-old_allowance;
+      carry := sub.remaining;
+      start_at := sub.starts_at;
+    elsif start_at < sub.ends_at - interval '5 minutes' then return 'mismatch';
+    elsif cents <> price then return 'mismatch'; end if;
+  elsif cents <> price then return 'mismatch'; end if;
+  update public.subscription_checkouts set subscription_id=sid
+    where session_id=p->>'session' and user_id=uid and subscription_id is null and plan=plan_id
+    and not exists(select from public.subscription_checkouts where subscription_id=sid);
+  if not exists(select from public.subscription_checkouts where subscription_id=sid and user_id=uid) then return 'mismatch'; end if;
+  insert into public.subscription_payments(payment_id,user_id,subscription_id,starts_at,amount_cents,grant_micros)
+    values(pid,uid,sid,start_at,(p->>'totalCents')::bigint,amount);
+  insert into public.subscriptions(user_id,subscription_id,customer_id,plan,status,cancelling,starts_at,ends_at,remaining)
+    values(uid,sid,p->>'customerId',plan_id,'active',(p->>'cancelling')::boolean,start_at,end_at,carry+amount)
+    on conflict(user_id) do update set subscription_id=sid,customer_id=excluded.customer_id,plan=plan_id,status='active',
+      upgrade_pending_until=null,cancelling=excluded.cancelling,starts_at=start_at,ends_at=end_at,remaining=excluded.remaining;
+  insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values('paid:'||pid,uid,'grant',amount,start_at);
+  return 'credited';
+end;
+$$;
+
+-- Reverse at most the unused credits for that payment's own period. A won
+-- dispute restores only the held portion, net of intervening refunds.
+create function public.reverse_subscription_payment(p_payment text,p_kind text,p_event text,p_cents bigint)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  pay public.subscription_payments%rowtype;
+  sub public.subscriptions%rowtype;
+  event_ref text := p_kind||':'||p_event;
+  take_ref text := 'dispute-taken:'||p_event;
+  delta bigint := 0;
+  before_refund bigint;
+  held bigint;
+begin
+  select * into pay from public.subscription_payments where payment_id=p_payment for update;
+  if not found then return 'unknown'; end if;
+  perform 1 from public.accounts where user_id=pay.user_id for update;
+  if exists(select from public.credit_entries where ref=event_ref) then return 'duplicate'; end if;
+  select * into sub from public.subscriptions where user_id=pay.user_id and subscription_id=pay.subscription_id
+    and starts_at=pay.starts_at and ends_at>now();
+  if found then
+    before_refund := round(pay.grant_micros::numeric*pay.refunded_cents/pay.amount_cents);
+    if p_kind='refunded' then
+      if p_cents is not null and p_cents <= 0 then return 'mismatch'; end if;
+      pay.refunded_cents := least(pay.amount_cents,pay.refunded_cents+coalesce(p_cents,pay.amount_cents));
+      delta := before_refund - round(pay.grant_micros::numeric*pay.refunded_cents/pay.amount_cents);
+      if pay.disputed then
+        pay.held_micros := greatest(0,pay.held_micros+delta);
+        delta := 0;
+      end if;
+    elsif p_kind='dispute-taken' then
+      if not pay.disputed and not exists(select from public.credit_entries where ref='dispute-restored:'||p_event) then
+        delta := before_refund-pay.grant_micros;
+        pay.held_micros := least(sub.remaining,-delta);
+        pay.disputed := true;
+      end if;
+    elsif p_kind='dispute-restored' then
+      select -amount into held from public.credit_entries where ref=take_ref and user_id=pay.user_id and starts_at=pay.starts_at;
+      if found and pay.disputed then
+        delta := least(held,pay.held_micros);
+        pay.held_micros := 0;
+        pay.disputed := false;
+      end if;
+    else return 'mismatch'; end if;
+    delta := greatest(-sub.remaining,delta);
+    update public.subscriptions set remaining=remaining+delta where user_id=pay.user_id;
+    update public.subscription_payments set refunded_cents=pay.refunded_cents,disputed=pay.disputed,held_micros=pay.held_micros where payment_id=p_payment;
+  end if;
+  insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values(event_ref,pay.user_id,p_kind,delta,pay.starts_at);
+  return 'applied';
+end;
+$$;
+
+create function public.charge_audio(p_user uuid,p_credits integer,p_ref text)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  a public.accounts%rowtype;
+  s public.subscriptions%rowtype;
+  amount bigint := p_credits::bigint*1000000;
+begin
+  select * into a from public.accounts where user_id=p_user for update;
+  if not found or amount<=0 then return 'balance'; end if;
+  select * into s from public.subscriptions where user_id=p_user;
+  if not found or (s.ends_at<=now() and s.status in ('cancelled','expired','failed')) then
+    if a.balance_micros>0 then return 'prepaid'; end if;
+    return 'balance';
+  end if;
+  if exists(select from public.credit_entries where ref='audio:'||p_ref) then return 'duplicate'; end if;
+  if s.ends_at<=now() or s.remaining<amount then return 'balance'; end if;
+  update public.subscriptions set remaining=remaining-amount where user_id=p_user;
+  insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values('audio:'||p_ref,p_user,'audio',-amount,s.starts_at);
+  return 'charged';
+end;
+$$;
+
+create function public.refund_audio(p_user uuid,p_ref text)
+returns void language plpgsql security invoker set search_path = '' as $$
+declare
+  debit public.credit_entries%rowtype;
+begin
+  perform 1 from public.accounts where user_id=p_user for update;
+  select * into debit from public.credit_entries where ref='audio:'||p_ref and user_id=p_user;
+  if not found then return; end if;
+  insert into public.credit_entries(ref,user_id,kind,amount,starts_at)
+    values('audio-refund:'||p_ref,p_user,'audio-refund',-debit.amount,debit.starts_at) on conflict do nothing;
+  if found then
+    update public.subscriptions set remaining=remaining-debit.amount where user_id=p_user and starts_at=debit.starts_at and ends_at>now();
+  end if;
+end;
+$$;
+
+-- Preserve the original dollar rate for machines already running. The subscription
+-- rate lives on each machine, so a change of plan cannot silently change its rate.
+alter table public.machines add column credits_per_hour integer;
+alter function public.reserve_machine rename to reserve_prepaid_machine;
+alter function public.charge_machine rename to charge_prepaid_machine;
+
+create function public.reserve_machine(
+  p_launch_id uuid, p_user_id uuid, p_kind text, p_job_id text, p_machine_type text,
+  p_vcpus integer, p_micros_per_hour bigint, p_reserved_at timestamptz, p_min_balance bigint, p_max_vcpus integer
+) returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  s public.subscriptions%rowtype;
+  live integer;
+  cpus integer;
+  rate integer := case p_machine_type when 'g6.xlarge' then 60 when 'g5.xlarge' then 75
+    when 'g6e.xlarge' then 140 when 'g7e.2xlarge' then 255 end;
+begin
+  perform 1 from public.accounts where user_id=p_user_id for update;
+  if exists(select from public.machines where launch_id=p_launch_id) then return 'already'; end if;
+  select * into s from public.subscriptions where user_id=p_user_id;
+  if not found or (s.ends_at<=now() and s.status in ('cancelled','expired','failed')) then
+    return public.reserve_prepaid_machine(p_launch_id,p_user_id,p_kind,p_job_id,p_machine_type,
+      p_vcpus,p_micros_per_hour,p_reserved_at,p_min_balance,least(p_max_vcpus,16));
+  end if;
+  if s.ends_at<=now() or s.remaining<1000000 then return 'balance'; end if;
+  if rate is null or (s.plan='creator' and p_machine_type<>'g6.xlarge')
+    or (s.plan='pro' and p_machine_type not in ('g6.xlarge','g6e.xlarge')) then return 'plan'; end if;
+  select count(*),coalesce(sum(vcpus),0) into live,cpus from public.machines where user_id=p_user_id and ended_at is null;
+  if live >= (case s.plan when 'studio' then 4 when 'pro' then 2 else 1 end) then return 'plan'; end if;
+  if cpus+p_vcpus>p_max_vcpus then return 'cap'; end if;
+  insert into public.machines(launch_id,user_id,kind,job_id,machine_type,vcpus,micros_per_hour,reserved_at,credits_per_hour)
+    values(p_launch_id,p_user_id,p_kind,p_job_id,p_machine_type,p_vcpus,p_micros_per_hour,p_reserved_at,rate);
+  return 'reserved';
+exception when unique_violation then return 'already';
+end;
+$$;
+
+-- Stop a recovered subscription machine if it lacks an authorized credit rate.
+create function public.charge_machine(p_launch_id uuid,p_until timestamptz)
+returns bigint language plpgsql security invoker set search_path = '' as $$
+declare
+  m public.machines%rowtype;
+  s public.subscriptions%rowtype;
+  upto timestamptz := least(now(),p_until);
+  amount bigint;
+begin
+  select * into m from public.machines where launch_id=p_launch_id for update;
+  if not found or m.metered_until is null then return null; end if;
+  perform 1 from public.accounts where user_id=m.user_id for update;
+  select * into s from public.subscriptions where user_id=m.user_id;
+  if not found then return public.charge_prepaid_machine(p_launch_id,p_until); end if;
+  if m.credits_per_hour is null then
+    if m.reserved_at<s.starts_at or (s.ends_at<=m.reserved_at and s.status in ('cancelled','expired','failed')) then return public.charge_prepaid_machine(p_launch_id,p_until); end if;
+    return 0;
+  end if;
+  upto := least(upto,s.ends_at);
+  if upto>m.metered_until then
+    amount := least(s.remaining, greatest(0,round(extract(epoch from (upto-greatest(m.metered_until,s.starts_at)))*m.credits_per_hour*1000000/3600)));
+    update public.machines set metered_until=upto where launch_id=p_launch_id;
+    if amount>0 then
+      insert into public.credit_entries(ref,user_id,kind,amount,starts_at)
+        values('gpu:'||p_launch_id||':'||extract(epoch from upto),m.user_id,'gpu',-amount,s.starts_at);
+      update public.subscriptions set remaining=remaining-amount where user_id=m.user_id;
+      s.remaining := s.remaining-amount;
+    end if;
+  end if;
+  if s.ends_at<=now() then return 0; end if;
+  if (s.plan='creator' and m.machine_type<>'g6.xlarge') or (s.plan='pro' and m.machine_type not in ('g6.xlarge','g6e.xlarge')) then return 0; end if;
+  return s.remaining;
+end;
+$$;
+
+revoke execute on function public.save_subscription_checkout, public.apply_subscription_payment, public.reverse_subscription_payment,
+  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.reserve_machine, public.charge_machine from public, anon, authenticated;
+grant execute on function public.save_subscription_checkout, public.apply_subscription_payment, public.reverse_subscription_payment,
+  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.reserve_machine, public.charge_machine to service_role;

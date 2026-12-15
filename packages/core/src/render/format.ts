@@ -1,3 +1,4 @@
+import { GPU_CREDITS } from "../account/subscriptions.ts";
 import type { VideoOutput } from "../scene/report.ts";
 import { TEST_FRAMES, type Estimate, type FrameTimes } from "./estimate.ts";
 import type { JobProgress, RenderPlan } from "./jobs.ts";
@@ -47,6 +48,7 @@ export function formatRenderPlan(plan: RenderPlan): string {
     ...(plan.video ? [`  Video     ${videoFormat(plan.video)}, joined from PNG frames by the last machine to finish`] : []),
     `  Saves to  ${plan.outDir}${plan.video ? " (just the video)" : ""}`,
     "",
+    `Monthly plan estimate: ${(estimateLow.gpuHours * GPU_CREDITS[plan.machineType]).toFixed(2)}–${(estimate.gpuHours * GPU_CREDITS[plan.machineType]).toFixed(2)} credits across all machines.`,
     `Cost ${cost}.${plan.video ? " Making the video adds a few minutes." : ""}`,
     ...(plan.testCostUsd === null
       ? []

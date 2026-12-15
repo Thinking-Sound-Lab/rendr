@@ -41,7 +41,7 @@ export default function TermsPage() {
       contents={contents}
       summary={
         <p>
-          In short: rendr rents you cloud GPUs that your AI agent runs. You pay from a prepaid balance, by the second, for each machine from the
+          In short: rendr rents you cloud GPUs that your AI agent runs. Your plan credits or existing prepaid balance pay by the second for each machine from the
           moment it starts until it switches off. What your agent starts is yours to pay for. Your files stay yours. Don&apos;t use rendr for
           anything illegal or to harm others. The full terms below are what count.
         </p>
@@ -98,7 +98,12 @@ export default function TermsPage() {
       <Section id="money" title="5. Balance, prices and payments">
         <ul>
           <li>
-            rendr is paid from a prepaid balance in US dollars. You add to it on the dashboard, from {MIN_TOP_UP} to {MAX_TOP_UP} at a time.
+            Monthly plans renew automatically at the displayed USD price until you cancel in Dashboard → Billing. Cancel before renewal to stop the next charge. Access lasts through the paid period.
+          </li>
+          <li>
+            GPU time and generated audio use one allowance. Unused credits expire each cycle without rollover or cash value.
+            Upgrades charge the difference immediately and add the difference in credits. Existing prepaid dollars are kept separate.
+            Where prepaid billing is available, top-ups range from {MIN_TOP_UP} to {MAX_TOP_UP}.
           </li>
           <li>
             Payments are processed by Dodo Payments, the merchant of record for these purchases, so its terms also apply to them. Tax is added at
@@ -108,7 +113,7 @@ export default function TermsPage() {
             Each GPU type has an hourly price, shown on our <a href="/#pricing">home page</a>. A machine is charged by the second for its whole
             life, from the moment it starts until it switches off, including starting up and idle time, at the price when it started.
           </li>
-          <li>A machine starts only when your balance is {TO_START} or more. When your balance runs out, your machines are switched off.</li>
+          <li>Starting a machine requires one monthly credit or, on prepaid billing, at least {TO_START}. When your balance runs out, your machines are switched off.</li>
           <li>
             Your balance is credit for rendr only. It has no cash value, can&apos;t be transferred, and doesn&apos;t earn interest.
           </li>
@@ -124,7 +129,7 @@ export default function TermsPage() {
         <p>To keep rendr working for everyone, each account currently has these limits. We may change them, and will update this page when we do.</p>
         <ul>
           <li>
-            Up to {MAX_VCPUS_PER_CUSTOMER} CPU cores of GPU machines on at once (up to {MAX_GPUS} GPUs).
+            Monthly plans allow up to one, two or four GPUs depending on tier. Prepaid accounts allow up to {MAX_VCPUS_PER_CUSTOMER} CPU cores (up to {MAX_GPUS} GPUs).
           </li>
           <li>
             A machine switches itself off after {IDLE_MINUTES} minutes with nothing to do, and after {MAX_HOURS} hours at most.

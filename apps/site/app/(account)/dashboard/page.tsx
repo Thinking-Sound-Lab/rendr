@@ -1,3 +1,4 @@
+import { subscriptionsEnabled } from "../../../lib/subscriptions";
 import { redirect } from "next/navigation";
 
 import { accountServices } from "../../../lib/accounts";
@@ -39,6 +40,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       email={user.email}
       name={user.name}
       balanceMicros={account?.balanceMicros ?? 0}
+      subscription={account?.subscription}
+      selling={subscriptionsEnabled()}
+      paymentNotice={param(query.subscription)}
+      credits={tab === "billing" && account?.subscription ? await store.creditHistory(user.id) : []}
       prompt={agentPrompt(origin)}
       installCommand={`curl -fsSL ${origin}/install | sh`}
       // A dispute settled before it was opened is recorded at $0 (supabase/migrations/*_dispute_order.sql): nothing to show.

@@ -134,7 +134,14 @@ export class CustomerMachines {
       },
       { minBalanceMicros: MIN_BALANCE_TO_START_MICROS, maxVcpus: this.#settings.maxVcpusPerCustomer },
     );
-    if (reserved === "balance") throw tooLowToStart((await this.#store.account(uid))?.balanceMicros ?? 0, this.#settings.siteUrl);
+    if (reserved === "plan") {
+      throw new CloudError("quota", "That GPU or simultaneous machine count exceeds your plan. Check account_status and try an available GPU or stop a machine.");
+    }
+    if (reserved === "balance") {
+      const account = await this.#store.account(uid);
+      if (account?.subscription) throw new CloudError("balance", "A GPU needs 1 available monthly credit. Check Billing. Nothing was started.");
+      throw tooLowToStart(account?.balanceMicros ?? 0, this.#settings.siteUrl);
+    }
     if (reserved === "cap") {
       throw new CloudError(
         "quota",
@@ -145,6 +152,9 @@ export class CustomerMachines {
       // A retry of a start: the same machine, never a second one.
       const earlier = await this.#store.machine(launchId);
       if (!earlier || earlier.userId !== uid) throw new CloudError("invalid", "That launch id is taken. Start again.");
+      if (earlier.machineType !== spec.instanceType || earlier.kind !== request.kind || earlier.jobId !== jobId) {
+        throw new CloudError("invalid", "A retry must use the same GPU and job as its reservation.");
+      }
       if (earlier.instanceId) return { id: earlier.instanceId };
       if (earlier.endedAt !== undefined) throw new CloudError("invalid", "That start failed. Start again.");
     }

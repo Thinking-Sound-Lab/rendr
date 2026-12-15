@@ -17,14 +17,14 @@ export function topUpUrl(siteUrl: string): string {
 export function tooLowToStart(balanceMicros: number, siteUrl: string): CloudError {
   return new CloudError(
     "balance",
-    `Your rendr balance is ${formatUsd(balanceMicros)}. rendr starts a GPU machine only with ${formatUsd(MIN_BALANCE_TO_START_MICROS)} or more. ` +
-      `Top up at ${topUpUrl(siteUrl)}, then try again. Nothing was started.`,
+    `Your rendr balance is ${formatUsd(balanceMicros)}. Prepaid GPU starts require ${formatUsd(MIN_BALANCE_TO_START_MICROS)} or more. ` +
+      `Open Billing at ${topUpUrl(siteUrl)}?tab=billing to choose a plan or see available funding options. Nothing was started.`,
   );
 }
 
 /** Storing more with nothing left in the balance. */
 export function nothingLeft(balanceMicros: number, siteUrl: string): CloudError {
-  return new CloudError("balance", `Your rendr balance is ${formatUsd(balanceMicros)}, so rendr can't store more for you. Top up at ${topUpUrl(siteUrl)}, then try again.`);
+  return new CloudError("balance", `Your rendr balance is ${formatUsd(balanceMicros)}, so rendr can't store more for you. Open Billing at ${topUpUrl(siteUrl)}?tab=billing to choose a plan or see available funding options.`);
 }
 
 /** The admin is making rendr's image, or it's missing: customers can't do anything about that but wait. */

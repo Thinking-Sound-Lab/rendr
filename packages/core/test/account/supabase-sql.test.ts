@@ -470,6 +470,25 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
     await db.exec("update public.mcp_grants set code_until=now()-interval '1 minute'");
     assert.equal((await exchange(stale)).status, 400);
     assert.equal(await call(db, "has_function_privilege('anon','public.mcp_identity(text,text)','execute')", []), false);
+
+    const expired = await (await exchange(await authorize())).json();
+    const expiring = await (await refresh(expired.refresh_token)).json();
+    await db.query("update public.mcp_grants set refresh_until=now()-interval '1 minute' where refresh_hash=$1", [sha256(expiring.refresh_token)]);
+    const active = await (await exchange(await authorize())).json();
+    const latest = await (await refresh(active.refresh_token)).json();
+    await db.exec("update public.mcp_grants set code_until=now()-interval '1 minute' where device_id is not null");
+    const pending = await authorize();
+    await db.query("insert into public.api_keys(user_id,key_hash,name,revoked_at) values($1,'cli-key','CLI',now())", [MIA]);
+    assert.equal(await call(db, "has_function_privilege('authenticated','public.prune_mcp_connections()','execute')", []), false);
+    assert.equal(await call(db, "has_function_privilege('service_role','public.prune_mcp_connections()','execute')", []), true);
+    await db.exec("select public.prune_mcp_connections(); select public.prune_mcp_connections();");
+    assert.equal(Number(await call(db, "(select count(*) from public.mcp_grants)", [])), 2);
+    assert.equal(Number(await call(db, "(select count(*) from public.api_keys)", [])), 2);
+    assert.equal(Number(await call(db, "(select count(*) from public.mcp_used_refresh)", [])), 1);
+    assert.equal(await identity(latest.access_token), MIA);
+    assert.equal((await exchange(pending)).status, 200);
+    assert.equal((await refresh(active.refresh_token)).status, 400);
+    assert.equal(await identity(latest.access_token), null, "cleanup retained replay protection");
   } finally {
     await db.close();
   }

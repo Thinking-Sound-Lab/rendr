@@ -78,15 +78,17 @@ export class CustomerStorage {
     const scoped = scopeKey(uid, key);
     if (!key.startsWith("jobs/mcp/")) await this.#paying(uid);
     if (!body.length || body.length > 8 * 1024 * 1024) throw new CloudError("invalid", "Invalid file size.");
-    const prior = await this.#backend.size(scoped);
+    const prior = await this.#backend.head(scoped);
     await this.#reserve(uid, body.length);
     try {
-      await this.#backend.writeBytes(scoped, body);
+      if (!(await this.#backend.writeIf(scoped, body, prior?.version))) {
+        throw new CloudError("busy", "The file changed during upload. Try again.");
+      }
     } catch (error) {
       await this.#store.addStoredBytes(uid, -body.length);
       throw error;
     }
-    if (prior) await this.#store.addStoredBytes(uid, -prior);
+    if (prior) await this.#store.addStoredBytes(uid, -prior.size);
   }
 
   /**

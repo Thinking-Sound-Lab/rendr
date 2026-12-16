@@ -498,8 +498,26 @@ test("recovery during a slow storage write fences the refunded clip on both deli
   assert.equal(calls, 2, "the paid replacement can be replayed");
 });
 
+test("overlapping binary replacements subtract the original file only once", async () => {
+  const { server, store, cloud } = await world();
+  const write = (name: string, bytes: Buffer) => server.storage.writeBytes(MIA, "projects/p-test/files/" + name, bytes);
+  await write("other", Buffer.alloc(3000));
+  await write("image", Buffer.alloc(2000));
+  const race = await Promise.allSettled([write("image", Buffer.alloc(500, 1)), write("image", Buffer.alloc(500, 2))]);
+  const failures = race.filter(result => result.status === "rejected");
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0]!.reason.code, "busy");
+  assert.equal(await store.storedBytes(MIA), 3500);
+  await write("image", Buffer.from([0xff, 0x00]));
+  assert.equal(await store.storedBytes(MIA), 3002);
+  assert.equal(await cloud.storage.size(`projects/${MIA}/p-test/files/image`), 2);
+});
+
 test("remote MCP has no local filesystem tools, scopes storage and authenticates every request", async () => {
-  const { server, store, cloud, clock } = await world();
+  const { server, store, cloud, clock, gpu } = await world(50_000_000, async () => Response.json({
+    audio_base64: Buffer.from("ID3take").toString("base64"),
+    alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
+  }));
   const token = "rma_" + randomBytes(32).toString("base64url");
   const other = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4c";
   let user: string | null = MIA;
@@ -549,6 +567,31 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
   const key = status.outputs[0].key;
   const download = await call("download_file", { key });
   assert.equal(await (await cloud.storage.s3Fetch(download.url)).text(), "preview");
+
+  // A paid narration can use the last credit, leaving no balance to attach it to a project.
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  const account = store.accounts.get(MIA)!;
+  account.subscription = {
+    plan: "creator", credits: 5, until: Date.now() + 86400000, cancelling: false,
+    status: "active", subscriptionId: "sub", customerId: "cust",
+  };
+  Object.assign(store, {
+    async pendingAudio() { return []; },
+    async completeAudio() { return true; },
+    async refundAudio() { assert.fail("paid audio should remain available"); },
+    async chargeAudio(_: string, credits: number) {
+      account.subscription!.credits -= credits;
+      return "charged";
+    },
+  });
+  const take = await call("production_audio", { productionId, projectId, kind: "narration", text: "Hi", confirmed: true });
+  assert.equal(account.subscription.credits, 0);
+  assert.match(take.attachmentWarning, /download_file/);
+  assert.deepEqual(take.words, [{ w: "Hi", start: 0, end: 0.2 }]);
+  const audio = await call("download_file", { key: take.key });
+  assert.equal(await (await cloud.storage.s3Fetch(audio.url)).text(), "ID3take");
+  await call("project_upload", { ...args, path: "textures/other.png" }, true);
   user = other;
   await call("download_file", { key }, true);
   await call("project_status", { projectId }, true);

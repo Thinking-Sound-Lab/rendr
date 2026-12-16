@@ -1,4 +1,4 @@
-import { audioCredits, hasCredits } from "@rendr/core/account";
+import { audioCredits, audioPriceMicros, formatUsd } from "@rendr/core/account";
 import { createHash, randomUUID } from "node:crypto";
 import { audioRequest, CloudError, NARRATORS, Productions, scopeKey, type Narrator, type VoiceCatalog, type AccountStore, type AudioResult, type Clock } from "@rendr/core";
 
@@ -45,7 +45,6 @@ export class ManagedAudio {
    * than twice the provider timeout before considering an attempt abandoned. */
   async recover(): Promise<void> {
     const { store, storage, clock, log } = this.#deps;
-    if (!store.pendingAudio || !store.completeAudio || !store.refundAudio) return;
     const attempts = await store.pendingAudio(clock.now() - ATTEMPT_MS);
     for (const { userId, digest, ref } of attempts) {
       try {
@@ -63,7 +62,7 @@ export class ManagedAudio {
   // its debit while the write was in flight. This also gates cached replays.
   async #readClip(uid: string, text: string): Promise<AudioResult | undefined> {
     const { chargeRef, ...result } = JSON.parse(text) as AudioResult & { chargeRef?: string };
-    if (chargeRef && !(await this.#deps.store.completeAudio?.(uid, chargeRef))) return undefined;
+    if (chargeRef && !(await this.#deps.store.completeAudio(uid, chargeRef))) return undefined;
     return result;
   }
 
@@ -91,11 +90,11 @@ export class ManagedAudio {
 
     const account = await store.account(uid);
     const credits = audioCredits(request.kind, request.text, request.seconds);
-    if (account?.subscription && (account.subscription.credits < credits || !store.chargeAudio || !store.refundAudio || !store.completeAudio || !store.pendingAudio)) {
-      throw new CloudError("balance", `This clip needs ${credits} credits. Check Billing. Nothing was generated.`);
-    }
-    if (!hasCredits(account)) {
-      throw new CloudError("balance", "Rendr audio requires a funded Rendr account. No clip was generated.");
+    const price = audioPriceMicros(credits);
+    if (account?.subscription) {
+      if (account.subscription.credits < credits) throw new CloudError("balance", `This clip needs ${credits} credits. Check Billing. Nothing was generated.`);
+    } else if ((account?.balanceMicros ?? 0) < price) {
+      throw new CloudError("balance", `This clip costs ${formatUsd(price)} and the Rendr balance is ${formatUsd(account?.balanceMicros ?? 0)}. Check Billing. Nothing was generated.`);
     }
     await Productions.requireAudioStage(
       { readVersioned: (key) => storage.readVersioned(scopeKey(uid, key)) },
@@ -115,10 +114,10 @@ export class ManagedAudio {
       throw new CloudError("scene-not-ready", "This clip was requested recently. Wait for the result before retrying the same request.");
     }
     if (attempts.filter((a) => a.at >= midnight).length >= dailyLimit) throw new CloudError("quota", "This account has reached Rendr's daily audio limit. Try again after midnight UTC.");
-    // Secure the credits before consuming a daily slot. A lost ledger race releases the debit below.
+    // Take the payment before consuming a daily slot. A lost ledger race releases the debit below.
     const ref = randomUUID();
-    const debit = await store.chargeAudio?.(uid, credits, ref, digest);
-    if (debit === "balance" || debit === "duplicate") throw new CloudError("balance", "Check your remaining credits. No clip was generated.");
+    const debit = await store.chargeAudio(uid, credits, price, ref, digest);
+    if (debit !== "charged") throw new CloudError("balance", "Check your remaining credits or balance. No clip was generated.");
     let saved: AudioResult | undefined;
     try {
       attempts.push({ digest, at: now });
@@ -127,23 +126,23 @@ export class ManagedAudio {
       }
       if (clock.now() - now >= ATTEMPT_MS) throw new CloudError("scene-not-ready", "Audio reservation expired. Retry this clip.");
       const result = await new ElevenLabs({ apiKey: config.apiKey, voiceId }, this.#deps.fetch).generate({ ...content, voice });
-      const entry = debit === "charged" ? { ...result, chargeRef: ref } : result;
+      const entry = { ...result, chargeRef: ref };
       // Replace only a known refunded take. Never overwrite a concurrent winner.
       if (await storage.writeIf(file, JSON.stringify(entry), cached?.version)) saved = result;
     } catch (error) {
-      if (debit === "charged") await store.refundAudio!(uid, ref);
+      await store.refundAudio(uid, ref);
       throw error;
     }
     if (saved) {
       // If confirmation fails, leave the saved attempt for recovery. Only
       // a confirmed charge can be delivered, even on the initial request.
-      if (debit === "charged" && !(await store.completeAudio!(uid, ref))) {
+      if (!(await store.completeAudio(uid, ref))) {
         throw new CloudError("scene-not-ready", "This audio reservation was refunded. Retry this clip.");
       }
       return label(saved);
     }
     // A concurrent request published the same take. Only its winner is billable.
-    if (debit === "charged") await store.refundAudio!(uid, ref);
+    await store.refundAudio(uid, ref);
     const winner = await storage.readVersioned(file);
     const clip = winner && await this.#readClip(uid, winner.text);
     if (!clip) throw new CloudError("unreachable", "Check for an existing take before retrying.");

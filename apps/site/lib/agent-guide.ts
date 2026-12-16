@@ -1,4 +1,4 @@
-import { formatUsd, GPU_CREDITS, MIN_BALANCE_TO_START_MICROS, PLAN_IDS, PLANS } from "@rendr/core/account";
+import { audioRates, formatAudioRates, formatUsd, GPU_CREDITS, MIN_BALANCE_TO_START_MICROS, PLAN_IDS, PLANS } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { BLENDER, BY_PRICE, IDLE_MINUTES, MAX_GPUS, MAX_HOURS, atOnce } from "../components/facts.ts";
 
@@ -28,7 +28,9 @@ function prepaidPricing(): string {
 
 Fund the account in Billing. Starting a GPU requires a balance of at least ${formatUsd(MIN_BALANCE_TO_START_MICROS)}. A local render job can split frames across up to ${MAX_GPUS} GPUs, subject to the account limit and available capacity.
 
-${rates.join("\n")}`;
+${rates.join("\n")}
+
+${formatAudioRates(audioRates({}))} Each clip rounds up and comes out of the same balance. Reusing a cached clip is free.`;
 }
 
 /** The public guide describes the deployment's billing mode, independent of the reader's account. */
@@ -45,7 +47,7 @@ Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU inf
 - [Sign in](${origin}/login) — Approve the connection in the browser after checking the client and return address. Keep credentials out of prompts.
 - [Devices](${origin}/dashboard?tab=devices) — Review or revoke access. Connected agents can read and change projects in the signed-in account.
 
-For Codex, run \`codex mcp add rendr --url ${origin}/mcp\` then \`codex mcp login rendr\`. For the Claude CLI, run \`claude mcp add --transport http rendr ${origin}/mcp\` then authenticate through \`/mcp\`.
+For Codex, run \`codex mcp add rendr --url ${origin}/mcp\` then \`codex mcp login rendr\`. For the Claude CLI, run \`claude mcp add --transport http rendr ${origin}/mcp\` then authenticate through \`/mcp\`. Claude Code then offers the commands \`/rendr:animation\` and \`/rendr:gpu\`, which load these workflows in full. In other clients, ask for Rendr by name.
 
 ## Create a 3D animation
 

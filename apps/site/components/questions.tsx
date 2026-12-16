@@ -19,7 +19,7 @@ export const questions = [
   },
   {
     q: "Do I need an ElevenLabs account?",
-    a: monthly ? "No. Rendr provides ElevenLabs narration, music and effects using your monthly credits." : "No. Rendr provides ElevenLabs audio for funded accounts.",
+    a: monthly ? "No. Rendr provides ElevenLabs narration, music and effects using your monthly credits." : "No. Rendr provides ElevenLabs narration, music and effects, charged to your balance per clip.",
   },
   {
     q: "How do I control rendering costs?",

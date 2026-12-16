@@ -60,7 +60,18 @@ test("audio validates locally and sends only the requested script with --yes", a
   const args = ["narration", productionId, "--file", file];
   const output: string[] = [];
   const print = (line: string) => output.push(line);
-  assert.equal(await audioCommand(args, () => assert.fail("unexpected connection"), print), 0);
+  const offline = () => assert.fail("unexpected connection");
+  const rates = (unit: "credits" | "USD") => async () => ({ unit, narrationPer600Characters: 1, effectPer5Seconds: 1, musicPer30Seconds: 1 });
+  const estimate = async (from: Parameters<typeof audioCommand>[3]) => {
+    let printed = "";
+    assert.equal(await audioCommand(args, offline, (line) => (printed = line), from), 0);
+    const { estimatedCredits, estimatedCost } = JSON.parse(printed);
+    return [estimatedCredits, estimatedCost];
+  };
+  assert.deepEqual(await estimate(rates("credits")), [5, undefined]);
+  assert.deepEqual(await estimate(rates("USD")), [undefined, "$0.10"]);
+  assert.deepEqual(await estimate(async () => assert.fail("signed out")), [undefined, undefined]);
+  assert.equal(await audioCommand(args, offline, print, rates("USD")), 0);
   assert.doesNotMatch(output[0]!, /clock stopped/);
   assert.match(output[0]!, /No audio requested/);
   const voices = async () => ({ defaultVoice: "deep-male" as const, voices: [{ voice: "deep-male" as const, description: "Documentary" }] });

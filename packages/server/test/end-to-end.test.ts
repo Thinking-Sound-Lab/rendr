@@ -35,6 +35,7 @@ const SETTINGS: GpuServerSettings = {
 async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audioDailyLimit = 10, voices?: NonNullable<GpuServerSettings["elevenLabs"]>["voices"]) {
   const clock = new FakeClock();
   const store = new MemoryAccountStore();
+  store.now = () => clock.now();
   const cloud = new FakeCloud(clock);
   const settings = audioFetch ? { ...SETTINGS, elevenLabs: { apiKey: "private-rendr-test-key", voiceId: "RendrVoice", voices }, audioDailyLimit } : SETTINGS;
   const server = createGpuServer({ store, cloud, clock, settings, audioFetch, log: () => {} });
@@ -186,7 +187,7 @@ test("Rendr provides the ElevenLabs voice and key, aligns narration and reuses o
   assert.equal(calls[0]!.redirect, "error");
   assert.deepEqual(await calls[0]!.json(), { text: "Hi all", model_id: "eleven_v4" });
   for (const { body } of cloud.storage.objects.values()) assert.ok(!body.includes("private-rendr-test-key"));
-  assert.equal((await store.account(MIA))?.balanceMicros, 1_000_000);
+  assert.equal((await store.account(MIA))?.balanceMicros, 900_000, "one take is charged once, and replays are free");
   assert.equal(cloud.launches.length, 0);
 });
 
@@ -197,9 +198,9 @@ test("Rendr audio fails closed and keeps provider authentication errors separate
     return new Response("private-rendr-test-key", { status: 401 });
   };
   for (const [balance, provider, expected] of [
-    [1, undefined, /not enabled/], [0, fail, /funded/], [1, fail, /couldn't complete/],
+    [100_000, undefined, /not enabled/], [99_999, fail, /costs \$0\.10 and the Rendr balance is \$0\.09/], [100_000, fail, /couldn't complete/],
   ] as const) {
-    const { api, gpu } = await world(balance, provider);
+    const { api, gpu, store } = await world(balance, provider);
     const { productionId, revision } = await gpu.productions.start(audioBrief);
     await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
     const input = { productionId, kind: "narration", text: "Hi", apiKey: "ignored" };
@@ -209,14 +210,15 @@ test("Rendr audio fails closed and keeps provider authentication errors separate
       assert.match(error.message, expected);
       return true;
     });
-    if (provider && balance) await assert.rejects(api.call(GPU_PATHS.audio, input), /requested recently/);
+    assert.equal((await store.account(MIA))!.balanceMicros, balance, "a clip that wasn't made costs nothing");
+    if (provider && balance === 100_000) await assert.rejects(api.call(GPU_PATHS.audio, input), /requested recently/);
   }
   assert.equal(calls, 1);
 });
 
 test("post-production generates effects and music, sharing a daily allowance across midnight retries", async () => {
   const attempts: string[] = [];
-  const { api, clock, gpu, settings } = await world(100_000, async (input, init) => {
+  const { api, clock, gpu, settings, store } = await world(1_000_000, async (input, init) => {
     attempts.push(new URL(new Request(input, init).url).pathname);
     return attempts.length === 1 ? new Response(null, { status: 503 }) : new Response("ID3music");
   }, 1);
@@ -249,6 +251,9 @@ test("post-production generates effects and music, sharing a daily allowance acr
   settings.elevenLabs!.voiceId = "ThirdNarrator";
   assert.deepEqual(await api.call(GPU_PATHS.audio, click), sound);
   assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music", "/v1/sound-generation"]);
+  assert.deepEqual(store.entries.map((entry) => [entry.kind, entry.amountMicros]), [
+    ["audio", -20_000], ["audio-refund", 20_000], ["audio", -120_000], ["audio", -20_000],
+  ], "a prepaid customer pays for each clip delivered, once");
 });
 
 test("the voice catalog exposes only available styles and keeps identical scripts separate by narrator", async (t) => {
@@ -339,7 +344,7 @@ test("a failed ElevenLabs call returns the subscriber's reserved narration credi
   Object.assign(store, {
     async pendingAudio() { return []; },
     async completeAudio() { return true; },
-    async chargeAudio(user: string, credits: number, ref: string) {
+    async chargeAudio(user: string, credits: number, _priceMicros: number, ref: string) {
       assert.equal(user, MIA);
       assert.equal(credits, 5);
       debits.push(ref);
@@ -410,7 +415,7 @@ test("a replacement server refunds missing audio and confirms only the saved tak
   const started = clock.now();
   let online = false;
   Object.assign(store, {
-    async chargeAudio(_user: string, _credits: number, ref: string, digest: string) {
+    async chargeAudio(_user: string, _credits: number, _priceMicros: number, ref: string, digest: string) {
       pending.set(ref, digest);
       return "charged";
     },
@@ -463,7 +468,7 @@ test("recovery during a slow storage write fences the refunded clip on both deli
   const settled = new Set<string>();
   const refunded = new Set<string>();
   Object.assign(store, {
-    async chargeAudio(_user: string, _credits: number, ref: string, digest: string) {
+    async chargeAudio(_user: string, _credits: number, _priceMicros: number, ref: string, digest: string) {
       pending.set(ref, digest);
       return "charged";
     },
@@ -546,8 +551,18 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
     assert.equal(!!result.isError, fail, result.content[0].text.slice(0, 250));
     if (!fail) return JSON.parse(result.content[0].text);
   };
-  assert.equal((await call("account_status")).canStart, true);
+  const prepaid = await call("account_status");
+  assert.equal(prepaid.canStart, true);
+  assert.deepEqual([prepaid.usdPerHour["g6.xlarge"], prepaid.audioRates.unit, prepaid.audioRates.narrationPer600Characters], [1.39, "USD", 0.1]);
   assert.ok((await call("rendr_guide", { mode: "animation", resource: "scripts/camera-take.py" })).guide.includes("bake_take"));
+  const { prompts } = (await (await post("prompts/list")).json()).result;
+  assert.deepEqual(prompts.map((p: { name: string; arguments?: unknown[] }) => [p.name, p.arguments?.length ?? 0]), [["animation", 0], ["gpu", 0]]);
+  for (const mode of ["animation", "gpu"]) {
+    const { messages } = (await (await post("prompts/get", { name: mode })).json()).result;
+    assert.equal(messages.length, 1);
+    const { guide } = await call("rendr_guide", { mode });
+    assert.ok(messages[0].content.text.endsWith(guide), "the command carries the whole guide, so it doesn't depend on the agent reading it");
+  }
   await call("project_init", {}, true);
   assert.equal(cloud.launches.length, 0);
   const brief = { prompt: "A clock ticks", humans: false, narration: false, sound: false };
@@ -585,6 +600,9 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
       return "charged";
     },
   });
+  const monthly = await call("account_status");
+  assert.equal("usdPerHour" in monthly, false);
+  assert.deepEqual([monthly.subscription.creditsPerHour["g6.xlarge"], monthly.audioRates.unit, monthly.audioRates.narrationPer600Characters], [60, "credits", 5]);
   const take = await call("production_audio", { productionId, projectId, kind: "narration", text: "Hi", confirmed: true });
   assert.equal(account.subscription.credits, 0);
   assert.match(take.attachmentWarning, /download_file/);

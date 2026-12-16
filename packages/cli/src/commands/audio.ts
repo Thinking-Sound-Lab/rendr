@@ -1,4 +1,4 @@
-import { audioCredits } from "@rendr/core/account";
+import { audioCredits, audioPriceMicros, formatUsd, type AudioRates } from "@rendr/core/account";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -15,8 +15,10 @@ const HELP = `rendr audio: generate animation audio through Rendr's ElevenLabs a
 List narrator styles and profiles with voices. Use --voice jeremy for rhythmic
 shorts when listed. Preserve paragraph breaks. Omit --voice for the default.
 Run during the claimed narration or sound assignment. Supply only the spoken text or
-the sound prompt. Without --yes, validate locally. With --yes, Rendr sends the text
+the sound prompt. Without --yes, check the text and estimate the cost in the units the
+signed-in account pays in, sending nothing to ElevenLabs. With --yes, Rendr sends the text
 to ElevenLabs and saves an MP3 and, for narration, timed words. No provider login.
+A new clip is charged to the account's monthly credits or prepaid balance.
 Results are JSON (--json optional). Reuse a clip before requesting another take.
 `;
 
@@ -24,6 +26,7 @@ export async function audioCommand(
   argv: string[],
   connect: () => Pick<ProductionAudio, "generate" | "voices"> = () => createGpu(loadConfig(), { account: rendrAccount() }).audio,
   print: (output: string) => void = (output) => process.stdout.write(output),
+  rates: () => Promise<AudioRates | undefined> = async () => (await rendrAccount().whoami()).audioRates,
 ): Promise<number> {
   const { positionals, values } = parseArgs({
     args: argv, allowPositionals: true,
@@ -48,9 +51,17 @@ export async function audioCommand(
   });
   const result = values.yes ? await connect().generate(request) : {
     kind, productionId, voice: request.voice, characters: request.text.length, seconds: request.seconds,
-    estimatedCredits: audioCredits(request.kind, request.text, request.seconds),
+    ...(await estimate(audioCredits(request.kind, request.text, request.seconds), rates)),
     plan: "No audio requested. Add --yes to send this text to ElevenLabs through Rendr.",
   };
   print(JSON.stringify(result, null, 2) + "\n");
   return 0;
+}
+
+/** A clip's cost in the units the account pays in, never both. Checking the text still works signed out, without a cost. */
+async function estimate(credits: number, rates: () => Promise<AudioRates | undefined>) {
+  const unit = (await rates().catch(() => undefined))?.unit;
+  if (unit === "credits") return { estimatedCredits: credits };
+  if (unit === "USD") return { estimatedCost: formatUsd(audioPriceMicros(credits)) };
+  return { estimate: "Couldn't read this account's audio prices. Check `rendr whoami`." };
 }

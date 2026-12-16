@@ -351,9 +351,9 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     }), "reverse a subscription payment");
   }
 
-  async chargeAudio(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate"> {
-    return this.#outcome(await this.#db.rpc("charge_audio", { p_user: userId, p_credits: credits, p_ref: ref, p_digest: digest }),
-      "charge_audio", ["charged", "prepaid", "balance", "duplicate"]);
+  async chargeAudio(userId: string, credits: number, priceMicros: number, ref: string, digest: string): Promise<"charged" | "balance" | "duplicate"> {
+    return this.#outcome(await this.#db.rpc("charge_audio", { p_user: userId, p_credits: credits, p_ref: ref, p_digest: digest, p_micros: priceMicros }),
+      "charge_audio", ["charged", "balance", "duplicate"]);
   }
 
   async completeAudio(userId: string, ref: string): Promise<boolean> {

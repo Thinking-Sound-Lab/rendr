@@ -87,12 +87,15 @@ export interface AccountStore {
   /** Creates the user's account with nothing in it, or updates its email. Never changes the balance. */
   saveAccount(userId: string, email: string): Promise<void>;
   account(userId: string): Promise<Account | undefined>;
-  /** Production stores authorize audio under the account lock before provider dispatch. */
-  chargeAudio?(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate">;
+  /**
+   * Takes a clip's price before it's generated: `credits` from a plan, or `priceMicros` from the prepaid balance of an
+   * account without one. The charge stays pending until `completeAudio` or `refundAudio` settles it.
+   */
+  chargeAudio(userId: string, credits: number, priceMicros: number, ref: string, digest: string): Promise<"charged" | "balance" | "duplicate">;
   /** Atomically confirm a saved clip. False if recovery already refunded it. */
-  completeAudio?(userId: string, ref: string): Promise<boolean>;
-  pendingAudio?(before: number): Promise<{ userId: string; ref: string; digest: string }[]>;
-  refundAudio?(userId: string, ref: string): Promise<void>;
+  completeAudio(userId: string, ref: string): Promise<boolean>;
+  pendingAudio(before: number): Promise<{ userId: string; ref: string; digest: string }[]>;
+  refundAudio(userId: string, ref: string): Promise<void>;
 }
 
 export type TopUpStatus = "pending" | "paid" | "mismatch";
@@ -115,7 +118,7 @@ export interface TopUp {
   paidAt?: number;
 }
 
-export type BalanceKind = "top-up" | "refund" | "dispute" | "dispute-restore" | "usage" | "adjustment";
+export type BalanceKind = "top-up" | "refund" | "dispute" | "dispute-restore" | "usage" | "adjustment" | "audio" | "audio-refund";
 
 /** One change to a balance. The ledger only grows: each entry's `ref` is unique, so one event can't count twice. */
 export interface BalanceEntry {

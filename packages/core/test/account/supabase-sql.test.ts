@@ -384,10 +384,15 @@ test("audio debits survive a restart and only unfinished attempts can be refunde
     assert.equal(await debit("lost"), "charged");
     assert.equal(await debit("saved"), "charged");
     assert.equal(Number(await attempts()), 2);
-    await db.query("delete from public.pending_audio where user_id=$1 and ref='saved'", [MIA]);
+    const complete = (ref: string) => call(db, "public.complete_audio($1,$2)", [MIA, ref]);
+    assert.equal(await complete("saved"), true);
+    assert.equal(await complete("saved"), true, "confirmation can be retried");
     await refund("saved");
     await refund("lost");
     await refund("lost");
+    assert.equal(await complete("lost"), false, "a late write cannot publish a refunded take");
+    assert.equal(await complete("unknown"), false);
+    assert.equal(await complete("saved"), true);
     assert.equal(Number(await attempts()), 0);
     assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 395_000_000);
     assert.equal(await debit("lost"), "duplicate");

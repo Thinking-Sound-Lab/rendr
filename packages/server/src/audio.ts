@@ -17,12 +17,6 @@ interface AudioDeps {
 
 const ATTEMPT_MS = 120_000;
 
-// The charge reference stays in server storage. Older clips have no reference.
-function readClip(text: string): AudioResult {
-  const { chargeRef, ...result } = JSON.parse(text) as AudioResult & { chargeRef?: string };
-  return result;
-}
-
 /** Only the server can write jobs/audio/. Customer and machine storage is confined to jobs/<uuid>/.
  * The jobs lifecycle expires both cached results and usage reservations after seven days. */
 export class ManagedAudio {
@@ -65,6 +59,14 @@ export class ManagedAudio {
     }
   }
 
+  // Storage alone never proves a clip is paid. Recovery may have refunded
+  // its debit while the write was in flight. This also gates cached replays.
+  async #readClip(uid: string, text: string): Promise<AudioResult | undefined> {
+    const { chargeRef, ...result } = JSON.parse(text) as AudioResult & { chargeRef?: string };
+    if (chargeRef && !(await this.#deps.store.completeAudio?.(uid, chargeRef))) return undefined;
+    return result;
+  }
+
   async generate(uid: string, body: Record<string, unknown>): Promise<AudioResult> {
     const { storage, store, clock, dailyLimit } = this.#deps;
     const request = audioRequest(body);
@@ -82,7 +84,10 @@ export class ManagedAudio {
     const root = `jobs/audio/${uid}/`;
     const file = root + digest + ".json";
     const cached = await storage.readVersioned(file);
-    if (cached) return label(readClip(cached.text));
+    if (cached) {
+      const clip = await this.#readClip(uid, cached.text);
+      if (clip) return label(clip);
+    }
 
     const account = await store.account(uid);
     const credits = audioCredits(request.kind, request.text, request.seconds);
@@ -114,28 +119,34 @@ export class ManagedAudio {
     const ref = randomUUID();
     const debit = await store.chargeAudio?.(uid, credits, ref, digest);
     if (debit === "balance" || debit === "duplicate") throw new CloudError("balance", "Check your remaining credits. No clip was generated.");
+    let saved: AudioResult | undefined;
     try {
       attempts.push({ digest, at: now });
       if (!(await storage.writeIf(ledger, JSON.stringify(attempts), current?.version))) {
         throw new CloudError("scene-not-ready", "Another audio request is in progress. Check your production before retrying.");
       }
+      if (clock.now() - now >= ATTEMPT_MS) throw new CloudError("scene-not-ready", "Audio reservation expired. Retry this clip.");
       const result = await new ElevenLabs({ apiKey: config.apiKey, voiceId }, this.#deps.fetch).generate({ ...content, voice });
-      const saved = debit === "charged" ? { ...result, chargeRef: ref } : result;
-      if (await storage.writeIf(file, JSON.stringify(saved), undefined)) {
-        if (debit === "charged") {
-          // A failed acknowledgement leaves the attempt for recovery. The clip is already available.
-          await store.completeAudio!(uid, ref).catch(error => this.#deps.log("rendr: audio confirmation deferred", error));
-        }
-        return label(result);
-      }
+      const entry = debit === "charged" ? { ...result, chargeRef: ref } : result;
+      // Replace only a known refunded take. Never overwrite a concurrent winner.
+      if (await storage.writeIf(file, JSON.stringify(entry), cached?.version)) saved = result;
     } catch (error) {
       if (debit === "charged") await store.refundAudio!(uid, ref);
       throw error;
     }
+    if (saved) {
+      // If confirmation fails, leave the saved attempt for recovery. Only
+      // a confirmed charge can be delivered, even on the initial request.
+      if (debit === "charged" && !(await store.completeAudio!(uid, ref))) {
+        throw new CloudError("scene-not-ready", "This audio reservation was refunded. Retry this clip.");
+      }
+      return label(saved);
+    }
     // A concurrent request published the same take. Only its winner is billable.
     if (debit === "charged") await store.refundAudio!(uid, ref);
     const winner = await storage.readVersioned(file);
-    if (!winner) throw new CloudError("unreachable", "Check for an existing take before retrying.");
-    return label(readClip(winner.text));
+    const clip = winner && await this.#readClip(uid, winner.text);
+    if (!clip) throw new CloudError("unreachable", "Check for an existing take before retrying.");
+    return label(clip);
   }
 }

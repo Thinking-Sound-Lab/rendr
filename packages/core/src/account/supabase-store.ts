@@ -339,8 +339,8 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
       "charge_audio", ["charged", "prepaid", "balance", "duplicate"]);
   }
 
-  async completeAudio(userId: string, ref: string): Promise<void> {
-    check(await this.#db.from("pending_audio").delete().eq("user_id", userId).eq("ref", ref), "confirm saved audio");
+  async completeAudio(userId: string, ref: string): Promise<boolean> {
+    return check(await this.#db.rpc("complete_audio", { p_user: userId, p_ref: ref }), "confirm saved audio") === true;
   }
 
   async pendingAudio(before: number) {

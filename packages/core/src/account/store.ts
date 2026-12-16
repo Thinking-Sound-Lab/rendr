@@ -89,7 +89,8 @@ export interface AccountStore {
   account(userId: string): Promise<Account | undefined>;
   /** Production stores authorize audio under the account lock before provider dispatch. */
   chargeAudio?(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate">;
-  completeAudio?(userId: string, ref: string): Promise<void>;
+  /** Atomically confirm a saved clip. False if recovery already refunded it. */
+  completeAudio?(userId: string, ref: string): Promise<boolean>;
   pendingAudio?(before: number): Promise<{ userId: string; ref: string; digest: string }[]>;
   refundAudio?(userId: string, ref: string): Promise<void>;
 }

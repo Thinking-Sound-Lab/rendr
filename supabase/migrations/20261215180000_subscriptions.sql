@@ -249,6 +249,20 @@ begin
 end;
 $$;
 
+-- Publishing and recovery serialize on the same account as refund_audio.
+-- After either one claims the pending row the ledger records the final outcome:
+-- a confirmed debit is replayable, a refunded (or unknown) one is never served.
+create function public.complete_audio(p_user uuid,p_ref text)
+returns boolean language plpgsql security invoker set search_path = '' as $$
+begin
+  perform 1 from public.accounts where user_id=p_user for update;
+  delete from public.pending_audio where ref=p_ref and user_id=p_user;
+  if found then return true; end if;
+  return exists(select from public.credit_entries where user_id=p_user and ref='audio:'||p_ref)
+    and not exists(select from public.credit_entries where user_id=p_user and ref='audio-refund:'||p_ref);
+end;
+$$;
+
 create function public.refund_audio(p_user uuid,p_ref text)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
@@ -375,6 +389,6 @@ end;
 $$;
 
 revoke execute on function public.save_subscription_checkout, public.apply_subscription_payment, public.reverse_subscription_payment,
-  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.adopt_machine, public.reserve_machine, public.charge_machine from public, anon, authenticated;
+  public.reserve_subscription_upgrade, public.charge_audio, public.complete_audio, public.refund_audio, public.adopt_machine, public.reserve_machine, public.charge_machine from public, anon, authenticated;
 grant execute on function public.save_subscription_checkout, public.apply_subscription_payment, public.reverse_subscription_payment,
-  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.adopt_machine, public.reserve_machine, public.charge_machine to service_role;
+  public.reserve_subscription_upgrade, public.charge_audio, public.complete_audio, public.refund_audio, public.adopt_machine, public.reserve_machine, public.charge_machine to service_role;

@@ -4,7 +4,7 @@ import { SectionHead } from "./section-head";
 const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
 
 const points = [
-  { title: "It asks before it spends", text: "rendr's guide tells your agent to tell you the cost and ask before it starts a GPU." },
+  { title: "It asks before it spends", text: "Rendr instructs your agent to explain the estimate and get your approval before starting a GPU." },
   {
     title: "It switches itself off",
     text: `After ${IDLE_MINUTES} minutes with nothing to do, and after ${MAX_HOURS} hours at most. If that ever failed, an alarm deletes the machine.`,
@@ -21,7 +21,7 @@ export function Safety() {
   return (
     <section className="section" id="safety" aria-labelledby="safety-title">
       <div className="wrap">
-        <SectionHead id="safety-title" sticker="shield" title="Safe to hand to your agent." lede="A GPU costs money while it's on, so rendr keeps a lid on it." />
+        <SectionHead id="safety-title" sticker="shield" title="You control the budget." lede="Review the estimate before a GPU starts. Stop it whenever you’re done." />
         <ul className="safety">
           {points.map((point) => (
             <li key={point.title}>

@@ -33,8 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(await siteOrigin()),
     // Device approval links can contain a sign-in code. Keep it out of referrers.
     referrer: "strict-origin",
-    title: "rendr · cloud GPUs your agent can run",
-    description: "Rent NVIDIA GPUs with Blender ready, run by your AI agent and billed by the second.",
+    title: "Rendr · 3D animation and cloud rendering",
+    description: "Make a 3D Short with Claude or Codex, or render your own Blender projects on cloud GPUs.",
   };
 }
 

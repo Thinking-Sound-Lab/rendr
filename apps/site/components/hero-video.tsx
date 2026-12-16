@@ -1,73 +1,89 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HERO_VIDEO } from "./renders";
+import { shortPrompt } from "../lib/prompt.ts";
+import { CopyButton } from "./copy-button";
+import { SHORTS } from "./renders";
 
-/**
- * The hero's render, looping without sound. It starts from here rather than with `autoplay`: after the page has
- * loaded, so the video doesn't hold up what's drawn first, and not at all for anyone whose system asks for less
- * motion or to save data. The button follows what the video is actually doing.
- */
-export function HeroVideo() {
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-
+function Player({ film }: { film: (typeof SHORTS)[number] }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(true);
   useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    // React doesn't always set `muted` on the element itself, and browsers only autoplay muted video.
-    element.muted = true;
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    element.addEventListener("play", onPlay);
-    element.addEventListener("pause", onPause);
-
+    const video = ref.current;
+    if (!video) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-    const apply = () => {
-      if (reduce.matches || saveData) element.pause();
-      else void element.play().catch(() => {});
-    };
-    const start = () => apply();
-    if (document.readyState === "complete") start();
-    else window.addEventListener("load", start, { once: true });
-    reduce.addEventListener("change", apply);
+    const save = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    const pause = () => video.pause();
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) pause();
+      else if (!save && !reduce.matches && video.muted && !video.currentTime) void video.play().catch(() => {});
+    });
+    observer.observe(video);
+    reduce.addEventListener("change", pause);
     return () => {
-      element.removeEventListener("play", onPlay);
-      element.removeEventListener("pause", onPause);
-      window.removeEventListener("load", start);
-      reduce.removeEventListener("change", apply);
+      observer.disconnect();
+      reduce.removeEventListener("change", pause);
+      pause();
     };
   }, []);
+  return (
+    <div className="film-player">
+      <video ref={ref} controls muted playsInline preload="none" width="540" height="960" src={film.video}
+        poster={film.poster} aria-label={`${film.title}, a 3D Short with narration and captions`}
+        onVolumeChange={event => setMuted(event.currentTarget.muted)}
+        onEnded={event => { event.currentTarget.muted = true; }}>
+        {"captions" in film && <track kind="captions" src={film.captions} srcLang="en" label="English" />}
+      </video>
+      {muted && (
+        <button type="button" className="hear-film" onClick={() => {
+          const video = ref.current;
+          if (!video) return;
+          video.currentTime = 0;
+          video.muted = false;
+          void video.play().catch(() => { video.muted = true; });
+        }}>
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M2 7h3l5-4v14l-5-4H2zM13 7q3 3 0 6m2-9q6 6 0 12" />
+          </svg>
+          Play with sound
+        </button>
+      )}
+    </div>
+  );
+}
 
-  const toggle = () => {
-    const element = video.current;
-    if (!element) return;
-    if (element.paused) void element.play().catch(() => {});
-    else element.pause();
-  };
-
+export function HeroVideo() {
+  const [index, select] = useState(0);
+  const film = SHORTS[index]!;
+  const adjacent = (direction: number) => (index + direction + SHORTS.length) % SHORTS.length;
   return (
     <>
-      <div className="hero-art" aria-hidden="true">
-        <video ref={video} muted loop playsInline preload="metadata" poster={HERO_VIDEO.poster}>
-          {HERO_VIDEO.sources.map((source) => (
-            <source key={source.src} src={source.src} type="video/mp4" {...("media" in source ? { media: source.media } : {})} />
-          ))}
-        </video>
+      <div className="reel" role="group" aria-label="Shorts made with Rendr">
+        <div className="reel-stack">
+          {[-1, 1].map(direction => {
+            const other = SHORTS[adjacent(direction)]!;
+            return (
+              <button key={direction} type="button" className={direction < 0 ? "still left" : "still right"}
+                onClick={() => select(adjacent(direction))} aria-label={`Show ${other.title}`}>
+                <img src={other.poster} alt="" width="540" height="960" />
+              </button>
+            );
+          })}
+          <Player key={film.video} film={film} />
+        </div>
+        <div className="reel-controls">
+          <button type="button" aria-label="Previous short" onClick={() => select(adjacent(-1))}>←</button>
+          <div aria-live="polite" aria-atomic="true"><b>{film.title}</b><span>Made with Rendr · {index+1}/{SHORTS.length}</span></div>
+          <button type="button" aria-label="Next short" onClick={() => select(adjacent(1))}>→</button>
+        </div>
       </div>
-      <button type="button" className="video-toggle" onClick={toggle} aria-label={playing ? "Pause the video" : "Play the video"}>
-        {playing ? (
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <rect x="3.5" y="2.5" width="3" height="11" rx="0.8" fill="currentColor" />
-            <rect x="9.5" y="2.5" width="3" height="11" rx="0.8" fill="currentColor" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5Z" fill="currentColor" />
-          </svg>
-        )}
-      </button>
+      <div className="sample-line">
+        <div className="sample-top">
+          <strong>Example prompt</strong>
+          <CopyButton key={film.video} text="Copy prompt" value={shortPrompt(film.prompt)} className="sample-copy" />
+        </div>
+        <p>{film.prompt}</p>
+      </div>
     </>
   );
 }

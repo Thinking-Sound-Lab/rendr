@@ -1,6 +1,7 @@
 import { GPU_CREDITS, PLAN_IDS, PLANS, type Subscription } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { manageSubscription } from "../app/(account)/dashboard/actions";
+import { planOptions } from "../lib/plan-options.ts";
 import "./plans.css";
 
 export function Plans({ billing = false, current, selling = true }: {
@@ -8,23 +9,23 @@ export function Plans({ billing = false, current, selling = true }: {
   current?: Subscription;
   selling?: boolean;
 }) {
-  const active = current && (current.until > Date.now() || !["cancelled", "expired", "failed"].includes(current.status)) ? current : undefined;
+  const { current: active, canChoose, upgrades } = planOptions(current, selling);
   return (
     <>
       <div className="plan-grid">
         {PLAN_IDS.map(id => {
           const plan = PLANS[id];
-          const upgrade = active && active.status === "active" && !active.cancelling && active.until > Date.now() && plan.usd > PLANS[active.plan].usd;
+          const selected = active?.plan === id;
           return (
-            <article key={id} className="plan-card" data-featured={id === "pro"}>
-              <div className="plan-heading"><h3>{plan.name}</h3>{current?.plan === id && active && <span>Current</span>}</div>
+            <article key={id} id={`plan-${id}`} className="plan-card" data-featured={active ? selected : id === "pro"}>
+              <div className="plan-heading"><h3>{plan.name}</h3>{selected && <span>Current plan</span>}</div>
               <p className="plan-price"><strong>${plan.usd}</strong> / month</p>
               <p><b>{plan.credits.toLocaleString("en-US")} credits</b> per month</p>
-              <p>About {plan.credits / 100} standard 30s Shorts</p>
+              <p>About {plan.credits / 100} finished Shorts per month</p>
               <p>{plan.gpus === 1 ? "1 GPU at a time" : `Up to ${plan.gpus} GPUs at once`}</p>
               <ul>{plan.machines.map(type => <li key={type}>{MACHINES[type].gpu} · {GPU_CREDITS[type]} credits/h</li>)}</ul>
-              {!billing ? <a className="btn btn-ink" href="/dashboard?tab=billing">See billing</a> :
-                selling && (!active || upgrade) && (
+              {!billing ? <a className="btn btn-ink" href={`/dashboard?tab=billing#plan-${id}`}>Start with {plan.name}</a> :
+                (canChoose || upgrades.includes(id)) && (
                 <form action={manageSubscription}>
                   <input type="hidden" name="plan" value={id} />
                   {active && <>
@@ -39,9 +40,12 @@ export function Plans({ billing = false, current, selling = true }: {
         })}
       </div>
       <div className="plan-details">
-        <p>Use Rendr GPU and Animation together. One monthly allowance covers GPU time, voice, music and effects. Bring your own Claude or Codex account. Video counts assume about 100 credits per short on an L4. Actual usage varies with scene complexity and revisions.</p>
-        <p>GPU time includes startup and idle seconds for each machine. Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 6 per 30 seconds. Each clip rounds up. Reusing a cached clip costs no credits.</p>
-        <p>Prices in USD before applicable tax. Plans renew automatically each month. Unused credits expire at renewal. No top-ups or automatic overages. Manage renewal or cancel from Billing.</p>
+        <p>Estimates assume 100 credits per 30-second Short on an L4 with audio. Extra takes and complex scenes use more.</p>
+        <p>USD before tax. Plans renew monthly. Unused credits expire. No top-ups or automatic overages. Cancel in Billing.</p>
+        <details>
+          <summary>How Rendr counts credits</summary>
+          <p>GPU time includes startup and idle time. Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 6 per 30 seconds. Each clip rounds up. Reusing a cached clip is free.</p>
+        </details>
       </div>
     </>
   );

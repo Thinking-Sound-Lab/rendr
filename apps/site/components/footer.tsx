@@ -1,7 +1,7 @@
 import { Mark } from "./mark";
 
 const columns = [
-  { title: "Product", links: [["/#how", "How it works"], ["/#pricing", "Pricing"], ["/#safety", "Safety"], ["/#questions", "Questions"], ["/llms.txt", "rendr for AI agents"]] },
+  { title: "Product", links: [["/#how", "How it works"], ["/#pricing", "Pricing"], ["/#product", "Blender rendering"], ["/#questions", "Questions"], ["/llms.txt", "rendr for AI agents"]] },
   { title: "Account", links: [["/login", "Sign in"], ["/dashboard", "Dashboard"]] },
   { title: "Legal", links: [["/terms", "Terms"], ["/privacy", "Privacy"], ["mailto:support@thinkingsoundlab.com", "support@thinkingsoundlab.com"]] },
 ] as const;

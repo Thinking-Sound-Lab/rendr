@@ -1,10 +1,8 @@
 import { PLAN_IDS, PLANS } from "@rendr/core/account";
 import type { Metadata } from "next";
 
-import { AgentPrompt } from "../components/agent-prompt";
 import { Close } from "../components/close";
-import { Compare } from "../components/compare";
-import { BLENDER, BY_PRICE, CHEAPEST } from "../components/facts";
+import { BY_PRICE, CHEAPEST } from "../components/facts";
 import { Features } from "../components/features";
 import { Footer } from "../components/footer";
 import { Header } from "../components/header";
@@ -12,20 +10,17 @@ import { Hero } from "../components/hero";
 import { HowItWorks } from "../components/how-it-works";
 import { Prices, usd } from "../components/prices";
 import { questions, Questions } from "../components/questions";
-import { Safety } from "../components/safety";
-import { Stats } from "../components/stats";
-import { agentPrompt } from "../lib/prompt";
 import { siteOrigin } from "../lib/site";
 
 const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
-const TITLE = "Blender on cloud GPUs, run by your AI agent · rendr";
-const DESCRIPTION = monthly ? "Make animated shorts or render Blender projects with your agent. Monthly GPU and audio credits from $19." : `Rent NVIDIA GPUs with Blender ready. Your AI agent builds, previews and renders your scene in the cloud, then switches off. From ${usd(CHEAPEST.usdPerHour)}/h, billed by the second.`;
+const TITLE = "3D Animation for YouTube Shorts & Blender Rendering | Rendr";
+const DESCRIPTION = `Create 3D Shorts with Claude or Codex, or render Blender scenes on cloud GPUs. ${monthly ? `Plans start at $${PLANS.creator.usd}/month and include audio.` : `GPU rates start at ${usd(CHEAPEST.usdPerHour)}/hour, billed by the second.`}`;
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { type: "website", url: "/", siteName: "rendr", title: TITLE, description: DESCRIPTION },
+  openGraph: { type: "website", url: "/", siteName: "Rendr", title: TITLE, description: DESCRIPTION },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
@@ -34,13 +29,14 @@ function structuredData(origin: string): string {
   const graph = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "Organization", "@id": `${origin}/#org`, name: "rendr", url: `${origin}/`, logo: `${origin}/logo-512.png` },
-      { "@type": "WebSite", "@id": `${origin}/#site`, name: "rendr", url: `${origin}/`, publisher: { "@id": `${origin}/#org` } },
+      { "@type": "Organization", "@id": `${origin}/#org`, name: "Rendr", url: `${origin}/`, logo: `${origin}/logo-512.png` },
+      { "@type": "WebSite", "@id": `${origin}/#site`, name: "Rendr", url: `${origin}/`, publisher: { "@id": `${origin}/#org` } },
       {
         "@type": "Service",
-        name: "rendr cloud GPUs for Blender",
-        serviceType: "Cloud GPU rendering",
-        description: monthly ? DESCRIPTION : `NVIDIA GPUs in the cloud with Blender ${BLENDER} installed, started and run by an AI agent, billed by the second from a prepaid balance.`,
+        name: "Rendr 3D animation and Blender cloud rendering",
+        url: origin + "/",
+        serviceType: "3D animation and cloud GPU rendering",
+        description: DESCRIPTION,
         provider: { "@id": `${origin}/#org` },
         areaServed: "Worldwide",
         offers: monthly ? PLAN_IDS.map(id => ({
@@ -66,25 +62,20 @@ function structuredData(origin: string): string {
 
 export default async function Page() {
   const origin = await siteOrigin();
-  const prompt = agentPrompt(origin);
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData(origin) }} />
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <Header />
+      <Header mcpUrl={origin + "/mcp"} />
       <main id="main" tabIndex={-1}>
-        <Hero prompt={prompt} />
+        <Hero />
         <HowItWorks />
         <Features />
-        <Compare />
         <Prices />
-        {!monthly && <Stats />}
-        <Safety />
-        <AgentPrompt prompt={prompt} origin={origin} />
         <Questions />
-        <Close prompt={prompt} />
+        <Close origin={origin} />
       </main>
       <Footer />
     </>

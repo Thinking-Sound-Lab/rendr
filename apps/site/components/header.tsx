@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { CopyButton } from "./copy-button";
 import { Mark } from "./mark";
 
 const links = [
   ["/#how", "How it works"],
+  ["/#product", "Rendr GPU"],
   ["/#pricing", "Pricing"],
   ["/#questions", "Questions"],
   ["/login", "Sign in"],
 ] as const;
 
-export function Header() {
+export function Header({ mcpUrl }: { mcpUrl?: string }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const close = () => {
     if (menu.current) menu.current.open = false;
@@ -50,9 +52,11 @@ export function Header() {
           ))}
         </nav>
         <div className="header-actions">
-          <a className="btn btn-small btn-light" href="/dashboard">
-            Get started
-          </a>
+          {mcpUrl ? (
+            <CopyButton value={mcpUrl} text="Copy MCP URL" className="btn btn-small btn-light header-mcp" />
+          ) : (
+            <a className="btn btn-small btn-light" href="/dashboard">Get started</a>
+          )}
           <details className="nav-menu" ref={menu}>
             <summary className="nav-toggle" aria-label="Menu">
               <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">

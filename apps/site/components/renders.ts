@@ -6,14 +6,20 @@
  * no sound, fast start. The stills are frames from it: 0 s (the poster, so it matches the video's start), 11 s and 16 s,
  * with smaller copies (JPEG at quality 80) where they're shown small.
  */
-export const HERO_VIDEO = {
-  sources: [
-    { src: "/renders/train-1920.mp4", media: "(min-width: 761px)" },
-    { src: "/renders/train-1280.mp4" },
-  ],
-  poster: "/renders/train-poster.jpg",
-  caption: { title: "Golden hour.", text: "A Japanese train station, built and rendered in Blender on rendr." },
-} as const;
+export const GPU_RENDERS = [
+  {
+    title: "Canyon Megastructure",
+    poster: "/renders/canyon-poster.jpg",
+    desktop: "/renders/canyon-1920.mp4",
+    mobile: "/renders/canyon-1280.mp4",
+  },
+  {
+    title: "Golden Hour",
+    poster: "/renders/train-poster.jpg",
+    desktop: "/renders/train-1920.mp4",
+    mobile: "/renders/train-1280.mp4",
+  },
+] as const;
 
 export const STILLS = {
   /** The train going through, motion-blurred. */
@@ -25,3 +31,26 @@ export const STILLS = {
   /** The poster, 800 wide. */
   posterSmall: "/renders/train-poster-800.jpg",
 } as const;
+
+/** Web copies of the captioned Rendr test films. The prompts are examples for making a similar short. */
+export const SHORTS = [
+  {
+    title: "Behind the Mirror",
+    poster: "/renders/behind-the-mirror.jpg",
+    video: "/renders/behind-the-mirror.mp4",
+    captions: "/renders/behind-the-mirror.vtt",
+    prompt: "Make a 30-second mystery about a woman who finds an apartment behind her bathroom mirror.",
+  },
+  {
+    title: "One Dollar",
+    poster: "/renders/one-dollar.jpg",
+    video: "/renders/one-dollar.mp4",
+    prompt: "Animate a photographer inventing the trampoline by accident to get the perfect jump shot.",
+  },
+  {
+    title: "The Coin Test",
+    poster: "/renders/coin-test.jpg",
+    video: "/renders/coin-test.mp4",
+    prompt: "Follow a fake coin through a vending machine to show how it gets rejected.",
+  },
+] as const;

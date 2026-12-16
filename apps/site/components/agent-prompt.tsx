@@ -1,18 +1,17 @@
 import { CopyButton } from "./copy-button";
-import { IDLE_MINUTES } from "./facts";
 import { SectionHead } from "./section-head";
 
 const points = [
-  ["It sets itself up.", "It installs the rendr command and signs it in through your browser."],
-  ["It asks before it spends.", "rendr's guide tells it to say what a step will start and what it costs, and to wait for your OK before a GPU comes on."],
-  ["It switches off.", `Machines turn off when your agent is done, or after ${IDLE_MINUTES} idle minutes.`],
+  ["Approve the sign-in.", "Your agent installs Rendr and opens a browser so you can connect your account."],
+  ["Choose a starting point.", "Use /rendr-animation for a film or /rendr-gpu for a Blender project."],
+  ["Review the estimate.", "Ask your agent to show you the cost before you approve any paid work."],
 ] as const;
 
 export function AgentPrompt({ prompt, origin }: { prompt: string; origin: string }) {
   return (
     <section className="section" id="start" aria-labelledby="start-title">
       <div className="wrap">
-        <SectionHead id="start-title" sticker="terminal" title="Hand it to your agent." lede="One prompt sets rendr up in Claude, Codex, Cursor or any agent that can run terminal commands." />
+        <SectionHead id="start-title" sticker="terminal" title="Connect Rendr to your agent." lede="Paste this setup prompt into Claude or Codex in a project folder. You only need to set up once per computer." />
         <div className="handoff">
           <div>
             <ol className="points">
@@ -23,7 +22,7 @@ export function AgentPrompt({ prompt, origin }: { prompt: string; origin: string
               ))}
             </ol>
             <p className="by-hand">
-              Or install it yourself: <code>curl -fsSL {origin}/install | sh</code>
+              Or install it yourself with <code>curl -fsSL {origin}/install | sh</code>
             </p>
           </div>
           <div className="handoff-art">
@@ -32,11 +31,11 @@ export function AgentPrompt({ prompt, origin }: { prompt: string; origin: string
                 <i />
                 <i />
                 <i />
-                <span>Give this to your agent</span>
+                <span>Setup prompt</span>
               </p>
               <pre className="prompt-text">{prompt}</pre>
               <div className="window-foot">
-                <CopyButton value={prompt} text="Copy prompt" className="btn btn-ink btn-block" />
+                <CopyButton value={prompt} text="Copy setup prompt" className="btn btn-ink btn-block" />
               </div>
             </div>
           </div>

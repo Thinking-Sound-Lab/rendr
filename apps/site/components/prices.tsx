@@ -1,5 +1,5 @@
 import { MACHINES, type Machine } from "@rendr/core/catalog";
-import { BY_PRICE, IDLE_MINUTES, MEASURED } from "./facts";
+import { BY_PRICE, IDLE_MINUTES } from "./facts";
 import { Plans } from "./plans";
 import { SectionHead } from "./section-head";
 
@@ -30,8 +30,8 @@ export function Prices() {
   if (monthly) return (
     <section className="section" id="pricing" aria-labelledby="pricing-title">
       <div className="wrap">
-        <SectionHead id="pricing-title" sticker="price" title="Choose your monthly plan."
-          lede="Build a single Blender scene or take a short from script to final render." />
+        <SectionHead id="pricing-title" sticker="price" title="Monthly plans"
+          lede="Use your credits for GPU rendering, voiceover, music and sound effects." />
         <Plans />
       </div>
     </section>
@@ -42,8 +42,8 @@ export function Prices() {
         <SectionHead
           id="pricing-title"
           sticker="price"
-          title="GPU prices, billed by the second."
-          lede={`One hourly rate per GPU covers the whole machine, from the moment it starts (a first start takes about ${MEASURED.firstStartMinutes} minutes) until it switches off, idle minutes included. Your agent can switch it off as soon as it's done; otherwise it switches itself off after ${IDLE_MINUTES} idle minutes.`}
+          title="Cloud GPU pricing"
+          lede={`Pay by the second, including startup and idle time. GPUs shut down after ${IDLE_MINUTES} idle minutes.`}
         />
         <div className="price-panel">
           <table className="price-table">
@@ -62,11 +62,10 @@ export function Prices() {
             </thead>
             <tbody>
               {BY_PRICE.map((machine) => (
-                <tr key={machine.instanceType} className={machine === DEFAULT_GPU ? "is-default" : undefined}>
+                <tr key={machine.instanceType}>
                   <th scope="row">
                     <span className="price-name">
-                      NVIDIA {machine.gpu}{" "}
-                      {machine === DEFAULT_GPU ? <span className="default-badge">Default</span> : null}
+                      NVIDIA {machine.gpu}
                     </span>{" "}
                     <span className="price-note">
                       <span className="mem-inline">{machine.gpuMemoryGb} GB · </span>
@@ -84,7 +83,7 @@ export function Prices() {
             </tbody>
           </table>
           <p className="price-fine">
-            US dollars, from a prepaid balance: top up $10 to $1,000 at a time, with tax added at checkout. A machine needs $10 in your balance to start, and switches off if your balance runs out. Machines run in AWS us-east-1; when one GPU type has none free, your agent tells you which others do and what they cost.
+            Prepay $10–$1,000 USD plus tax. You need $10 to start a GPU. It stops when your balance runs out.
           </p>
         </div>
       </div>

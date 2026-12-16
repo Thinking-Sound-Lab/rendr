@@ -1,3 +1,4 @@
+import { PLAN_IDS, PLANS } from "@rendr/core/account";
 import { BLENDER, BY_PRICE, IDLE_MINUTES, MAX_GPUS, MAX_HOURS } from "../../components/facts";
 import { agentPrompt } from "../../lib/prompt";
 import { siteOrigin } from "../../lib/site";
@@ -6,19 +7,30 @@ import { siteOrigin } from "../../lib/site";
 export async function GET(): Promise<Response> {
   const origin = await siteOrigin();
   if (process.env.RENDR_SUBSCRIPTIONS === "on") {
-    return new Response(`# rendr
+    const plans = PLAN_IDS.map(id => {
+      const { name, usd, credits, gpus } = PLANS[id];
+      return `- ${name} costs $${usd}/month for ${credits} credits and ${gpus === 1 ? "1 GPU" : `up to ${gpus} GPUs`} at once.`;
+    }).join("\n");
+    return new Response(`# Rendr
 
-Cloud GPU rendering and animation for Blender with your own agent. Sign in at ${origin}/dashboard?tab=billing.
-Monthly plans in USD before tax, including GPU and audio credits, with no rollover or automatic overages.
-Creator $19, 400 credits, 1 L4. Pro $49, 1200 credits, up to 2 L4 or L40S. Studio $119, 3000 credits, up to 4 GPUs.
-See ${origin}/#pricing for credit rates. Check account_status or rendr whoami before quoting or starting a job.
+Make a 3D animation for YouTube Shorts with Claude or Codex, or render Blender scenes on cloud GPUs.
+Connect through MCP at ${origin}/mcp and approve the connection. For local .blend files, use the setup prompt below.
+
+## Monthly plans
+
+${plans}
+
+Prices are in USD before tax. Credits cover GPU time and audio. Unused credits expire each month.
+See ${origin}/#pricing for rates. Check account_status or rendr whoami and ask before spending credits.
+
+## Local setup
 
 ${agentPrompt(origin)}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   const prices = BY_PRICE.map((m) => `- NVIDIA ${m.gpu}, ${m.gpuMemoryGb} GB GPU memory, ${m.vcpus} CPUs: $${m.usdPerHour.toFixed(2)} an hour`).join("\n");
   const body = `# rendr
 
-> Cloud GPUs your AI agent can run. rendr rents NVIDIA GPUs in the cloud with Blender ${BLENDER} ready; an agent such as Claude, Codex or Cursor builds, previews and renders Blender scenes on them through the rendr command, and switches them off. Billed by the second from a prepaid balance in US dollars. Open-source models (PyTorch, LoRA training) are coming, not available yet.
+> Cloud GPUs your AI agent can run. rendr rents NVIDIA GPUs in the cloud with Blender ${BLENDER} ready; an agent such as Claude, Codex or Cursor builds, previews and renders Blender scenes on them through the rendr command, and switches them off. Billed by the second from a prepaid balance in US dollars. Use /rendr-animation for a 3D Short or /rendr-gpu for a Blender project.
 
 ## How it works
 

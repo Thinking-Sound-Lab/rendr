@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 
 import { CopyButton } from "../../../components/copy-button";
 import { Mark } from "../../../components/mark";
-import { STILLS } from "../../../components/renders";
+import { SHORTS, STILLS } from "../../../components/renders";
 import { SectionHead } from "../../../components/section-head";
+import { planOptions } from "../../../lib/plan-options";
 import { manageSubscription, revokeDevice, signOut, startTopUp } from "./actions";
 import { Notice } from "./notice";
 import "./dashboard.css";
@@ -41,7 +42,7 @@ const PAGES: { id: DashboardTab; label: string; href: string }[] = [
 ];
 
 const HELP = [
-  ["/#pricing", "GPU prices"],
+  ["/#pricing", "Pricing"],
   ["/#questions", "Questions"],
   ["/terms", "Terms"],
   ["/privacy", "Privacy"],
@@ -65,26 +66,22 @@ const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
 /** Things to ask an agent once it's set up, each with the words to paste. */
 const IDEAS: { title: string; art: string; text: ReactNode; prompt: string }[] = [
   {
-    title: "A GPU machine",
-    art: STILLS.posterSmall,
-    text: (
-      <>
-        An NVIDIA GPU with Blender ready. Check Billing for available GPU rates.
-      </>
-    ),
-    prompt: "Start a rendr GPU machine. Tell me which GPU it is and what it costs per hour before you start it.",
+    title: "A narrated Short",
+    art: SHORTS[0].poster,
+    text: "Turn a question into a 3D explainer with a voiceover and captions.",
+    prompt: `/rendr-animation ${SHORTS[0].prompt}`,
   },
   {
-    title: "A render",
+    title: "A character story",
+    art: SHORTS[1].poster,
+    text: "Direct a backyard comedy from the first jump to the punchline.",
+    prompt: `/rendr-animation ${SHORTS[1].prompt}`,
+  },
+  {
+    title: "A Blender render",
     art: STILLS.passing,
-    text: "An animation's frames split across as many GPUs as are free, then downloaded to your computer.",
-    prompt: "Render the animation in my .blend file on rendr's cloud GPUs. Show me the estimate before you start.",
-  },
-  {
-    title: "A cloud project",
-    art: STILLS.tracksSmall,
-    text: "A scene built on one GPU machine, with previews as it goes, then rendered.",
-    prompt: "Start a rendr cloud project and build me a Blender scene of a quiet train station at golden hour. Show me a preview.",
+    text: "Start with a .blend file and check one frame before rendering the rest.",
+    prompt: "/rendr-gpu Check my .blend file and estimate a single preview frame. Ask me before starting the GPU.",
   },
 ];
 
@@ -131,10 +128,24 @@ function Notices({ balanceMicros, topUp, topUpError }: Pick<DashboardProps, "bal
   return notices.length > 0 ? <div className="notices">{notices}</div> : null;
 }
 
-/** The black strip along the top: rendr, the balance with a way to add to it, and the account. */
+function PlanLink({ subscription, selling }: Pick<DashboardProps, "subscription" | "selling">) {
+  const { current, upgrades } = planOptions(subscription, selling);
+  if (!current) return null;
+  const billing = "/dashboard?tab=billing";
+  return (
+    <>
+      <a className="console-balance" href={billing}>
+        <span>Current plan</span>
+        <b>{PLANS[current.plan].name}</b>
+      </a>
+      {upgrades.length > 0 && (
+        <a className="btn btn-small btn-light console-add" href={`${billing}#plan-${upgrades[0]}`}>Upgrade</a>
+      )}
+    </>
+  );
+}
+
 function TopBar({ email, name, balanceMicros, selling, subscription }: DashboardProps) {
-  const monthly = selling || subscription;
-  const value = subscription ? subscription.credits.toFixed(2) : formatUsd(balanceMicros);
   const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase() || "?";
   return (
     <header className="site-header console-top">
@@ -144,13 +155,15 @@ function TopBar({ email, name, balanceMicros, selling, subscription }: Dashboard
           rendr
         </a>
         <div className="console-top-right">
-          <a className="console-balance" href={ADD_FUNDS} aria-label={`${value} ${subscription ? "credits" : "balance"}. Billing`}>
-            <span>{subscription ? "Credits" : "Balance"}</span>
-            <b>{value}</b>
-          </a>
-          <a className="btn btn-small btn-light console-add" href={ADD_FUNDS}>
-            {monthly ? "Plans" : "Add funds"}
-          </a>
+          {selling || subscription ? <PlanLink subscription={subscription} selling={selling} /> : (
+            <>
+              <a className="console-balance" href={ADD_FUNDS}>
+                <span>Balance</span>
+                <b>{formatUsd(balanceMicros)}</b>
+              </a>
+              <a className="btn btn-small btn-light console-add" href={ADD_FUNDS}>Add funds</a>
+            </>
+          )}
           <details className="console-menu">
             <summary aria-label="Account">{initial}</summary>
             <div className="console-menu-sheet">
@@ -200,7 +213,7 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
         id="page-title"
         sticker="terminal"
         title={first ? `Hello, ${first}` : "Welcome to rendr"}
-        lede="Set your agent up once, then ask it for GPU work. It tells you the cost and asks before it starts a GPU."
+        lede="Connect your agent once. Then start with an idea for a Short or a Blender project of your own."
       />
       <section className="console-section" aria-labelledby="remote-title">
         <div className="window">
@@ -218,7 +231,7 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
             <i />
             <i />
             <i />
-            <span id="setup-title">Paste this into Claude, Codex, Cursor or any agent with a terminal</span>
+            <span id="setup-title">Paste this into Claude or Codex</span>
           </p>
           <pre className="prompt-text">{prompt}</pre>
           <div className="console-setup-foot">
@@ -233,7 +246,7 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
       </section>
       <section className="console-section" aria-labelledby="ideas-title">
         <h2 className="console-h2" id="ideas-title">
-          Then ask it for
+          Start your first project
         </h2>
         <div className="panel-row">
           {IDEAS.map((idea) => (
@@ -258,17 +271,18 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
 
 function SubscriptionBilling({ subscription: sub, selling, balanceMicros, credits, paymentNotice }: DashboardProps) {
   const expired = sub && sub.until <= Date.now();
+  const { canChoose } = planOptions(sub, selling);
   return (
     <>
       <SectionHead level={1} id="page-title" sticker="price" title="Billing"
-        lede="One monthly plan for Blender rendering and complete animations." />
+        lede={canChoose ? "One monthly plan for Blender rendering and complete animations." : undefined} />
       {paymentNotice === "pending" && <p role="status">Credit changes appear after payment confirmation. <a href="/dashboard?tab=billing">Refresh billing</a></p>}
       {paymentNotice === "busy" && <p role="status">An existing checkout is pending. Finish it or try again in 15 minutes.</p>}
       {paymentNotice === "error" && <p role="alert">We couldn’t confirm that billing request. Check your plan and payment history. Allow 15 minutes before retrying an upgrade.</p>}
       {sub && <div className="plan-summary">
         <div>
           <h2 className="console-h2">{PLANS[sub.plan].name} · {expired ? "Period ended" : sub.status.replaceAll("_"," ")}</h2>
-          <p>{sub.credits.toFixed(2)} of {PLANS[sub.plan].credits.toLocaleString("en-US")} credits left</p>
+          <p>{sub.credits.toLocaleString("en-US", { maximumFractionDigits: 2 })} of {PLANS[sub.plan].credits.toLocaleString("en-US")} credits left</p>
           <progress aria-label="Credits left" value={sub.credits} max={PLANS[sub.plan].credits} />
           <p>{expired ? "Ended" : sub.cancelling || sub.status !== "active" ? "Paid through" : "Renews"} {date.format(sub.until)}</p>
         </div>

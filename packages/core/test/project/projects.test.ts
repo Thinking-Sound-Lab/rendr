@@ -207,8 +207,18 @@ test("a render of a scene that saves a video downloads just the video, or the fr
   assert.deepEqual(readdirSync(out), ["scene-0001-0002.mp4"]);
   assert.match(formatProjectRun(done), /Video saved to/);
 
-  await w.storage.write(`${run}/video.status`, "failed Blender stopped with code 1");
+  assert.equal((await w.projects.remoteStatus(projectId, runId, 50)).ok, true);
   w.storage.files.delete(`${run}/video/scene-0001-0002.mp4`);
+  assert.match((await w.projects.remoteStatus(projectId, runId)).videoFailure!, /missing/);
+  await w.storage.write(`${run}/video.status`, "failed Blender stopped with code 1");
+  await w.storage.write(`${run}/video.log`, "x".repeat(9000) + "codec error");
+  const remote = await w.projects.remoteStatus(projectId, runId);
+  assert.equal(remote.done, true);
+  assert.equal(remote.ok, false);
+  assert.match(remote.failure!, /Blender stopped with code 1/);
+  assert.equal(remote.videoLog?.length, 8000);
+  assert.match(remote.videoLog!, /codec error$/);
+  assert.equal(remote.outputs.length, 2);
   const other = folder();
   const failed = await w.projects.follow(projectId, { out: other });
   assert.equal(failed.render?.videoFailure, "Blender stopped with code 1");

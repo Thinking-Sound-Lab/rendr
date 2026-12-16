@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { GPU_CREDITS } from "../account/subscriptions.ts";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,7 +16,7 @@ import type { SceneReader } from "../blender/scenes.ts";
 import { compareVersions } from "../scene/checks.ts";
 import type { SceneReport } from "../scene/report.ts";
 import { megabytes } from "../units.ts";
-import { FileHashes, folderClashes, isReserved, localFiles, looksLikeBlend, parseManifest, projectPath, type FilesManifest, type LeftOut, type LocalFile } from "./files.ts";
+import { FileHashes, folderClashes, isProjectPath, isReserved, localFiles, looksLikeBlend, parseManifest, projectPath, type FilesManifest, type LeftOut, type LocalFile } from "./files.ts";
 import { planSceneFiles, type SceneFiles } from "./scene-files.ts";
 import { projectScript, type ProjectAction } from "./scripts.ts";
 
@@ -487,6 +488,25 @@ export class CloudProjects {
     return result;
   }
 
+  /** An inline asset for a remote agent. No client path ever reaches the server filesystem. */
+  async putAsset(projectId: string, relative: string, bytes: Buffer, write: (key: string, body: Buffer) => Promise<void>) {
+    const { sceneDir = "" } = await this.#project(projectId);
+    const path = projectPath(sceneDir, undefined, relative);
+    if (!isProjectPath(relative) || !path || isReserved(path, sceneDir) || relative.split("/").includes("__proto__")) {
+      throw new CloudError("invalid", "Choose a relative project file name, outside the reserved scene files.");
+    }
+    const key = this.#filesKey(projectId);
+    const listed = parseManifest(await this.#deps.storage.read(key), key).files;
+    if (folderClashes([path], Object.keys(listed)).length) throw new CloudError("invalid", "This file conflicts with a project folder.");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const size = bytes.length;
+    if (listed[path]?.sha256 !== sha256) {
+      await write(`projects/${projectId}/files/${path}`, bytes);
+      await this.#list(projectId, { [path]: { size, sha256 } });
+    }
+    return { projectId, path, size, sha256 };
+  }
+
   /** The files uploaded to the project, by their path from the top of its files. */
   async files(projectId: string): Promise<ProjectFiles> {
     const project = await this.#project(projectId);
@@ -547,6 +567,31 @@ export class CloudProjects {
       throw new CloudError("invalid", `Frames ${frames.start}-${frames.end} aren't frames rendr can render. Name a start and an end from 0 up, start first.`);
     }
     return this.#step(projectId, "render", { frames, machine }, onProgress);
+  }
+
+  /** Remote callers poll once and choose which cloud outputs to download.
+   * Never interpret artifact names as paths on the HTTP server. */
+  async remoteStatus(projectId: string, runId?: string, offset = 0) {
+    const project = await this.#project(projectId);
+    const run = await this.#run(projectId, this.#runIdOf(project, runId));
+    const state = await this.#outcome(projectId, run);
+    const prefix = this.#runKey(projectId, run.id, "");
+    const files = (await this.#deps.storage.list(prefix)).filter(file =>
+      /^(preview[.]png|(?:video|frames)\/[^/]+)$/.test(file.key.slice(prefix.length)));
+    const render = run.action === "render" ? await this.#renderInfo(projectId, run.id, state.done) : undefined;
+    let videoFailure = render?.videoFailure;
+    if (state.done && render?.videoStatus === "done" && !files.some(file => file.key.startsWith(prefix + "video/"))) {
+      videoFailure = "the video is missing from storage";
+    }
+    const videoLog = videoFailure ? (await this.#deps.storage.read(prefix + "video.log"))?.slice(-8000) : undefined;
+    return {
+      ...state, projectId, runId: run.id, action: run.action, stdout: state.stdout?.slice(-32000),
+      ok: state.ok && !videoFailure, failure: state.failure ?? (videoFailure && "Video encoding failed: " + videoFailure),
+      video: render?.video, videoStatus: render?.videoStatus, videoFailure, videoLog,
+      notes: state.notes?.slice(-8000), scene: state.sceneReady ? `projects/${projectId}/scene.blend` : undefined,
+      outputs: files.slice(offset, offset + 50).map(({ key, size }) => ({ key, size })),
+      nextOffset: files.length > offset + 50 ? offset + 50 : undefined,
+    };
   }
 
   /**
@@ -1022,21 +1067,30 @@ export class CloudProjects {
     return true;
   }
 
+  /** A worker can finish every frame even when the separate video encode fails. */
+  async #renderInfo(projectId: string, runId: string, done: boolean) {
+    const { storage } = this.#deps;
+    const info = parseRender(await storage.read(this.#runKey(projectId, runId, "render.json")));
+    const videoStatus = info.video ? (await storage.read(this.#runKey(projectId, runId, "video.status")))?.trim() : undefined;
+    let videoFailure: string | undefined;
+    if (videoStatus?.startsWith("failed")) videoFailure = videoStatus.slice("failed".length).trim() || "unknown error";
+    else if (done && info.video && videoStatus !== "done") videoFailure = "the machine didn't make it";
+    return { ...info, videoStatus, videoFailure };
+  }
+
   /**
    * A render's frames, downloaded as they arrive. For a scene that saves a video, only the video downloads, once
    * it's made; if making it failed, the frames do.
    */
   async #followRender(projectId: string, runId: string, done: boolean, outDir: string, downloadBy: number): Promise<ProjectRender> {
     const { storage } = this.#deps;
-    const info = parseRender(await storage.read(this.#runKey(projectId, runId, "render.json")));
+    const info = await this.#renderInfo(projectId, runId, done);
     const frames = await storage.list(this.#runKey(projectId, runId, "frames/"));
-    const videoStatus = info.video ? (await storage.read(this.#runKey(projectId, runId, "video.status")))?.trim() : undefined;
     const render: ProjectRender = { ...info.span, framesRendered: frames.length, framesDownloaded: 0, downloadsPending: false, outDir, video: info.video };
     if (info.span) render.framesTotal = Math.floor((info.span.end - info.span.start) / info.span.step) + 1;
-    if (videoStatus?.startsWith("failed")) render.videoFailure = videoStatus.slice("failed".length).trim() || "unknown error";
-    else if (done && info.video && videoStatus !== "done") render.videoFailure = "the machine didn't make it";
+    if (info.videoFailure) render.videoFailure = info.videoFailure;
 
-    if (videoStatus === "done") {
+    if (info.videoStatus === "done") {
       const [file] = await storage.list(this.#runKey(projectId, runId, "video/"));
       if (file) {
         const { complete } = await this.#download(projectId, runId, [file], () => join(outDir, basename(file.key)), downloadBy);

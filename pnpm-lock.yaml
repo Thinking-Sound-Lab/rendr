@@ -198,6 +198,9 @@ importers:
       '@rendr/core':
         specifier: workspace:*
         version: link:../core
+      '@rendr/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@supabase/supabase-js':
         specifier: 2.119.2
         version: 2.119.2(@opentelemetry/api@1.10.0)

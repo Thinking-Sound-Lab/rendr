@@ -56,14 +56,19 @@ export class FakeBackend implements StorageBackend {
     return object && { text: object.body.toString("utf8"), version: object.etag, modified: object.modified };
   }
 
+  async head(key: string) {
+    const object = this.objects.get(key);
+    return object && { size: object.body.length, version: object.etag };
+  }
+
   async write(key: string, text: string): Promise<void> {
     this.#put(key, Buffer.from(text));
   }
 
-  async writeIf(key: string, text: string, version: string | undefined): Promise<boolean> {
+  async writeIf(key: string, body: string | Buffer, version: string | undefined): Promise<boolean> {
     const object = this.objects.get(key);
     if (version === undefined ? object : object?.etag !== version) return false;
-    this.#put(key, Buffer.from(text));
+    this.#put(key, typeof body === "string" ? Buffer.from(body) : body);
     return true;
   }
 

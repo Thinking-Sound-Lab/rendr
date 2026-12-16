@@ -1,3 +1,4 @@
+import type { McpGrant, McpExchange } from "./mcp-oauth.ts";
 import type { PaidPeriod, Plan } from "./subscriptions.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -306,6 +307,22 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
         credits: until > Date.now() ? Number(sub.remaining) / 1e6 : 0,
       } }),
     };
+  }
+
+  async authorizeMcp(grant: McpGrant): Promise<void> {
+    check(await this.#db.from("mcp_grants").insert(grant), "approve an MCP connection");
+  }
+
+  async exchangeMcp(params: McpExchange): Promise<boolean> {
+    return check(await this.#db.rpc("mcp_exchange", { ...params }), "exchange an MCP grant") === true;
+  }
+
+  async mcpIdentity(hash: string, resource: string): Promise<string | null> {
+    return check(await this.#db.rpc("mcp_identity", { p_hash: hash, p_resource: resource }), "verify an MCP connection");
+  }
+
+  async pruneMcpConnections(): Promise<void> {
+    check(await this.#db.rpc("prune_mcp_connections"), "prune expired MCP connections");
   }
 
   async saveCheckout(userId: string, session: string, plan: Plan, url: string): Promise<string | null> {

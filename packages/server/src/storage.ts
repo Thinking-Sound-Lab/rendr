@@ -72,6 +72,25 @@ export class CustomerStorage {
     return { found: true, text: found.text, version: found.version, ...(found.modified ? { modified: found.modified.toISOString() } : {}) };
   }
 
+  /** Remote binary assets use the same storage quota. Generated audio may
+   * have consumed the last credit, so delivery must remain possible. */
+  async writeBytes(uid: string, key: string, body: Buffer): Promise<void> {
+    const scoped = scopeKey(uid, key);
+    if (!key.startsWith("jobs/mcp/")) await this.#paying(uid);
+    if (!body.length || body.length > 8 * 1024 * 1024) throw new CloudError("invalid", "Invalid file size.");
+    const prior = await this.#backend.head(scoped);
+    await this.#reserve(uid, body.length);
+    try {
+      if (!(await this.#backend.writeIf(scoped, body, prior?.version))) {
+        throw new CloudError("busy", "The file changed during upload. Try again.");
+      }
+    } catch (error) {
+      await this.#store.addStoredBytes(uid, -body.length);
+      throw error;
+    }
+    if (prior) await this.#store.addStoredBytes(uid, -prior.size);
+  }
+
   /**
    * Records (project.json, a run's cancel marker) are written whatever the balance, within the quota, so a customer at
    * $0 can still stop and cancel what they started.

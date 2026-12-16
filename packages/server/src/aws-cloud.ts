@@ -159,8 +159,8 @@ class S3Backend implements StorageBackend {
     return this.#files.write(key, text);
   }
 
-  writeIf(key: string, text: string, version: string | undefined) {
-    return this.#files.writeIf(key, text, version);
+  writeIf(key: string, body: string | Buffer, version: string | undefined) {
+    return this.#files.writeIf(key, body, version);
   }
 
   list(prefix: string) {
@@ -172,8 +172,14 @@ class S3Backend implements StorageBackend {
   }
 
   async size(key: string): Promise<number | undefined> {
+    return (await this.head(key))?.size;
+  }
+
+  async head(key: string) {
     try {
-      return (await this.#s3.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }))).ContentLength ?? 0;
+      const { ContentLength, ETag } = await this.#s3.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      if (!ETag || ContentLength === undefined) throw new Error("Missing S3 object metadata.");
+      return { size: ContentLength, version: ETag };
     } catch (error) {
       const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
       if (status === 404) return undefined;

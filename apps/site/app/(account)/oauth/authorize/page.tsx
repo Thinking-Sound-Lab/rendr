@@ -1,0 +1,43 @@
+import { redirect } from "next/navigation";
+import { currentUser } from "../../../../lib/user.ts";
+import { accountStore } from "../../../../lib/accounts.ts";
+import { authorization } from "../../../../lib/remote-mcp.ts";
+import { AuthShell } from "../../auth-shell.tsx";
+
+export const dynamic = "force-dynamic";
+export const metadata = { referrer: "no-referrer" as const, robots: { index: false } };
+
+export default async function Authorize({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const item of Array.isArray(value) ? value : [value]) if (item !== undefined) query.append(key, item);
+  }
+  const details = (await authorization()).inspect(query);
+  if (!details) return <AuthShell title="Invalid connection"><p className="auth-lede">Start again from your agent’s MCP settings.</p></AuthShell>;
+  const request = query.toString();
+  const user = await currentUser();
+  if (!user) redirect("/login?" + new URLSearchParams({ next: "/oauth/authorize?" + request }));
+  const userId = user.id;
+
+  async function decide(form: FormData) {
+    "use server";
+    const signedIn = await currentUser();
+    if (!signedIn || signedIn.id !== userId) redirect("/dashboard");
+    const approved = form.get("choice") === "allow";
+    if (approved) await accountStore().saveAccount(userId, signedIn.email);
+    const auth = await authorization();
+    redirect(await auth.decide(new URLSearchParams(request), userId, approved));
+  }
+
+  return <AuthShell title="Connect to Rendr?">
+    <p className="auth-lede">A client calling itself <strong>{details.client_name}</strong> wants to use <strong>{user.email}</strong>.</p>
+    <div className="auth-stack">
+      <p>It can read your balance and projects, change scenes, download files and spend your credits or prepaid balance on GPUs and audio.</p>
+      <p>Only allow a connection you started. You’ll return to <strong>{new URL(details.redirect_uri).host}</strong>. You can revoke access in Dashboard → Devices.</p>
+      <form action={decide} className="auth-stack">
+        <button className="ui-button ui-button-primary ui-button-block" name="choice" value="allow">Allow access</button>
+        <button className="ui-button ui-button-block" name="choice" value="deny">Deny</button>
+      </form>
+    </div>
+  </AuthShell>;
+}

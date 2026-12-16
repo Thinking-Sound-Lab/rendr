@@ -138,12 +138,13 @@ export class S3JobStorage implements JobStorage {
   }
 
   /** S3's conditional write: If-Match on the ETag, or If-None-Match for a file that mustn't exist yet. */
-  async writeIf(key: string, text: string, version: string | undefined): Promise<boolean> {
+  async writeIf(key: string, body: string | Buffer, version: string | undefined): Promise<boolean> {
     const { bucket, owner } = await this.#bucket();
+    const contentType = typeof body === "string" ? "text/plain; charset=utf-8" : "application/octet-stream";
     const condition = version === undefined ? { IfNoneMatch: "*" } : { IfMatch: version };
     try {
       await this.#s3.send(
-        new PutObjectCommand({ Bucket: bucket, Key: key, Body: text, ContentType: "text/plain; charset=utf-8", ExpectedBucketOwner: owner, ...condition }),
+        new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, ExpectedBucketOwner: owner, ...condition }),
       );
       return true;
     } catch (error) {

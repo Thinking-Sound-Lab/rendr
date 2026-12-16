@@ -497,3 +497,106 @@ test("recovery during a slow storage write fences the refunded clip on both deli
   assert.deepEqual(await generate(), replacement);
   assert.equal(calls, 2, "the paid replacement can be replayed");
 });
+
+test("overlapping binary replacements subtract the original file only once", async () => {
+  const { server, store, cloud } = await world();
+  const write = (name: string, bytes: Buffer) => server.storage.writeBytes(MIA, "projects/p-test/files/" + name, bytes);
+  await write("other", Buffer.alloc(3000));
+  await write("image", Buffer.alloc(2000));
+  const race = await Promise.allSettled([write("image", Buffer.alloc(500, 1)), write("image", Buffer.alloc(500, 2))]);
+  const failures = race.filter(result => result.status === "rejected");
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0]!.reason.code, "busy");
+  assert.equal(await store.storedBytes(MIA), 3500);
+  await write("image", Buffer.from([0xff, 0x00]));
+  assert.equal(await store.storedBytes(MIA), 3002);
+  assert.equal(await cloud.storage.size(`projects/${MIA}/p-test/files/image`), 2);
+});
+
+test("remote MCP has no local filesystem tools, scopes storage and authenticates every request", async () => {
+  const { server, store, cloud, clock, gpu } = await world(50_000_000, async () => Response.json({
+    audio_base64: Buffer.from("ID3take").toString("base64"),
+    alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
+  }));
+  const token = "rma_" + randomBytes(32).toString("base64url");
+  const other = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4c";
+  let user: string | null = MIA;
+  Object.assign(store, { async mcpIdentity(hash: string, resource: string) {
+    assert.equal(resource, SETTINGS.siteUrl + "/mcp");
+    return hash === createHash("sha256").update(token).digest("hex") ? user : null;
+  } });
+  const post = (method: string, params = {}, auth = token, origin = SETTINGS.siteUrl) =>
+    server.handle(new Request(SETTINGS.publicUrl + "/mcp", {
+      method: "POST", headers: { origin, authorization: "Bearer " + auth, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    }));
+  const denied = await post("tools/list", {}, "rendr_" + token.slice(4));
+  assert.equal(denied.status, 401);
+  assert.match(denied.headers.get("www-authenticate")!, /oauth-protected-resource\/mcp/);
+  assert.equal((await post("tools/list", {}, token, "https://elsewhere.example")).status, 403);
+  const init = await (await post("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } })).json();
+  assert.equal(init.result.serverInfo.name, "rendr");
+  const tools = (await (await post("tools/list")).json()).result.tools.map((t: {name:string}) => t.name);
+  for (const name of ["production_start", "project_preview", "project_render", "project_exec", "production_audio", "gpu_start"]) assert.ok(tools.includes(name));
+  for (const name of ["project_pull", "scene_check", "account_login"]) assert.ok(!tools.includes(name));
+  const call = async (name: string, args = {}, fail = false) => {
+    const response = await post("tools/call", { name, arguments: args });
+    const { result, error } = await response.json();
+    assert.ok(result, JSON.stringify(error));
+    assert.equal(!!result.isError, fail, result.content[0].text.slice(0, 250));
+    if (!fail) return JSON.parse(result.content[0].text);
+  };
+  assert.equal((await call("account_status")).canStart, true);
+  assert.ok((await call("rendr_guide", { mode: "animation", resource: "scripts/camera-take.py" })).guide.includes("bake_take"));
+  await call("project_init", {}, true);
+  assert.equal(cloud.launches.length, 0);
+  const brief = { prompt: "A clock ticks", humans: false, narration: false, sound: false };
+  const production = await call("production_start", brief);
+  assert.equal((await call("production_status", { productionId: production.productionId })).next.stage, "script");
+  const { projectId, runId } = await call("project_init", { confirmed: true, name: "Example" });
+  assert.equal(cloud.launches.length, 1);
+  assert.equal(cloud.launches[0]!.owner, MIA);
+  const args = { projectId, data: Buffer.from("example").toString("base64") };
+  await call("project_upload", { ...args, path: "../escape" }, true);
+  await call("project_upload", { ...args, path: "/etc/hosts" }, true);
+  await call("project_upload", { ...args, path: "scene.blend" }, true);
+  await call("project_upload", { ...args, path: "textures/dial.png" });
+  assert.equal(cloud.storage.objects.get(`projects/${MIA}/${projectId}/files/textures/dial.png`)?.body.toString(), "example");
+  await cloud.storage.write(`projects/${MIA}/${projectId}/runs/${runId}/preview.png`, "preview");
+  const status = await call("project_status", { projectId });
+  const key = status.outputs[0].key;
+  const download = await call("download_file", { key });
+  assert.equal(await (await cloud.storage.s3Fetch(download.url)).text(), "preview");
+
+  // A paid narration can use the last credit, leaving no balance to attach it to a project.
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  const account = store.accounts.get(MIA)!;
+  account.subscription = {
+    plan: "creator", credits: 5, until: Date.now() + 86400000, cancelling: false,
+    status: "active", subscriptionId: "sub", customerId: "cust",
+  };
+  Object.assign(store, {
+    async pendingAudio() { return []; },
+    async completeAudio() { return true; },
+    async refundAudio() { assert.fail("paid audio should remain available"); },
+    async chargeAudio(_: string, credits: number) {
+      account.subscription!.credits -= credits;
+      return "charged";
+    },
+  });
+  const take = await call("production_audio", { productionId, projectId, kind: "narration", text: "Hi", confirmed: true });
+  assert.equal(account.subscription.credits, 0);
+  assert.match(take.attachmentWarning, /download_file/);
+  assert.deepEqual(take.words, [{ w: "Hi", start: 0, end: 0.2 }]);
+  const audio = await call("download_file", { key: take.key });
+  assert.equal(await (await cloud.storage.s3Fetch(audio.url)).text(), "ID3take");
+  await call("project_upload", { ...args, path: "textures/other.png" }, true);
+  user = other;
+  await call("download_file", { key }, true);
+  await call("project_status", { projectId }, true);
+  user = null;
+  assert.equal((await post("tools/list")).status, 401);
+  clock.time += 121000;
+  assert.equal((await cloud.storage.s3Fetch(download.url)).ok, false);
+});

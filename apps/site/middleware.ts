@@ -9,5 +9,5 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Only the account pages: the marketing page needs no session, and the API signs in with rendr's keys.
-  matcher: ["/dashboard/:path*", "/device/:path*", "/login", "/auth/:path*"],
+  matcher: ["/oauth/authorize", "/dashboard/:path*", "/device/:path*", "/login", "/auth/:path*"],
 };

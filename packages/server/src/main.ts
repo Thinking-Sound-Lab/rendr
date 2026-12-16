@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { createClient } from "@supabase/supabase-js";
-import { SupabaseAccountStore, systemClock } from "@rendr/core";
+import { setCoreDir, SupabaseAccountStore, systemClock } from "@rendr/core";
 
 import { awsCloud } from "./aws-cloud.ts";
 import { METER_MS } from "./meter.ts";
@@ -9,7 +9,7 @@ import { createGpuServer } from "./server.ts";
 import { loadSettings } from "./settings.ts";
 
 /*
- * rendr's GPU server as a process: the HTTP listener, and the loops that meter machines (every minute), prune alarms
+ * rendr's GPU server as a process: the HTTP listener, and the loops that meter machines (every minute), prune alarms and MCP connections
  * (every 10 minutes) and recount customers' storage (every hour). packages/infra runs two of these on ECS Fargate; each
  * runs the loops, which is safe: charging only moves forward (charge_machine).
  */
@@ -18,10 +18,12 @@ const PRUNE_MS = 10 * 60_000;
 const RECOUNT_MS = 60 * 60_000;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
+if (import.meta.url.endsWith("/server.mjs")) setCoreDir(import.meta.dirname + "/runtime");
 const settings = loadSettings();
 const db = createClient(settings.supabaseUrl, settings.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 const cloud = awsCloud(settings);
-const server = createGpuServer({ store: new SupabaseAccountStore(db), cloud, clock: systemClock, settings });
+const store = new SupabaseAccountStore(db);
+const server = createGpuServer({ store, cloud, clock: systemClock, settings });
 
 /** Node's request as a fetch Request, body capped (the routes take JSON only). */
 async function toRequest(incoming: IncomingMessage): Promise<Request> {
@@ -82,6 +84,7 @@ every(METER_MS, "metering", async () => {
 });
 every(METER_MS, "reconciling interrupted audio", () => server.audio.recover());
 every(PRUNE_MS, "pruning alarms", () => cloud.alarm.prune());
+every(PRUNE_MS, "pruning MCP connections", () => store.pruneMcpConnections());
 every(RECOUNT_MS, "recounting storage", () => server.storage.recountTouched());
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {

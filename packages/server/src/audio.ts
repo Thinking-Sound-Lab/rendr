@@ -48,7 +48,7 @@ export class ManagedAudio {
     const voiceId = voice && voice !== "default" ? config.voices?.[voice] : config.voiceId;
     if (!voiceId) throw new CloudError("invalid", "That narrator is unavailable. Check production_voices or rendr audio voices.");
     // A model or delivery change needs a new take. Keep existing music and effects reusable.
-    const key = voice ? [content, voiceId, narrationProfile(voice)] : [content, voiceId];
+    const key = voice ? [content, voiceId, narrationProfile(voice)] : [content];
     const digest = createHash("sha256").update(JSON.stringify(key)).digest("hex");
     const label = (result: AudioResult) => voice ? { ...result, voice } : result;
     const root = `jobs/audio/${uid}/`;

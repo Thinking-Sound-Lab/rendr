@@ -59,7 +59,7 @@ async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audi
   const gpu = createGpu({ ...DEFAULT_CONFIG, gpuUrl: SETTINGS.publicUrl, machine: "g6.xlarge" }, { account, fetch: fetchFn });
   const api = new GpuApi({ gpuUrl: SETTINGS.publicUrl, account, fetch: fetchFn });
   const storage = new RendrStorage(api, fetchFn);
-  return { clock, store, cloud, server, gpu, storage, api, parts, failNextPart: (number: number) => (failPart = number) };
+  return { clock, store, cloud, server, gpu, storage, api, settings, parts, failNextPart: (number: number) => (failPart = number) };
 }
 
 test("a project starts on the server: its records in the customer's folder, its machine tagged and alarmed", async () => {
@@ -216,7 +216,7 @@ test("Rendr audio fails closed and keeps provider authentication errors separate
 
 test("post-production generates effects and music, sharing a daily allowance across midnight retries", async () => {
   const attempts: string[] = [];
-  const { api, clock, gpu } = await world(100_000, async (input, init) => {
+  const { api, clock, gpu, settings } = await world(100_000, async (input, init) => {
     attempts.push(new URL(new Request(input, init).url).pathname);
     return attempts.length === 1 ? new Response(null, { status: 503 }) : new Response("ID3music");
   }, 1);
@@ -241,8 +241,14 @@ test("post-production generates effects and music, sharing a daily allowance acr
   await assert.rejects(api.call(GPU_PATHS.audio, music), /daily audio limit/);
   clock.time += 2_000;
   await assert.rejects(api.call(GPU_PATHS.audio, click), /requested recently/);
-  await api.call(GPU_PATHS.audio, music);
-  assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music"]);
+  const score = await api.call(GPU_PATHS.audio, music);
+  settings.elevenLabs!.voiceId = "NewNarrator";
+  assert.deepEqual(await api.call(GPU_PATHS.audio, music), score);
+  clock.time += 86_400_000;
+  const sound = await api.call(GPU_PATHS.audio, click);
+  settings.elevenLabs!.voiceId = "ThirdNarrator";
+  assert.deepEqual(await api.call(GPU_PATHS.audio, click), sound);
+  assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music", "/v1/sound-generation"]);
 });
 
 test("the voice catalog exposes only available styles and keeps identical scripts separate by narrator", async (t) => {

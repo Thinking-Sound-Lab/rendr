@@ -37,11 +37,14 @@ def bake_take(name, keys, *, sensor_mm=36, aperture=5.6, focus_object=None):
         raise ValueError("A camera switch already occupies this range. Review the existing take.")
     if not 1 <= sensor_mm <= 100 or not 0.1 <= aperture <= 128:
         raise ValueError("Check sensor size and aperture.")
-    poses = []
+    positions, targets, lenses, rolls = [], [], [], []
     for _, position, target, lens, roll in keys:
         if len(position) != 3 or len(target) != 3 or not all(isfinite(v) for v in (*position, *target, lens, roll)):
             raise ValueError("Each key requires finite XYZ vectors, lens and roll.")
-        poses.append(Vector((*position, *target, lens, roll)))
+        positions.append(Vector(position))
+        targets.append(Vector(target))
+        lenses.append(lens)
+        rolls.append(roll)
     focus = scene.objects[focus_object] if focus_object else None
     data = bpy.data.cameras.new(name)
     portrait = scene.render.resolution_y * scene.render.pixel_aspect_y > scene.render.resolution_x * scene.render.pixel_aspect_x
@@ -57,12 +60,14 @@ def bake_take(name, keys, *, sensor_mm=36, aperture=5.6, focus_object=None):
     saved_subframe = scene.frame_subframe
     try:
         for frame in range(frames[0], frames[-1] + 1):
-            pose = interpolate(frames, poses, frame)
-            location, target = Vector(pose[:3]), Vector(pose[3:6])
+            location = interpolate(frames, positions, frame)
+            target = interpolate(frames, targets, frame)
+            lens = interpolate(frames, lenses, frame)
+            roll = interpolate(frames, rolls, frame)
             aim = target - location
-            if aim.length < 1e-6 or not 1 <= pose[6] <= 5000:
+            if aim.length < 1e-6 or not 1 <= lens <= 5000:
                 raise ValueError(f"Invalid aim or lens at frame {frame}. Adjust keys.")
-            rotation = aim.to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), radians(pose[7]))
+            rotation = aim.to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), radians(roll))
             if previous is not None and previous.dot(rotation) < 0:
                 rotation.negate()
             previous = rotation.copy()
@@ -74,7 +79,7 @@ def bake_take(name, keys, *, sensor_mm=36, aperture=5.6, focus_object=None):
                 raise ValueError(f"Focus outside clipping planes at frame {frame}.")
             camera.location = location
             camera.rotation_quaternion = rotation
-            data.lens = pose[6]
+            data.lens = lens
             data.dof.focus_distance = depth
             for owner, path in ((camera, "location"), (camera, "rotation_quaternion"),
                                 (data, "lens"), (data, "dof.focus_distance")):

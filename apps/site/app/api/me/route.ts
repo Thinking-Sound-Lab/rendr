@@ -1,4 +1,4 @@
-import { subscriptionsEnabled } from "../../../lib/subscriptions";
+import { subscriptionsEnabled } from "../../../lib/subscriptions.ts";
 import { describeMe } from "@rendr/core/account";
 
 import { accountServices } from "../../../lib/accounts";

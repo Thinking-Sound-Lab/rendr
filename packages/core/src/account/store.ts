@@ -88,7 +88,9 @@ export interface AccountStore {
   saveAccount(userId: string, email: string): Promise<void>;
   account(userId: string): Promise<Account | undefined>;
   /** Production stores authorize audio under the account lock before provider dispatch. */
-  chargeAudio?(userId: string, credits: number, ref: string): Promise<"charged" | "prepaid" | "balance" | "duplicate">;
+  chargeAudio?(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate">;
+  completeAudio?(userId: string, ref: string): Promise<void>;
+  pendingAudio?(before: number): Promise<{ userId: string; ref: string; digest: string }[]>;
   refundAudio?(userId: string, ref: string): Promise<void>;
 }
 
@@ -222,8 +224,9 @@ export interface MachineStore {
    * Records a machine running that rendr has no row for (a lost insert): charged from `launchedAt`. If there's a row
    * for its launch id or instance already: "open" while it hasn't ended (another server task adopted it just now),
    * "ended" once it has. "no-account": its customer is gone, so nobody pays for it.
+   * "unfunded": a subscriber machine has no authorized rate.
    */
-  adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account">;
+  adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account" | "unfunded">;
   seenMachines(launchIds: string[], at: number): Promise<void>;
   /** Ends a machine's row, unless it has ended already. */
   endMachine(launchId: string, reason: MachineEndReason, at: number): Promise<void>;

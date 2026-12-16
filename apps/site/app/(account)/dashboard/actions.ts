@@ -1,6 +1,6 @@
 "use server";
 
-import { subscriptions, subscriptionsEnabled } from "../../../lib/subscriptions";
+import { subscriptions, subscriptionsEnabled } from "../../../lib/subscriptions.ts";
 
 import { isPlan, CloudError, TopUps } from "@rendr/core/account";
 import { revalidatePath } from "next/cache";

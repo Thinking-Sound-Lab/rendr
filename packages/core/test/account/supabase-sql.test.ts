@@ -55,7 +55,7 @@ test("the migrations load into Postgres", async () => {
   const tables = await db.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema = 'public' order by 1");
   assert.deepEqual(
     tables.rows.map((row) => row.table_name),
-    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
+    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "pending_audio", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
   );
 });
 
@@ -195,7 +195,7 @@ test("a paid subscription meters GPU seconds and audio together and resets on a 
   };
   const pay = (change = {}) => call(db, "public.apply_subscription_payment($1)", [JSON.stringify({ ...paid, ...change })]);
   const left = async () => Number(await call(db, "(select remaining from public.subscriptions)", [])) / 1e6;
-  const debit = (ref: string, n: number) => call(db, "public.charge_audio($1,$2,$3)", [MIA,n,ref]);
+  const debit = (ref: string, n: number) => call(db, "public.charge_audio($1,$2,$3,repeat('a',64))", [MIA,n,ref]);
   assert.equal(await pay(), "unknown");
   assert.equal(await call(db, "public.save_subscription_checkout($1,'session1','creator','url')", [MIA]), "url");
   assert.equal(await call(db, "public.save_subscription_checkout($1,'session2','creator','url2')", [MIA]), "url");
@@ -294,7 +294,7 @@ test("an audio refund cannot reopen spending after a payment reversal", async ()
   const db = await database();
   try {
     await creatorPeriod(db);
-    const debit = (name: string, cost: number) => call(db, "public.charge_audio($1,$2,$3)", [MIA, cost, name]);
+    const debit = (name: string, cost: number) => call(db, "public.charge_audio($1,$2,$3,repeat('a',64))", [MIA, cost, name]);
     const refund = (name: string) => db.query("select public.refund_audio($1,$2)", [MIA, name]);
     const reverse = (kind: string, ref: string, cents?: number) =>
       call(db, "public.reverse_subscription_payment('payment',$1,$2,$3)", [kind, ref, cents ?? null]);
@@ -350,6 +350,47 @@ test("late GPU observations debit each paid month once and respect a stop before
     const entries = await db.query<{ amount: string }>(
       "select sum(amount) as amount from public.credit_entries where kind='gpu' group by starts_at order by starts_at");
     assert.deepEqual(entries.rows.map(row => Number(row.amount)), [-2e6, -1e6]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("a late subscription webhook leaves an existing prepaid reservation on its dollar rate", async () => {
+  const db = await database();
+  try {
+    await db.query("update public.accounts set balance_micros=20000000 where user_id=$1", [MIA]);
+    assert.equal(await reserve(db, LAUNCH_1), "reserved");
+    await db.query("select public.machine_launched($1,'prepaid',now()-interval '2 hours')", [LAUNCH_1]);
+    await creatorPeriod(db); // starts yesterday, but recorded after this launch
+    const charge = () => call(db, "public.charge_machine($1,(select launched_at+interval '1 hour' from public.machines where launch_id=$1))", [LAUNCH_1]);
+    assert.equal(Number(await charge()), 18_610_000);
+    assert.equal(Number(await charge()), 18_610_000);
+    assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 400_000_000);
+    const adopt = (id: string) => call(db, "public.adopt_machine($1,'lost',$2,'gpu',null,'g6.xlarge',4,1390000,now(),now())", [id, MIA]);
+    assert.equal(await adopt(LAUNCH_1), "open");
+    assert.equal(await adopt(LAUNCH_2), "unfunded", "no subscription rate can be inferred for a missing row");
+  } finally {
+    await db.close();
+  }
+});
+
+test("audio debits survive a restart and only unfinished attempts can be refunded", async () => {
+  const db = await database();
+  try {
+    await creatorPeriod(db);
+    const debit = (ref: string) => call(db, "public.charge_audio($1,5,$2,repeat('a',64))", [MIA,ref]);
+    const refund = (ref: string) => db.query("select public.refund_audio($1,$2)", [MIA,ref]);
+    const attempts = () => call(db, "(select count(*) from public.pending_audio)", []);
+    assert.equal(await debit("lost"), "charged");
+    assert.equal(await debit("saved"), "charged");
+    assert.equal(Number(await attempts()), 2);
+    await db.query("delete from public.pending_audio where user_id=$1 and ref='saved'", [MIA]);
+    await refund("saved");
+    await refund("lost");
+    await refund("lost");
+    assert.equal(Number(await attempts()), 0);
+    assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 395_000_000);
+    assert.equal(await debit("lost"), "duplicate");
   } finally {
     await db.close();
   }

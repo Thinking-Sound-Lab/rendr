@@ -1,4 +1,4 @@
-import { subscriptionsEnabled } from "../../../lib/subscriptions";
+import { subscriptionsEnabled } from "../../../lib/subscriptions.ts";
 import { redirect } from "next/navigation";
 
 import { accountServices } from "../../../lib/accounts";

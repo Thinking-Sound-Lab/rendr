@@ -334,9 +334,19 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     }), "reverse a subscription payment");
   }
 
-  async chargeAudio(userId: string, credits: number, ref: string): Promise<"charged" | "prepaid" | "balance" | "duplicate"> {
-    return this.#outcome(await this.#db.rpc("charge_audio", { p_user: userId, p_credits: credits, p_ref: ref }),
+  async chargeAudio(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate"> {
+    return this.#outcome(await this.#db.rpc("charge_audio", { p_user: userId, p_credits: credits, p_ref: ref, p_digest: digest }),
       "charge_audio", ["charged", "prepaid", "balance", "duplicate"]);
+  }
+
+  async completeAudio(userId: string, ref: string): Promise<void> {
+    check(await this.#db.from("pending_audio").delete().eq("user_id", userId).eq("ref", ref), "confirm saved audio");
+  }
+
+  async pendingAudio(before: number) {
+    return rows(await this.#db.from("pending_audio").select("user_id,ref,digest").lt("created_at", iso(before))
+      .order("created_at").limit(100).returns<{ user_id: string; ref: string; digest: string }[]>(),
+      "find interrupted audio").map(({ user_id, ref, digest }) => ({ userId: user_id, ref, digest }));
   }
 
   async refundAudio(userId: string, ref: string): Promise<void> {
@@ -476,7 +486,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.rpc("machine_launched", { p_launch_id: launchId, p_instance_id: instanceId, p_at: iso(at) }), "record a machine's start");
   }
 
-  async adoptMachine(record: MachineRecord): Promise<"added" | "open" | "ended" | "no-account"> {
+  async adoptMachine(record: MachineRecord): Promise<"added" | "open" | "ended" | "no-account" | "unfunded"> {
     const launched = record.launchedAt ?? record.reservedAt;
     return this.#outcome(
       await this.#db.rpc("adopt_machine", {
@@ -492,7 +502,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
         p_seen_at: iso(record.lastSeenAt ?? launched),
       }),
       "adopt_machine",
-      ["added", "open", "ended", "no-account"],
+      ["added", "open", "ended", "no-account", "unfunded"],
     );
   }
 

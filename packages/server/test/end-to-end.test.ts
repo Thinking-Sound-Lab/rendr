@@ -337,6 +337,8 @@ test("a failed ElevenLabs call returns the subscriber's reserved narration credi
   const debits: string[] = [];
   const returns: string[] = [];
   Object.assign(store, {
+    async pendingAudio() { return []; },
+    async completeAudio() {},
     async chargeAudio(user: string, credits: number, ref: string) {
       assert.equal(user, MIA);
       assert.equal(credits, 5);
@@ -371,6 +373,8 @@ test("a rejected debit leaves the last daily slot and immediate retry available"
   let chargeAttempts = 0;
   const creditsReturned: string[] = [];
   Object.assign(store, {
+    async pendingAudio() { return []; },
+    async completeAudio() {},
     async chargeAudio() { return ++chargeAttempts === 1 ? "balance" : "charged"; },
     async refundAudio(_user: string, ref: string) { creditsReturned.push(ref); },
   });
@@ -389,4 +393,56 @@ test("a rejected debit leaves the last daily slot and immediate retry available"
   await generate();
   assert.equal(providerCalls, 1);
   assert.equal(chargeAttempts, 3);
+});
+
+test("a replacement server refunds missing audio and confirms only the saved take after a lost acknowledgement", async () => {
+  const { api, gpu, store, cloud, clock, settings } = await world(0, async () => Response.json({
+    audio_base64: Buffer.from("ID3voice").toString("base64"),
+    alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
+  }));
+  store.accounts.get(MIA)!.subscription = {
+    plan: "creator", credits: 15, until: clock.now() + 86400000, cancelling: false,
+    status: "active", subscriptionId: "sub", customerId: "customer",
+  };
+  const pending = new Map<string, string>();
+  const confirmed: string[] = [];
+  const refunded: string[] = [];
+  const started = clock.now();
+  let online = false;
+  Object.assign(store, {
+    async chargeAudio(_user: string, _credits: number, ref: string, digest: string) {
+      pending.set(ref, digest);
+      return "charged";
+    },
+    async pendingAudio(before: number) {
+      return started < before ? [...pending].map(([ref, digest]) => ({ userId: MIA, ref, digest })) : [];
+    },
+    async completeAudio(_user: string, ref: string) {
+      if (!online) throw new Error("acknowledgement unavailable");
+      confirmed.push(ref);
+      pending.delete(ref);
+    },
+    async refundAudio(_user: string, ref: string) {
+      refunded.push(ref);
+      pending.delete(ref);
+    },
+  });
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  const request = { productionId, kind: "narration", text: "Hi" };
+  const result = await api.call(GPU_PATHS.audio, request);
+  assert.equal(pending.size, 1);
+  const [ref, digest] = [...pending][0]!;
+  pending.set("earlier", digest);
+  pending.set("interrupted", "0".repeat(64));
+  const replacement = createGpuServer({ store, cloud, clock, settings, log: () => {} });
+  online = true;
+  await replacement.audio.recover();
+  assert.equal(pending.size, 3, "live requests are left alone");
+  clock.time += 120_001;
+  await replacement.audio.recover();
+  await replacement.audio.recover();
+  assert.deepEqual(confirmed, [ref]);
+  assert.deepEqual(refunded, ["earlier", "interrupted"]);
+  assert.deepEqual(await replacement.audio.generate(MIA, request), result, "cache replay hides billing metadata");
 });

@@ -1,4 +1,4 @@
-import { subscriptions } from "../../../../lib/subscriptions";
+import { subscriptions } from "../../../../lib/subscriptions.ts";
 import { TopUps } from "@rendr/core/account";
 
 import { accountStore } from "../../../../lib/accounts";

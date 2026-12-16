@@ -247,11 +247,12 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     Object.assign(machine, { instanceId, launchedAt: machine.launchedAt ?? at, meteredUntil: machine.meteredUntil ?? at, lastSeenAt: at });
   }
 
-  async adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account"> {
+  async adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account" | "unfunded"> {
     const known = [...this.machines.values()].filter((one) => one.launchId === machine.launchId || one.instanceId === machine.instanceId);
     if (known.some((one) => one.endedAt === undefined)) return "open";
     if (known.length) return "ended";
     if (!this.accounts.has(machine.userId)) return "no-account";
+    if (this.accounts.get(machine.userId)?.subscription) return "unfunded";
     this.machines.set(machine.launchId, { ...machine });
     return "added";
   }

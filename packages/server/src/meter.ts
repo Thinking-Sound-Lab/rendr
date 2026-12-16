@@ -106,10 +106,11 @@ export class Meter {
           rows.set(instance.id, adopted);
           report.adopted++;
           this.#log(`rendr: charging ${instance.id}, which had no record, from its launch`);
-        } else if (outcome === "ended" || outcome === "no-account") {
+        } else if (outcome === "ended" || outcome === "no-account" || outcome === "unfunded") {
           // Its row has ended (a start recorded as failed, or a machine already switched off), or nobody pays for it.
           await this.#switchOff(instance.id);
           report.switchedOff++;
+          if (outcome === "unfunded") this.#log(`rendr: switched off ${instance.id}: missing subscription reservation`);
           if (outcome === "no-account") this.#log(`rendr: switched off ${instance.id}: its customer ${instance.userId} has no account`);
         }
         // "open": another server task adopted it a moment ago. It keeps running, charged from the next run on.

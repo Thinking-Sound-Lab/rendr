@@ -213,7 +213,20 @@ begin
 end;
 $$;
 
-create function public.charge_audio(p_user uuid,p_credits integer,p_ref text)
+-- A debit and its unfinished attempt commit together. The server removes this
+-- row after publishing the clip, or atomically with a refund on failure.
+create table public.pending_audio (
+  ref text primary key,
+  user_id uuid not null references public.accounts(user_id) on delete cascade,
+  digest text not null check (digest ~ '^[a-f0-9]{64}$'),
+  created_at timestamptz not null default now()
+);
+create index pending_audio_age on public.pending_audio(created_at);
+alter table public.pending_audio enable row level security;
+revoke all on public.pending_audio from public, anon, authenticated;
+grant select,insert,delete on public.pending_audio to service_role;
+
+create function public.charge_audio(p_user uuid,p_credits integer,p_ref text,p_digest text)
 returns text language plpgsql security invoker set search_path = '' as $$
 declare
   a public.accounts%rowtype;
@@ -231,6 +244,7 @@ begin
   if s.ends_at<=now() or s.remaining<amount then return 'balance'; end if;
   update public.subscriptions set net_credits=net_credits-amount where user_id=p_user;
   insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values('audio:'||p_ref,p_user,'audio',-amount,s.starts_at);
+  insert into public.pending_audio(ref,user_id,digest) values(p_ref,p_user,p_digest);
   return 'charged';
 end;
 $$;
@@ -241,8 +255,10 @@ declare
   debit public.credit_entries%rowtype;
 begin
   perform 1 from public.accounts where user_id=p_user for update;
-  select * into debit from public.credit_entries where ref='audio:'||p_ref and user_id=p_user;
+  -- At most one replica can claim the attempt. A completed clip cannot be refunded.
+  delete from public.pending_audio where ref=p_ref and user_id=p_user;
   if not found then return; end if;
+  select * into strict debit from public.credit_entries where ref='audio:'||p_ref and user_id=p_user;
   insert into public.credit_entries(ref,user_id,kind,amount,starts_at)
     values('audio-refund:'||p_ref,p_user,'audio-refund',-debit.amount,debit.starts_at) on conflict do nothing;
   if found then
@@ -288,7 +304,27 @@ exception when unique_violation then return 'already';
 end;
 $$;
 
--- Stop a recovered subscription machine if it lacks an authorized credit rate.
+-- Only an explicit reservation can authorize a monthly credit rate. Refuse
+-- an unrecorded subscriber machine here, without affecting legitimate prepaid
+-- reservations that predate a delayed activation webhook.
+alter function public.adopt_machine rename to adopt_prepaid_machine;
+create function public.adopt_machine(
+  p_launch_id uuid, p_instance_id text, p_user_id uuid, p_kind text, p_job_id text,
+  p_machine_type text, p_vcpus integer, p_micros_per_hour bigint,
+  p_launched_at timestamptz, p_seen_at timestamptz
+) returns text language plpgsql security invoker set search_path = '' as $$
+begin
+  perform 1 from public.accounts where user_id=p_user_id for update;
+  if exists(select from public.subscriptions where user_id=p_user_id
+      and (ends_at>now() or status not in ('cancelled','expired','failed')))
+    and not exists(select from public.machines where launch_id=p_launch_id or instance_id=p_instance_id)
+    then return 'unfunded'; end if;
+  return public.adopt_prepaid_machine(p_launch_id,p_instance_id,p_user_id,p_kind,p_job_id,
+    p_machine_type,p_vcpus,p_micros_per_hour,p_launched_at,p_seen_at);
+end;
+$$;
+
+-- The rate saved at reservation is authoritative even if a payment arrives late.
 create function public.charge_machine(p_launch_id uuid,p_until timestamptz)
 returns bigint language plpgsql security invoker set search_path = '' as $$
 declare
@@ -301,13 +337,10 @@ declare
 begin
   select * into m from public.machines where launch_id=p_launch_id for update;
   if not found or m.metered_until is null then return null; end if;
+  if m.credits_per_hour is null then return public.charge_prepaid_machine(p_launch_id,p_until); end if;
   perform 1 from public.accounts where user_id=m.user_id for update;
   select * into s from public.subscriptions where user_id=m.user_id;
-  if not found then return public.charge_prepaid_machine(p_launch_id,p_until); end if;
-  if m.credits_per_hour is null then
-    if m.reserved_at<s.starts_at or (s.ends_at<=m.reserved_at and s.status in ('cancelled','expired','failed')) then return public.charge_prepaid_machine(p_launch_id,p_until); end if;
-    return 0;
-  end if;
+  if not found then return 0; end if;
   upto := least(upto,s.ends_at);
   -- Charge only time the meter actually observed, split at paid period boundaries.
   -- The account lock serializes this with renewals and with all other machines.
@@ -342,6 +375,6 @@ end;
 $$;
 
 revoke execute on function public.save_subscription_checkout, public.apply_subscription_payment, public.reverse_subscription_payment,
-  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.reserve_machine, public.charge_machine from public, anon, authenticated;
+  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.adopt_machine, public.reserve_machine, public.charge_machine from public, anon, authenticated;
 grant execute on function public.save_subscription_checkout, public.apply_subscription_payment, public.reverse_subscription_payment,
-  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.reserve_machine, public.charge_machine to service_role;
+  public.reserve_subscription_upgrade, public.charge_audio, public.refund_audio, public.adopt_machine, public.reserve_machine, public.charge_machine to service_role;

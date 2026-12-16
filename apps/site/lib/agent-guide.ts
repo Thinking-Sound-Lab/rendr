@@ -31,7 +31,7 @@ Fund the account in Billing. Starting a GPU requires a balance of at least ${for
 ${rates.join("\n")}`;
 }
 
-/** Both public text URLs describe the same deployment, independently of the reader's account. */
+/** The public guide describes the deployment's billing mode, independent of the reader's account. */
 export function agentGuide(origin: string, monthly: boolean): string {
   return `# Rendr
 

@@ -49,6 +49,8 @@ export type DeviceTokenResponse = { status: "pending" | "slow_down" | "denied" |
 
 export interface MeResponse {
   subscription?: ReturnType<typeof import("./subscriptions.ts").publicPlan>;
+  /** What new audio clips cost this account, in the units it pays in. */
+  audioRates?: import("./subscriptions.ts").AudioRates;
   email: string;
   plansAvailable?: boolean;
   /** In millionths of a US dollar. */

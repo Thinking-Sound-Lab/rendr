@@ -19,7 +19,7 @@ export function registerAudioTool(server: McpServer, audio: () => Pick<Productio
   });
   server.registerTool("production_audio", {
     title: "Generate audio with Rendr's ElevenLabs account",
-    description: "Send only the requested narration or sound prompt to ElevenLabs through Rendr. Uses Rendr's audio allowance. Never ask for provider credentials. Use narration during claimed planning, effect or instrumental music during claimed sound. Returns a local MP3 and, for narration, the requested profile and words.json path. No GPU starts.",
+    description: "Send only the requested narration or sound prompt to ElevenLabs through Rendr. Each new clip is charged to the user's credits or prepaid balance at the rates in account_status, so get their approval first. Never ask for provider credentials. Use narration during claimed planning, effect or instrumental music during claimed sound. Returns a local MP3 and, for narration, the requested profile and words.json path. No GPU starts.",
     inputSchema: {
       productionId: z.string(),
       kind: z.enum(AUDIO_KINDS),

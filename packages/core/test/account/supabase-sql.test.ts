@@ -377,6 +377,41 @@ test("a late subscription webhook leaves an existing prepaid reservation on its 
   }
 });
 
+test("audio without a plan is charged to prepaid dollars once, and a failed take's dollars come back", async () => {
+  const db = await database();
+  try {
+    await db.query("update public.accounts set balance_micros=250000 where user_id=$1", [MIA]);
+    const debit = (ref: string, micros: number | null = 100_000) => call(db, "public.charge_audio($1,5,$2,repeat('a',64),$3)", [MIA, ref, micros]);
+    const refund = (ref: string) => db.query("select public.refund_audio($1,$2)", [MIA, ref]);
+    const complete = (ref: string) => call(db, "public.complete_audio($1,$2)", [MIA, ref]);
+    assert.equal(await debit("kept"), "charged");
+    assert.equal(await debit("kept"), "duplicate");
+    assert.equal(await debit("failed"), "charged");
+    assert.equal(await balance(db), 50_000);
+    assert.equal(await debit("too-much"), "balance", "a clip never takes the balance below zero");
+    assert.equal(await debit("free", 0), "balance");
+    assert.equal(await complete("kept"), true);
+    await refund("kept");
+    await creatorPeriod(db);
+    await refund("failed");
+    await refund("failed");
+    assert.equal(await complete("kept"), true);
+    assert.equal(await complete("failed"), false, "a refunded take is never served");
+    assert.equal(await balance(db), 150_000, "dollars return to the balance even after the customer chose a plan");
+    assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 400_000_000);
+    const entries = await db.query<{ kind: string; amount_micros: string | number }>("select kind, amount_micros from public.balance_entries order by id");
+    assert.deepEqual(entries.rows.map((row) => [row.kind, Number(row.amount_micros)]), [["audio", -100_000], ["audio", -100_000], ["audio-refund", 100_000]]);
+    assert.equal(await debit("plan"), "charged");
+    assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 395_000_000, "a plan pays in credits");
+    assert.equal(await balance(db), 150_000);
+    await db.exec("update public.subscriptions set status='cancelled',starts_at=now()-interval '2 days',ends_at=now()-interval '1 day'");
+    assert.equal(await call(db, "public.charge_audio($1,5,'old-server',repeat('a',64))", [MIA]), "prepaid", "a server from before this still works while it's replaced");
+    assert.equal(await balance(db), 150_000);
+  } finally {
+    await db.close();
+  }
+});
+
 test("audio debits survive a restart and only unfinished attempts can be refunded", async () => {
   const db = await database();
   try {

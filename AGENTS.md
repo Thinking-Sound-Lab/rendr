@@ -116,6 +116,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   refunded to settle it). One for a payment not recorded yet, made through one of rendr's checkouts, answers 500 so
   Dodo delivers it again after the payment; a dispute won before it opened settles its take at $0
   (`*_dispute_order.sql`).
+  Audio is rendr's own ElevenLabs account, charged to the customer per new clip before it's generated (`charge_audio`):
+  a plan's credits, or prepaid dollars at `AUDIO_CREDIT_MICROS` a credit without one; a clip that fails is refunded.
+  `audioRates` gives an account's prices in the units it pays in, and quotes never mix credits and dollars.
   `MIN_BALANCE_TO_START_MICROS` ($10) is what a machine needs to start, decided on the server
   (`/api/me`'s `canStart`, the GPU server's checks). `supabase-store.ts` is the one Supabase store, for the website and
   the GPU server; the money functions are tested against the real migrations in PGlite

@@ -1,6 +1,6 @@
 import { PLANS, type Subscription } from "@rendr/core/account";
 import { Plans } from "../../../components/plans";
-import { formatUsd, MIN_BALANCE_TO_START_MICROS, type ApiKey, type BalanceEntry, type BalanceKind, type TopUp } from "@rendr/core/account";
+import { audioRates, formatAudioRates, formatUsd, MIN_BALANCE_TO_START_MICROS, type ApiKey, type BalanceEntry, type BalanceKind, type TopUp } from "@rendr/core/account";
 import type { ReactNode } from "react";
 
 import { CopyButton } from "../../../components/copy-button";
@@ -60,7 +60,12 @@ const KINDS: Record<BalanceKind, string> = {
   "dispute-restore": "Dispute closed",
   usage: "GPU time",
   adjustment: "Adjustment",
+  audio: "Audio",
+  "audio-refund": "Audio refund",
 };
+
+/** What audio costs without a plan. */
+const AUDIO_PRICES = formatAudioRates(audioRates({}));
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
 
@@ -289,7 +294,7 @@ function SubscriptionBilling({ subscription: sub, selling, balanceMicros, credit
         </div>
         <form action={manageSubscription}><button className="btn btn-small" name="plan" value="portal">Manage or cancel plan</button></form>
       </div>}
-      {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again.</p>}
+      {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. {sub ? "Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again." : `It pays for GPU time in dollars until you choose a plan. ${AUDIO_PRICES}`}</p>}
       <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} selling={selling} /></section>
       {credits.length > 0 && <section className="console-section">
         <h2 className="console-h2">Recent credit activity</h2>
@@ -314,7 +319,7 @@ function BillingPage({ balanceMicros, entries }: Pick<DashboardProps, "balanceMi
         id="page-title"
         sticker="price"
         title="Billing"
-        lede="GPU time comes out of your balance by the second, from the moment a machine starts until it switches off."
+        lede={`GPU time comes out of your balance by the second, from the moment a machine starts until it switches off. ${AUDIO_PRICES}`}
       />
       <div className="panel-row console-money">
         <article className="panel">
@@ -360,7 +365,7 @@ function BillingPage({ balanceMicros, entries }: Pick<DashboardProps, "balanceMi
           Recent activity
         </h2>
         {entries.length === 0 ? (
-          <p className="console-empty">Nothing yet. Top-ups and GPU time show up here.</p>
+          <p className="console-empty">Nothing yet. Top-ups, GPU time and audio show up here.</p>
         ) : (
           <div className="price-panel">
             <table className="price-table console-table">

@@ -103,7 +103,8 @@ export default function TermsPage() {
           <li>
             GPU time and generated audio use one allowance. Unused credits expire each cycle without rollover or cash value.
             Upgrades charge the difference immediately and add the difference in credits. Existing prepaid dollars are kept separate.
-            Where prepaid billing is available, top-ups range from {MIN_TOP_UP} to {MAX_TOP_UP}.
+            Where prepaid billing is available, top-ups range from {MIN_TOP_UP} to {MAX_TOP_UP}. Without a plan, GPU time and each new audio clip
+            are charged to your prepaid balance in dollars, at the prices shown in Dashboard → Billing.
           </li>
           <li>
             Payments are processed by Dodo Payments, the merchant of record for these purchases, so its terms also apply to them. Tax is added at

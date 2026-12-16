@@ -233,6 +233,7 @@ GPU rates per machine-hour are 60 credits for L4, 75 for A10G, 140 for L40S and 
 The meter includes boot and idle seconds. The same allowance covers Rendr audio. A new clip costs
 5 credits per 600 characters of narration, 1 per 5 seconds of effects or 6 per 30 seconds of music,
 rounded up per clip. The existing audio request limits still apply. Cached clips are free.
+An account without a plan pays for the same clips from its prepaid balance, at $0.02 per credit.
 The site uses 100 credits per 30-second Short as an illustration. Actual GPU time, retries and audio vary.
 
 Run `rendr whoami --json` or use `account_status` before a job. Pick a listed GPU explicitly,

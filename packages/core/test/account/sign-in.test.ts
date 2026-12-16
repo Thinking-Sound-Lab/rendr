@@ -69,7 +69,8 @@ test("without a browser, login returns the link at once; once approved, the next
   assert.equal(saved.apiUrl, SITE);
   assert.match(saved.token, /^rendr_/);
 
-  const empty = { email: MIA.email, balanceMicros: 0, balance: "$0.00", canStart: false, minimumToStart: "$10.00", topUpUrl: `${SITE}/dashboard` };
+  const audioRates = { unit: "USD", narrationPer600Characters: 0.1, effectPer5Seconds: 0.02, musicPer30Seconds: 0.12 };
+  const empty = { email: MIA.email, balanceMicros: 0, balance: "$0.00", audioRates, canStart: false, minimumToStart: "$10.00", topUpUrl: `${SITE}/dashboard` };
   assert.deepEqual(await account.whoami(), empty);
   const third = await account.login({ waitMs: 90_000 });
   assert.equal(third.status === "signed-in" && third.already, true);

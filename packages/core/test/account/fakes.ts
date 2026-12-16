@@ -44,6 +44,9 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
   uploads = new Map<string, UploadRecord>();
   stored = new Map<string, number>();
   downloads = new Map<string, { day: string; bytes: number }>();
+  /** Audio charges not yet settled, by ref, and the ones confirmed. */
+  audioAttempts = new Map<string, { userId: string; digest: string; at: number; credits?: number; priceMicros: number }>();
+  audioPaid = new Set<string>();
 
   /** Counts and adds with no await in between, so it's one step, as Supabase's add_device_login is. */
   async addDeviceLogin(login: DeviceLogin, limit: { since: number; count: number }): Promise<"added" | "busy" | "code-taken"> {
@@ -118,6 +121,33 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
   async account(userId: string): Promise<Account | undefined> {
     const account = this.accounts.get(userId);
     return account && { ...account };
+  }
+
+  async chargeAudio(userId: string, credits: number, priceMicros: number, ref: string, digest: string): Promise<"charged" | "balance" | "duplicate"> {
+    const account = this.accounts.get(userId);
+    const sub = account?.subscription;
+    if (this.audioAttempts.has(ref) || this.audioPaid.has(ref)) return "duplicate";
+    if (!account || (sub ? sub.credits < credits : account.balanceMicros < priceMicros)) return "balance";
+    if (sub) sub.credits -= credits;
+    else this.#add({ userId, amountMicros: -priceMicros, kind: "audio", ref: `audio:${ref}`, createdAt: this.now() });
+    this.audioAttempts.set(ref, { userId, digest, at: this.now(), priceMicros, ...(sub && { credits }) });
+    return "charged";
+  }
+
+  async completeAudio(_userId: string, ref: string): Promise<boolean> {
+    if (this.audioAttempts.delete(ref)) this.audioPaid.add(ref);
+    return this.audioPaid.has(ref);
+  }
+
+  async pendingAudio(before: number): Promise<{ userId: string; ref: string; digest: string }[]> {
+    return [...this.audioAttempts].filter(([, one]) => one.at < before).map(([ref, { userId, digest }]) => ({ userId, ref, digest }));
+  }
+
+  async refundAudio(userId: string, ref: string): Promise<void> {
+    const attempt = this.audioAttempts.get(ref);
+    if (!this.audioAttempts.delete(ref) || !attempt) return;
+    if (attempt.credits === undefined) this.#add({ userId, amountMicros: attempt.priceMicros, kind: "audio-refund", ref: `audio-refund:${ref}`, createdAt: this.now() });
+    else this.accounts.get(userId)!.subscription!.credits += attempt.credits;
   }
 
   async addTopUp(topUp: Pick<TopUp, "id" | "userId" | "amountMicros" | "createdAt">): Promise<void> {
@@ -269,8 +299,8 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     if (machine && machine.endedAt === undefined) Object.assign(machine, { endedAt: at, endedReason: reason });
   }
 
-  /** `now` stands in for Postgres's now(): charging never runs past it. */
-  now = () => Number.MAX_SAFE_INTEGER;
+  /** `now` stands in for Postgres's now(): charging never runs past it, and audio charges are dated with it. */
+  now: () => number = () => Number.MAX_SAFE_INTEGER;
 
   async chargeMachine(launchId: string, until: number): Promise<number | undefined> {
     const machine = this.machines.get(launchId);

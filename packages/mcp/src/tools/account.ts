@@ -1,4 +1,4 @@
-import { planSummary } from "@rendr/core/account";
+import { formatAudioRates, planSummary } from "@rendr/core/account";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { MeResponse } from "@rendr/core";
@@ -20,7 +20,7 @@ export function registerAccountTools(server: McpServer, account: () => { whoami(
     {
       title: "Check the rendr account and balance",
       description:
-        "Who rendr is signed in as, the balance that pays for cloud GPU machines, and whether it's enough for rendr to " +
+        "Who rendr is signed in as, the balance that pays for cloud GPU machines and audio, and whether it's enough for rendr to " +
         "start one, with eligible machines, monthly credits and the Billing link. Free to call. Check it before asking the user " +
         "to agree to a step that starts a machine.",
       annotations: { readOnlyHint: true, openWorldHint: true },
@@ -29,7 +29,9 @@ export function registerAccountTools(server: McpServer, account: () => { whoami(
       try {
         const me = await account().whoami();
         const plan = planSummary(me);
-        if (plan) return text(`Signed in to rendr as ${me.email}. ${plan}`);
+        // A website from before audio was charged to everyone doesn't send its rates.
+        const audio = me.audioRates ? ` ${formatAudioRates(me.audioRates)}` : "";
+        if (plan) return text(`Signed in to rendr as ${me.email}. ${plan}${audio}`);
         // A website from before balances says nothing about starting: then say nothing either.
         const start =
           me.canStart === true
@@ -37,7 +39,7 @@ export function registerAccountTools(server: McpServer, account: () => { whoami(
             : me.canStart === false && me.minimumToStart && me.topUpUrl
               ? ` rendr starts a GPU machine only with ${me.minimumToStart} or more. The user can top up at ${me.topUpUrl}.`
               : "";
-        return text(`Signed in to rendr as ${me.email}. Balance: ${me.balance}.${start}`);
+        return text(`Signed in to rendr as ${me.email}. Balance: ${me.balance}.${start}${audio}`);
       } catch (error) {
         return failure(error);
       }

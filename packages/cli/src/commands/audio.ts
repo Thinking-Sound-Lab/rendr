@@ -1,4 +1,4 @@
-import { audioCredits } from "@rendr/core/account";
+import { audioCredits, audioPriceMicros, formatUsd } from "@rendr/core/account";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -17,6 +17,7 @@ shorts when listed. Preserve paragraph breaks. Omit --voice for the default.
 Run during the claimed narration or sound assignment. Supply only the spoken text or
 the sound prompt. Without --yes, validate locally. With --yes, Rendr sends the text
 to ElevenLabs and saves an MP3 and, for narration, timed words. No provider login.
+A new clip is charged to the account's monthly credits or prepaid balance.
 Results are JSON (--json optional). Reuse a clip before requesting another take.
 `;
 
@@ -46,9 +47,11 @@ export async function audioCommand(
     kind, productionId, voice: values.voice, text: readFileSync(values.file, "utf8"),
     seconds: values.seconds === undefined ? undefined : Number(values.seconds),
   });
+  const credits = audioCredits(request.kind, request.text, request.seconds);
   const result = values.yes ? await connect().generate(request) : {
     kind, productionId, voice: request.voice, characters: request.text.length, seconds: request.seconds,
-    estimatedCredits: audioCredits(request.kind, request.text, request.seconds),
+    // What it takes from a plan, or from the prepaid balance of an account without one.
+    estimatedCredits: credits, estimatedPrepaidCost: formatUsd(audioPriceMicros(credits)),
     plan: "No audio requested. Add --yes to send this text to ElevenLabs through Rendr.",
   };
   print(JSON.stringify(result, null, 2) + "\n");

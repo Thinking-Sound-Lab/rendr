@@ -1,5 +1,6 @@
 import type { Account } from "./store.ts";
 import type { MachineType } from "../cloud/catalog.ts";
+import { MICROS_PER_USD } from "./money.ts";
 import { MIN_BALANCE_TO_START_MICROS } from "./top-ups.ts";
 
 export const PLANS = {
@@ -49,9 +50,48 @@ export function canStart(account: Account | undefined): boolean {
   return account?.subscription ? account.subscription.credits >= 1 : (account?.balanceMicros ?? 0) >= MIN_BALANCE_TO_START_MICROS;
 }
 
+/** Credits per 600 characters of narration, 5 seconds of an effect or 30 seconds of music. */
+const AUDIO_CREDITS = { narration: 5, effect: 1, music: 6 } as const;
+
+/**
+ * What one credit of audio costs an account without a plan, from its prepaid dollars ($0.02): about what a credit of
+ * GPU time is worth, going by the catalog's `usdPerHour` and GPU_CREDITS.
+ */
+const AUDIO_CREDIT_MICROS = 20_000;
+
 export function audioCredits(kind: "narration" | "effect" | "music", text: string, seconds?: number): number {
-  if (kind === "narration") return 5 * Math.ceil(text.length / 600);
-  return kind === "music" ? 6 * Math.ceil(seconds! / 30) : Math.ceil(seconds! / 5);
+  if (kind === "narration") return AUDIO_CREDITS.narration * Math.ceil(text.length / 600);
+  return kind === "music" ? AUDIO_CREDITS.music * Math.ceil(seconds! / 30) : AUDIO_CREDITS.effect * Math.ceil(seconds! / 5);
+}
+
+/** The same clip's price from prepaid dollars, in micros. */
+export function audioPriceMicros(credits: number): number {
+  return credits * AUDIO_CREDIT_MICROS;
+}
+
+export interface AudioRates {
+  /** What the account pays in: a plan's credits, or prepaid US dollars. */
+  unit: "credits" | "USD";
+  narrationPer600Characters: number;
+  effectPer5Seconds: number;
+  musicPer30Seconds: number;
+}
+
+/** What a new clip costs this account, in the units it pays in. Each clip rounds up. */
+export function audioRates(account: Pick<Account, "subscription">): AudioRates {
+  const rate = (credits: number) => (account.subscription ? credits : audioPriceMicros(credits) / MICROS_PER_USD);
+  return {
+    unit: account.subscription ? "credits" : "USD",
+    narrationPer600Characters: rate(AUDIO_CREDITS.narration),
+    effectPer5Seconds: rate(AUDIO_CREDITS.effect),
+    musicPer30Seconds: rate(AUDIO_CREDITS.music),
+  };
+}
+
+export function formatAudioRates(rates: AudioRates): string {
+  const price = (amount: number) => (rates.unit === "USD" ? `$${amount.toFixed(2)}` : `${amount} credit${amount === 1 ? "" : "s"}`);
+  return `New audio costs ${price(rates.narrationPer600Characters)} per 600 characters of narration, ` +
+    `${price(rates.effectPer5Seconds)} per 5 seconds of effects and ${price(rates.musicPer30Seconds)} per 30 seconds of music.`;
 }
 
 export function publicPlan(sub: Subscription) {

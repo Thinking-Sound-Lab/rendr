@@ -63,6 +63,7 @@ test("audio validates locally and sends only the requested script with --yes", a
   assert.equal(await audioCommand(args, () => assert.fail("unexpected connection"), print), 0);
   assert.doesNotMatch(output[0]!, /clock stopped/);
   assert.match(output[0]!, /No audio requested/);
+  assert.deepEqual([JSON.parse(output[0]!).estimatedCredits, JSON.parse(output[0]!).estimatedPrepaidCost], [5, "$0.10"]);
   const voices = async () => ({ defaultVoice: "deep-male" as const, voices: [{ voice: "deep-male" as const, description: "Documentary" }] });
   const connect = () => ({
     voices,

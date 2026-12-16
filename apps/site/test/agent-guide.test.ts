@@ -40,5 +40,6 @@ test("prepaid guide quotes only customer GPU dollar rates", () => {
     const rate = text.split("\n").find(line => line.includes(`(${machine.instanceType},`));
     assert.ok(rate?.includes(`$${machine.usdPerHour.toFixed(2)}/hour`));
   }
+  assert.match(text, /\$0\.10 per 600 characters of narration/);
   assert.doesNotMatch(text, /\/month|credits\/hour/);
 });

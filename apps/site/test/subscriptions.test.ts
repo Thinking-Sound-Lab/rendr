@@ -64,7 +64,7 @@ test("checkout binds the signed-in account to one fixed-price product and grants
   assert.deepEqual(body.product_cart, [{ product_id: "creator_sku", quantity: 1 }]);
   assert.equal(body.billing_currency, "USD");
   assert.equal(body.feature_flags.allow_discount_code, false);
-  assert.deepEqual(grants, []);
+  assert.equal(grants.length, 0);
 });
 
 test("only a verified payment or renewal can issue credits, with tax removed", async () => {
@@ -75,10 +75,12 @@ test("only a verified payment or renewal can issue credits, with tax removed", a
   assert.equal(await event("payment.succeeded"), "credited");
   assert.equal(grants[0]?.session, "checkout");
   assert.equal(grants[0]?.netCents, 1900);
+  assert.equal(grants[0]?.isUpgrade, false);
   payment.charge_type = "renewal";
   assert.equal(await event("payment.succeeded"), "awaiting-renewal");
   assert.equal(await event("subscription.renewed"), "credited");
   assert.equal(grants[1]?.session, null);
+  assert.equal(grants[1]?.isUpgrade, false);
   sub.customer.customer_id = "other";
   assert.equal(await event("subscription.renewed"), "mismatch");
   sub.customer.customer_id = "cus_1";
@@ -91,7 +93,7 @@ test("only a verified payment or renewal can issue credits, with tax removed", a
 });
 
 test("upgrade charges the price difference and waits for the payment webhook", async () => {
-  const { current, service, requests, grants } = fixture();
+  const { current, service, requests, grants, event, sub, payment } = fixture();
   await assert.rejects(service.upgrade(current, "creator"));
   await service.upgrade(current, "pro");
   assert.match(requests.at(-1)!.headers.get("Idempotency-Key") ?? "", /rendr-sub_1/);
@@ -101,5 +103,13 @@ test("upgrade charges the price difference and waits for the payment webhook", a
   });
   await assert.rejects(service.upgrade(current, "studio"), /pending/);
   assert.equal(requests.filter(r => r.method === "POST").length, 1);
-  assert.deepEqual(grants, []);
+  assert.equal(grants.length, 0);
+  Object.assign(sub, { product_id: "pro_sku", recurring_pre_tax_amount: 4900 });
+  Object.assign(payment, { charge_type: "plan_change", total_amount: 3540, tax: 540 });
+  const end = new Date(current.until + 67_000).toISOString();
+  payment.service_periods[0]!.ends_at = end;
+  assert.equal(await event("payment.succeeded"), "credited");
+  assert.equal(grants.at(0)?.isUpgrade, true);
+  assert.equal(grants.at(0)?.ends, end);
+  assert.equal(grants.at(0)?.netCents, 3000);
 });

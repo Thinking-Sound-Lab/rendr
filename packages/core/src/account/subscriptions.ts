@@ -29,6 +29,7 @@ export interface Subscription {
 
 export interface PaidPeriod {
   plan: Plan;
+  isUpgrade: boolean;
   session: string | null;
   subscriptionId: string;
   customerId: string;

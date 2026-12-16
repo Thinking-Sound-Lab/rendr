@@ -30,7 +30,7 @@ export function Plans({ billing = false, current, selling = true }: {
                   <input type="hidden" name="plan" value={id} />
                   {active && <>
                     <input type="hidden" name="from" value={active.plan} />
-                    <label><input type="checkbox" name="confirm" value="upgrade" required /> Pay ${plan.usd - PLANS[active.plan].usd} now plus applicable tax for {plan.credits - PLANS[active.plan].credits} extra credits. Renews at ${plan.usd}/month.</label>
+                    <label><input type="checkbox" name="confirm" value="upgrade" required /> Pay ${plan.usd - PLANS[active.plan].usd} now plus applicable tax for {plan.credits - PLANS[active.plan].credits} extra credits. Renews at ${plan.usd}/month. Your renewal date may move to one month from today.</label>
                   </>}
                   <button className="btn btn-ink" type="submit">{active ? "Upgrade to" : "Choose"} {plan.name}</button>
                 </form>

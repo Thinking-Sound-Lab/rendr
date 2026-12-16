@@ -225,8 +225,8 @@ test("a paid subscription meters GPU seconds and audio together and resets on a 
   const upgrade = () => call(db,"public.reserve_subscription_upgrade('sub1','creator',$1)",[paid.ends]);
   assert.equal(await upgrade(),true);
   assert.equal(await upgrade(),false);
-  assert.equal(await pay({ session:null, paymentId:"upgrade", plan:"creator", totalCents:3000, netCents:3000 }),"mismatch");
-  assert.equal(await pay({ session:null, paymentId:"upgrade", plan:"pro", totalCents:3000, netCents:3000 }),"credited");
+  assert.equal(await pay({ isUpgrade:true, session:null, paymentId:"upgrade", plan:"creator", totalCents:3000, netCents:3000 }),"mismatch");
+  assert.equal(await pay({ isUpgrade:true, session:null, paymentId:"upgrade", plan:"pro", totalCents:3000, netCents:3000 }),"credited");
   assert.equal(await left(),1140);
   assert.equal(await reserve(db,LAUNCH_2),"reserved");
   assert.equal(await debit("second",10),"charged");
@@ -489,6 +489,45 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
     assert.equal((await exchange(pending)).status, 200);
     assert.equal((await refresh(active.refresh_token)).status, 400);
     assert.equal(await identity(latest.access_token), null, "cleanup retained replay protection");
+  } finally {
+    await db.close();
+  }
+});
+
+test("a paid Dodo upgrade can restart the billing month without resetting usage or detaching refunds", async () => {
+  const db = await database();
+  try {
+    const day = 86400000;
+    const now = Date.now();
+    const at = (days: number) => new Date(now + days * day).toISOString();
+    const pay = (data: object) => call(db, "public.apply_subscription_payment($1)", [JSON.stringify(data)]);
+    const left = async () => Number(await call(db, "(select remaining from public.subscriptions)", [])) / 1e6;
+    const initial = {
+      session: "checkout", subscriptionId: "sub", customerId: "customer", paymentId: "first", plan: "creator",
+      starts: at(-15), ends: at(15), totalCents: 2242, netCents: 1900, cancelling: false, isUpgrade: false,
+    };
+    const change = {
+      ...initial, session: null, paymentId: "upgrade", plan: "pro", isUpgrade: true,
+      starts: at(0), ends: at(31), totalCents: 3540, netCents: 3000,
+    };
+    await call(db, "public.save_subscription_checkout($1,'checkout','creator','url')", [MIA]);
+    assert.equal(await pay(initial), "credited");
+    assert.equal(await call(db, "public.charge_audio($1,5,'take',repeat('a',64))", [MIA]), "charged");
+    assert.equal(await pay({ ...change, isUpgrade: false }), "mismatch");
+    assert.equal(await pay({ ...change, netCents: 4900 }), "mismatch");
+    assert.equal(await pay({ ...change, customerId: "someone-else" }), "mismatch");
+    assert.equal(await pay({ ...change, ends: at(14) }), "stale");
+    assert.equal(await left(), 395);
+    assert.equal(await pay(change), "credited");
+    assert.equal(await pay(change), "duplicate");
+    assert.equal(await left(), 1195);
+    assert.equal(await call(db, "(select starts_at=$1 and ends_at=$2 from public.subscriptions)", [initial.starts, change.ends]), true);
+    assert.equal(await call(db, "public.reserve_subscription_upgrade('sub','pro',$1)", [change.ends]), true);
+    assert.equal(await call(db, "public.reverse_subscription_payment('first','refunded','refund',1121)", []), "applied");
+    assert.equal(await left(), 995);
+    assert.equal(await call(db, "(select count(*)::int from public.subscription_periods)", []), 0);
+    await db.exec("update public.subscriptions set ends_at=now()-interval '1 hour'");
+    assert.equal(await pay({ ...change, plan: "studio", paymentId: "late", netCents: 7000, totalCents: 7000 }), "mismatch");
   } finally {
     await db.close();
   }

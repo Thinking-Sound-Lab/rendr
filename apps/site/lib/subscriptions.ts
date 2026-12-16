@@ -41,6 +41,7 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
     if (sub.status !== "active") return "inactive";
     const result = await store.applyPeriod({
       plan, customerId: sub.customer.customer_id, subscriptionId, paymentId,
+      isUpgrade: payment.charge_type === "plan_change",
       session: payment.charge_type === "new" ? payment.checkout_session_id ?? null : null,
       totalCents: payment.total_amount, netCents: payment.total_amount - (payment.tax ?? 0),
       starts: period.starts_at, ends: period.ends_at, cancelling: sub.cancel_at_next_billing_date,

@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { build } from "esbuild";
@@ -12,6 +12,18 @@ import { build } from "esbuild";
 const root = join(import.meta.dirname, "..");
 const dist = join(root, "dist", "server.mjs");
 rmSync(dist, { force: true });
+// Only the project programs and published skills are needed by hosted MCP.
+const runtime = join(root, "dist", "runtime");
+rmSync(runtime, { recursive: true, force: true });
+mkdirSync(join(runtime, "cloud"), { recursive: true });
+for (const file of ["project-job.sh", "project-machine.py", "render-blender.py"]) {
+  cpSync(join(root, "..", "core", "cloud", file), join(runtime, "cloud", file));
+}
+for (const name of ["rendr-animation", "rendr-gpu"]) {
+  cpSync(join(root, "..", "cli", "skills", name), join(runtime, "skills", name), {
+    recursive: true, filter: source => !source.includes("__pycache__"),
+  });
+}
 await build({
   entryPoints: [join(root, "src", "main.ts")],
   outfile: dist,

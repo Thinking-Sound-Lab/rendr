@@ -49,6 +49,7 @@ export interface StorageBackend extends Pick<JobStorage, "readVersioned" | "writ
   unfinished(key: string): Promise<{ uploadId: string; parts: SentPart[] }[]>;
   startUpload(key: string): Promise<string>;
   completeUpload(key: string, uploadId: string, parts: { number: number; etag: string; sha256: string }[]): Promise<void>;
+  writeBytes(key: string, body: Buffer): Promise<void>;
   /** A PUT of exactly `size` bytes to `key`. */
   presignPut(key: string, size: number): Promise<SignedRequest>;
   /** A PUT of one part, exactly `size` bytes with this SHA-256 (base64), sent as a signed header. */

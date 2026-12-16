@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": { "./remote": "./src/remote.ts" },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@rendr/core": "workspace:*",

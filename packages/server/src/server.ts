@@ -1,5 +1,9 @@
+import { mcpChallenge, sha256 } from "@rendr/core/account";
+import { remoteMcp } from "@rendr/mcp/remote";
 import {
   ApiKeys,
+  createGpu,
+  DEFAULT_CONFIG,
   CloudError,
   checkClientVersion,
   GPU_PATHS,
@@ -62,7 +66,7 @@ export type GpuServerSettings = Pick<
 
 export interface GpuServerDeps {
   audioFetch?: typeof fetch;
-  store: AccountStore & MachineStore;
+  store: AccountStore & MachineStore & { mcpIdentity?(hash: string, resource: string): Promise<string | null> };
   cloud: ServerCloud;
   clock: Clock;
   settings: GpuServerSettings;
@@ -106,26 +110,33 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
       if (authenticated.size > 10_000) authenticated.clear();
       authenticated.set(header, { key, at: clock.now() });
     }
+    limit(key.id);
+    return key.userId;
+  }
+
+  function limit(id: string) {
     const now = clock.now();
-    let left = allowance.get(key.id);
+    let left = allowance.get(id);
     if (!left) {
       if (allowance.size > 10_000) allowance.clear();
       left = { tokens: REQUEST_BURST, at: now };
-      allowance.set(key.id, left);
+      allowance.set(id, left);
     }
     left.tokens = Math.min(REQUEST_BURST, left.tokens + ((now - left.at) / 1000) * REQUESTS_PER_SECOND);
     left.at = now;
     // Refused before the request does anything, so it's always safe to send again.
     if (left.tokens < 1) throw new CloudError("busy", "That's a lot of requests at once. Slow down and try again.");
     left.tokens -= 1;
-    return key.userId;
   }
 
   async function route(path: string, request: Request, body: Record<string, unknown>): Promise<unknown> {
     if (path === MACHINE_CREDENTIALS_PATH) return credentials.issue(request.headers.get("authorization"));
     const refusal = checkClientVersion(request.headers.get(VERSION_HEADER));
     if (refusal) throw new CloudError("outdated", (refusal.body as { error: string }).error);
-    const uid = await customer(request.headers.get("authorization"));
+    return customerRoute(await customer(request.headers.get("authorization")), path, body);
+  }
+
+  async function customerRoute(uid: string, path: string, body: Record<string, unknown>): Promise<unknown> {
     const key = () => text(body, "key");
     switch (path) {
       case GPU_PATHS.voices:
@@ -179,11 +190,51 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     }
   }
 
+  async function mcp(request: Request) {
+    const issuer = settings.siteUrl;
+    const origin = request.headers.get("origin");
+    if (origin !== null && origin !== issuer) return new Response(null, { status: 403 });
+    const token = request.headers.get("authorization")?.match(/^Bearer (rma_[\w-]{43})$/i)?.[1];
+    const uid = token && await store.mcpIdentity?.(sha256(token), issuer + "/mcp");
+    if (!uid) return mcpChallenge(issuer);
+    if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+    limit("mcp:" + uid);
+    // Reuse the normal customer routes for all machine and storage decisions.
+    // The identity is a closure, never a header, JSON argument or shared CLI key.
+    const local: typeof fetch = async (input, init) => {
+      const call = new Request(input, init);
+      const url = new URL(call.url);
+      if (url.origin !== "https://internal.invalid" || !url.pathname.startsWith("/v1/")) throw new Error("Unexpected GPU route");
+      try {
+        return Response.json((await customerRoute(uid, url.pathname, await readBody(call))) ?? {});
+      } catch (error) {
+        return failure(error, log);
+      }
+    };
+    return remoteMcp(request, {
+      version: settings.version, billingUrl: issuer + "/dashboard?tab=billing",
+      account: () => store.account(uid),
+      gpu: (machine = "g6.xlarge") => createGpu({
+        ...DEFAULT_CONFIG, gpuUrl: "https://internal.invalid", machine,
+        idleStopMinutes: settings.idleStopMinutes, maxRunHours: settings.maxRunHours,
+      }, { account: { withKey: call => call("internal") }, fetch: local }),
+      audio: input => audio.generate(uid, input),
+      voices: () => audio.voices(),
+      save: (key, bytes) => storage.writeBytes(uid, key, bytes),
+      download: async key => {
+        const result = await storage.download(uid, key, 0);
+        if (!result.found || !result.request) throw new CloudError("not-found", "No such output in this account.");
+        return result.request.url;
+      },
+    });
+  }
+
   async function handle(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
     // Says which release answered: the load balancer checks only that it's 200.
     if (path === GPU_PATHS.health && request.method === "GET") return new Response(`ok ${settings.version}`);
     try {
+      if (path === "/mcp") return await mcp(request);
       if (request.method !== "POST") throw new CloudError("not-found", `rendr's GPU server takes POSTs, not ${request.method}.`);
       return Response.json((await route(path, request, await readBody(request))) ?? {}, { headers: { "cache-control": "no-store" } });
     } catch (error) {

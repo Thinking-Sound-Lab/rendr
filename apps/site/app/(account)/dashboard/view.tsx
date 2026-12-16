@@ -23,6 +23,7 @@ export interface DashboardProps {
   paymentNotice?: string;
   credits: { kind: string; credits: number; at: number }[];
   /** What to paste into an agent (lib/prompt.ts), and the one line that installs the command by hand. */
+  mcpUrl: string;
   prompt: string;
   installCommand: string;
   entries: BalanceEntry[];
@@ -190,7 +191,7 @@ function Sidebar({ tab }: { tab: DashboardTab }) {
   );
 }
 
-function HomePage({ name, prompt, installCommand }: Pick<DashboardProps, "name" | "prompt" | "installCommand">) {
+function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps, "name" | "mcpUrl" | "prompt" | "installCommand">) {
   const first = name?.split(/\s+/)[0];
   return (
     <>
@@ -201,6 +202,16 @@ function HomePage({ name, prompt, installCommand }: Pick<DashboardProps, "name" 
         title={first ? `Hello, ${first}` : "Welcome to rendr"}
         lede="Set your agent up once, then ask it for GPU work. It tells you the cost and asks before it starts a GPU."
       />
+      <section className="console-section" aria-labelledby="remote-title">
+        <div className="window">
+          <p className="window-bar"><i /><i /><i /><span id="remote-title">Connect with a remote MCP URL</span></p>
+          <pre className="prompt-text">{mcpUrl}</pre>
+          <div className="console-setup-foot">
+            <CopyButton value={mcpUrl} text="Copy MCP URL" className="btn btn-ink" />
+            <p className="console-install">Add this URL in your agent’s MCP settings, sign in and allow access. Revoke it anytime under Devices.</p>
+          </div>
+        </div>
+      </section>
       <section className="console-section" aria-labelledby="setup-title">
         <div className="window">
           <p className="window-bar">
@@ -429,7 +440,7 @@ export function DashboardView(props: DashboardProps) {
         <main id="main" tabIndex={-1} className="console-main">
           {!monthly && <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />}
           {monthly && !props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from $19/month</a></Notice>}
-          {tab === "home" && <HomePage name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
+          {tab === "home" && <HomePage mcpUrl={props.mcpUrl} name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
           {tab === "billing" && monthly && <SubscriptionBilling {...props} />}
           {tab === "billing" && !monthly && <BillingPage balanceMicros={props.balanceMicros} entries={props.entries} />}
           {tab === "devices" && <DevicesPage devices={props.devices} />}

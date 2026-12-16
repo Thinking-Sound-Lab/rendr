@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { coreDir } from "../paths.ts";
 import { SPECIALISTS, type Specialist } from "../production/productions.ts";
 
 // Limit CLI and MCP file reads to the resources bundled with the animation skill.
@@ -28,7 +29,9 @@ type AnimationResource = (typeof ANIMATION_RESOURCES)[number];
  * In the checkout use the source skills, never a file in the caller's working directory. */
 export function readGuide(mode?: "gpu" | "animation", department?: Specialist, resource?: AnimationResource): string {
   const here = import.meta.dirname;
-  const root = basename(here) === "lib" ? join(here, "..") : join(here, "..", "..", "..", "cli");
+  // The container copies the contents of dist to /app, so its directory name varies.
+  const root = import.meta.url.endsWith("/server.mjs") ? coreDir()
+    : basename(here) === "lib" ? join(here, "..") : join(here, "..", "..", "..", "cli");
   const folder = mode ? join("skills", `rendr-${mode}`) : "skill";
   if (resource !== undefined) {
     if (mode !== "animation" || department !== undefined || !ANIMATION_RESOURCES.includes(resource)) {

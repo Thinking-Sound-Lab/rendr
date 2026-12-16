@@ -44,6 +44,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       selling={subscriptionsEnabled()}
       paymentNotice={param(query.subscription)}
       credits={tab === "billing" && account?.subscription ? await store.creditHistory(user.id) : []}
+      mcpUrl={origin + "/mcp"}
       prompt={agentPrompt(origin)}
       installCommand={`curl -fsSL ${origin}/install | sh`}
       // A dispute settled before it was opened is recorded at $0 (supabase/migrations/*_dispute_order.sql): nothing to show.

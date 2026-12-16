@@ -155,6 +155,10 @@ class S3Backend implements StorageBackend {
     return this.#files.readVersioned(key);
   }
 
+  async writeBytes(key: string, body: Buffer): Promise<void> {
+    await this.#s3.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body }));
+  }
+
   write(key: string, text: string) {
     return this.#files.write(key, text);
   }

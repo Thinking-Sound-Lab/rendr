@@ -96,6 +96,51 @@ only, so one customer's machine can't read another's files whatever runs on it.
 
 ## Use it from Claude Code or Codex
 
+### Connect by URL
+
+Once the remote MCP release is deployed, copy the URL from Dashboard → Home and add it as a
+Streamable HTTP server in your agent. The production URL is `https://rendr.thinkingsoundlab.com/mcp`.
+Sign in to Rendr in the browser, check the client and return address, and choose **Allow access**.
+Revoke the connection under Dashboard → Devices. No local Rendr install is needed for cloud projects.
+
+For Codex, use these commands if your client has no URL field.
+
+```bash
+codex mcp add rendr --url https://rendr.thinkingsoundlab.com/mcp
+codex mcp login rendr
+```
+
+For Claude Code, add the server and use `/mcp` to authenticate.
+
+```bash
+claude mcp add --transport http rendr https://rendr.thinkingsoundlab.com/mcp
+```
+
+Try “Use Rendr to plan a silent 10-second animation of a ticking clock. Show me the GPU rate
+and wait for my approval.” The agent reads `rendr_guide`, directs the stages and polls
+`project_status` for cloud outputs. Use a client that asks before paid actions. A tool's
+`confirmed` field records the agent's assertion of approval. It cannot independently verify consent.
+The agent can send Blender scripts and inline assets up to 2 MiB each. Use `download_file` for
+two-minute private links to scenes, previews, renders or audio. Keep these links private.
+Use the local integration for existing scenes with local dependencies or editing files on your computer.
+
+### Hosting the remote endpoint
+
+Apply `20261216090000_remote_mcp.sql`, build and deploy the GPU server with its `dist/runtime` folder,
+and deploy the site. Set the same canonical `RENDR_SITE_URL` on both services. The site's
+`RENDR_GPU_URL` points to the GPU service. Use separate origins and databases for previews.
+For development set the issuer to `http://localhost:3000` on both services and run `pnpm server`
+and `pnpm site`. The site must use the same Supabase project as the GPU server.
+
+The protected resource is the full site URL ending in `/mcp`. The website handles discovery,
+public client registration, browser approval and authorization code exchange with S256 PKCE.
+Access tokens last one hour. Refresh tokens rotate with a 30-day inactivity limit.
+The website derives its registration signing key from its Supabase secret. Rotating the secret
+requires clients to register again. The GPU server checks the access token and device at every
+request. It accepts remote tokens only on `/mcp`. The regular CLI and stdio server still use Rendr keys.
+
+### Local installation
+
 The installer and `pnpm cli:link` provide three skills. Use `rendr` for setup, `rendr-gpu` for a Blender
 asset, scene or render, and `rendr-animation` for an entire video from a prompt. Try “Use rendr-animation to
 make a silent 10-second close-up of a clock mechanism in two shots.” The agent can read the same instructions
@@ -160,7 +205,7 @@ or a clear report to the director. Projects without human characters skip these 
 
 ### Audio for animations
 
-Use `production_audio` during a claimed assignment. Rendr sends the spoken text or sound prompt to ElevenLabs with its own server-side credentials. Customers sign in to Rendr only. The director generates narration before locking the storyboard. Post-Production generates requested effects and instrumental music against the approved picture. The tool returns a local MP3 path and, for narration, timed words for the cue sheet.
+Use `production_audio` during a claimed assignment. Rendr sends the spoken text or sound prompt to ElevenLabs with its own server-side credentials. Customers sign in to Rendr only. The director generates narration before locking the storyboard. Post-Production generates requested effects and instrumental music against the approved picture. The local tool returns an MP3 path. Remote MCP returns a cloud MP3 key. Both return narration timing information for the cue sheet.
 
 The director checks `production_voices` for the Eleven v4 profile and prefers `jeremy` for rhythmic shorts. Rendr preserves the script’s line breaks and saves the requested profile with the timed take. Users can request a style in their prompt, e.g. “Use an energetic female narrator.” The agent supplies the style as `voice` on `production_audio` and saves it in the handoff. Direct calls without a style use the server default.
 

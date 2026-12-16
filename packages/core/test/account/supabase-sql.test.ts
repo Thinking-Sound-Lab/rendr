@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { McpOAuth, mcpMetadata, mcpResource } from "../../src/account/mcp-oauth.ts";
+import { newSecret, sha256 } from "../../src/account/api-keys.ts";
 import { PGlite } from "@electric-sql/pglite";
 
 /*
@@ -55,7 +58,7 @@ test("the migrations load into Postgres", async () => {
   const tables = await db.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema = 'public' order by 1");
   assert.deepEqual(
     tables.rows.map((row) => row.table_name),
-    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "pending_audio", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
+    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "mcp_grants", "mcp_used_refresh", "pending_audio", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
   );
 });
 
@@ -396,6 +399,77 @@ test("audio debits survive a restart and only unfinished attempts can be refunde
     assert.equal(Number(await attempts()), 0);
     assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 395_000_000);
     assert.equal(await debit("lost"), "duplicate");
+  } finally {
+    await db.close();
+  }
+});
+
+test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and respects Devices revocation", async () => {
+  const db = await database();
+  try {
+    const issuer = "https://rendr.example";
+    const resource = issuer + "/mcp";
+    const auth = new McpOAuth(issuer, newSecret(), {
+      async authorizeMcp(g) {
+        await db.query("insert into public.mcp_grants(user_id,code_hash,client_id,client_name,redirect_uri,resource,challenge) values($1,$2,$3,$4,$5,$6,$7)",
+          [g.user_id,g.code_hash,g.client_id,g.client_name,g.redirect_uri,g.resource,g.challenge]);
+      },
+      async exchangeMcp(p) {
+        return (await db.query<{ok:boolean}>("select public.mcp_exchange($1,$2,$3,$4,$5,$6,$7) as ok",
+          [p.p_client,p.p_resource,p.p_hash,p.p_redirect,p.p_challenge,p.p_access,p.p_refresh])).rows[0]!.ok;
+      },
+    });
+    const identity = (token: string, audience = resource) => call(db, "public.mcp_identity($1,$2)", [sha256(token),audience]);
+    assert.equal(mcpResource(issuer).resource, resource);
+    assert.deepEqual(mcpMetadata(issuer).code_challenge_methods_supported, ["S256"]);
+    for (const uri of ["https://example.net/callback", "http://localhost.evil/callback", "http://localhost:3333/callback?redirect=x", "http://localhost:9000/other"]) {
+      assert.equal(auth.register({ redirect_uris: [uri] }).status, 400);
+    }
+    const { client_id } = await auth.register({ client_name: "Codex", redirect_uris: ["http://127.0.0.1/callback"] }).json();
+    const verifier = newSecret();
+    const redirect_uri = "http://127.0.0.1:4832/callback";
+    const params = { client_id, redirect_uri, resource, state: "random state +", response_type: "code", code_challenge_method: "S256",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url") };
+    for (const bad of [{ resource: issuer }, { client_id: client_id + "a" }, { redirect_uri: "http://localhost:4832/callback" },
+      { code_challenge_method: "plain" }, { scope: "admin" }]) assert.equal(auth.inspect(new URLSearchParams({ ...params, ...bad } as Record<string, string>)), undefined);
+    const query = new URLSearchParams(params);
+    const denied = new URL(await auth.decide(query, MIA, false));
+    assert.equal(denied.searchParams.get("error"), "access_denied");
+    assert.equal(denied.searchParams.get("state"), params.state);
+    assert.equal(Number(await call(db,"(select count(*) from public.mcp_grants)",[])), 0);
+    const authorize = async () => {
+      const target = new URL(await auth.decide(query, MIA, true));
+      assert.equal(target.searchParams.get("iss"), issuer);
+      assert.equal(target.searchParams.get("state"), params.state);
+      return target.searchParams.get("code")!;
+    };
+    const exchange = (code: string, overrides = {}) => auth.token(new URLSearchParams({
+      client_id, redirect_uri, code, grant_type: "authorization_code", code_verifier: verifier, resource, ...overrides,
+    }));
+    const refresh = (token: string) => auth.token(new URLSearchParams({ client_id, grant_type: "refresh_token", refresh_token: token, resource }));
+    const code = await authorize();
+    assert.equal((await exchange(code, { code_verifier: newSecret() })).status, 400);
+    assert.equal((await exchange(code, { redirect_uri: "http://127.0.0.1:4000/callback" })).status, 400);
+    const pair = await (await exchange(code)).json();
+    assert.equal((await exchange(code)).status, 400);
+    assert.equal(await identity(pair.access_token), MIA);
+    assert.equal(await identity(pair.access_token, issuer), null);
+    assert.equal(await identity(pair.refresh_token), null);
+    await db.exec("update public.mcp_grants set access_until=now()-interval '1 minute'");
+    assert.equal(await identity(pair.access_token), null);
+    const rotated = await (await refresh(pair.refresh_token)).json();
+    assert.equal(await identity(rotated.access_token), MIA);
+    assert.equal((await refresh(pair.refresh_token)).status, 400);
+    assert.equal(await identity(rotated.access_token), null, "detected reuse revokes this connection");
+    const other = await (await exchange(await authorize())).json();
+    assert.equal(await identity(other.access_token), MIA);
+    await db.exec("update public.api_keys set revoked_at=now()");
+    assert.equal(await identity(other.access_token), null);
+    assert.equal((await refresh(other.refresh_token)).status, 400);
+    const stale = await authorize();
+    await db.exec("update public.mcp_grants set code_until=now()-interval '1 minute'");
+    assert.equal((await exchange(stale)).status, 400);
+    assert.equal(await call(db, "has_function_privilege('anon','public.mcp_identity(text,text)','execute')", []), false);
   } finally {
     await db.close();
   }

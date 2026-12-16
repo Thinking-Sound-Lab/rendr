@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { createClient } from "@supabase/supabase-js";
-import { SupabaseAccountStore, systemClock } from "@rendr/core";
+import { setCoreDir, SupabaseAccountStore, systemClock } from "@rendr/core";
 
 import { awsCloud } from "./aws-cloud.ts";
 import { METER_MS } from "./meter.ts";
@@ -18,6 +18,7 @@ const PRUNE_MS = 10 * 60_000;
 const RECOUNT_MS = 60 * 60_000;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
+if (import.meta.url.endsWith("/server.mjs")) setCoreDir(import.meta.dirname + "/runtime");
 const settings = loadSettings();
 const db = createClient(settings.supabaseUrl, settings.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 const cloud = awsCloud(settings);

@@ -1,3 +1,4 @@
+import { audioCredits } from "@rendr/core/account";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -47,6 +48,7 @@ export async function audioCommand(
   });
   const result = values.yes ? await connect().generate(request) : {
     kind, productionId, voice: request.voice, characters: request.text.length, seconds: request.seconds,
+    estimatedCredits: audioCredits(request.kind, request.text, request.seconds),
     plan: "No audio requested. Add --yes to send this text to ElevenLabs through Rendr.",
   };
   print(JSON.stringify(result, null, 2) + "\n");

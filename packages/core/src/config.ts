@@ -23,8 +23,7 @@ export interface RendrConfig {
    */
   awsProfile?: string;
   /**
-   * The most vCPUs of machines one render may use at once. Render plans use the smaller of this and rendr's limit per
-   * account (MAX_VCPUS_PER_CUSTOMER, `vcpuLimit`), so they never plan more machines than rendr's server starts.
+   * Per-render planning ceiling. The server also checks the customer's plan and all running machines.
    */
   vcpuQuota: number;
   machine: MachineType;
@@ -50,9 +49,9 @@ export const DEFAULT_CONFIG: RendrConfig = {
   diskGb: 75,
 };
 
-/** The vCPUs a render plans with: the config's, but never more than rendr's server runs for one account. */
-export function vcpuLimit(config: Pick<RendrConfig, "vcpuQuota">): number {
-  return Math.min(config.vcpuQuota, MAX_VCPUS_PER_CUSTOMER);
+/** Studio can use four 8-vCPU machines when configured. No plan allows more than four machines. */
+export function vcpuLimit(config: Pick<RendrConfig, "vcpuQuota" | "machine">): number {
+  return Math.min(config.vcpuQuota, 4 * MACHINES[config.machine].vcpus);
 }
 
 /** Per-user settings, so the CLI, the MCP server and the app agree however they were started. */

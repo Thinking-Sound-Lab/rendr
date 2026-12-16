@@ -72,6 +72,7 @@ export interface GpuServerDeps {
 
 export interface GpuServer {
   handle(request: Request): Promise<Response>;
+  audio: ManagedAudio;
   meter: Meter;
   storage: CustomerStorage;
   machines: CustomerMachines;
@@ -85,7 +86,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
   const storage = new CustomerStorage({ backend: cloud.storage, store, clock, limits: settings });
   const audio = new ManagedAudio({
     config: settings.elevenLabs, dailyLimit: settings.audioDailyLimit ?? 10, fetch: deps.audioFetch ?? fetch,
-    store, storage: cloud.storage, clock,
+    store, storage: cloud.storage, clock, log,
   });
   const machines = new CustomerMachines({ cloud, store, instances, clock, settings });
   const credentials = new MachineCredentialService({ cloud, store, instances, clock, settings });
@@ -190,7 +191,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     }
   }
 
-  return { handle, meter, storage, machines };
+  return { handle, meter, storage, machines, audio };
 }
 
 const STATUS: Partial<Record<string, number>> = {

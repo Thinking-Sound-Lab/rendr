@@ -1,10 +1,12 @@
 import { MAX_GPUS } from "./facts";
 import { SectionHead } from "./section-head";
 
+const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
+
 const steps = [
   {
-    title: "Top up $10",
-    text: "Add funds on your dashboard through Dodo Payments, with tax added at checkout. A GPU starts once your balance is $10 or more.",
+    title: monthly ? "Choose a plan" : "Top up $10",
+    text: monthly ? "Choose monthly credits in Billing. Your GPU time and generated audio share one allowance." : "Add funds on your dashboard through Dodo Payments, with tax added at checkout. A GPU starts once your balance is $10 or more.",
   },
   { title: "Paste one prompt", text: "Your agent installs the rendr command and signs it in through your browser." },
   {

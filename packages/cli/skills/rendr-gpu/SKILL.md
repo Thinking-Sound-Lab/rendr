@@ -5,6 +5,8 @@ description: Use Rendr cloud GPUs to build a specific Blender asset or scene, ru
 
 # Rendr GPU
 
+Check `account_status` or `rendr whoami --json` before quoting or starting paid work. Monthly plans share credits across GPU time and managed audio. Use only listed machines and stay within the account's simultaneous GPU limit. Specify `g6.xlarge` (L4) and one machine by default. Estimate credits from total machine hours including startup and idle time, using the account's rates. Narration costs 5 credits per 600 characters, music 6 per 30 seconds and effects 1 per 5 seconds, rounded up per new clip. Cached clips are free. Stop idle machines before waiting for feedback. If credits run out, direct the user to Billing to upgrade or wait for renewal. Never buy a plan for them.
+
 Keep the artist's chosen scene, timing, settings and output format. Use the connected rendr MCP tools or the installed CLI. If using the CLI, consult the command reference in `rendr guide` as needed. Run Blender builds and renders in the cloud. Only inspection and packing of existing local scenes use local Blender.
 
 1. Check `account_status` or `rendr whoami`. For sign-in use `rendr login` and let the customer approve. Only the customer adds funds. Show the actual estimate and get approval before starting paid compute. Include boot and idle time. Never infer spending authority from invoking this skill.

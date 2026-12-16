@@ -1,6 +1,9 @@
 import { MACHINES, type Machine } from "@rendr/core/catalog";
 import { BY_PRICE, IDLE_MINUTES, MEASURED } from "./facts";
+import { Plans } from "./plans";
 import { SectionHead } from "./section-head";
+
+const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
 
 /** The GPU a project uses unless the agent picks another. */
 export const DEFAULT_GPU = MACHINES["g7e.2xlarge"];
@@ -24,6 +27,15 @@ const NOTES: Record<keyof typeof MACHINES, string> = {
 };
 
 export function Prices() {
+  if (monthly) return (
+    <section className="section" id="pricing" aria-labelledby="pricing-title">
+      <div className="wrap">
+        <SectionHead id="pricing-title" sticker="price" title="Choose your monthly plan."
+          lede="Build a single Blender scene or take a short from script to final render." />
+        <Plans />
+      </div>
+    </section>
+  );
   return (
     <section className="section" id="pricing" aria-labelledby="pricing-title">
       <div className="wrap">

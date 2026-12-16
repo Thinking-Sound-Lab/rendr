@@ -2,6 +2,7 @@ import { CloudError } from "../cloud/errors.ts";
 import type { ApiError, DeviceStartResponse, DeviceTokenResponse, MeResponse, VersionResponse } from "./api.ts";
 import type { ApiKeys } from "./api-keys.ts";
 import type { DeviceLogins } from "./device-login.ts";
+import { canStart, publicPlan } from "./subscriptions.ts";
 import { formatUsd } from "./money.ts";
 import type { AccountStore } from "./store.ts";
 import { MIN_BALANCE_TO_START_MICROS } from "./top-ups.ts";
@@ -80,7 +81,7 @@ export async function pollDeviceLogin(services: AccountServices, body: unknown):
 }
 
 /** GET /api/me. `siteUrl` is the website's own address, for the top-up link. */
-export async function describeMe(services: AccountServices, authorization: string | null, siteUrl: string): Promise<RouteResult<MeResponse>> {
+export async function describeMe(services: AccountServices, authorization: string | null, siteUrl: string, selling = false): Promise<RouteResult<MeResponse>> {
   const key = await services.keys.authenticate(authorization);
   if (!key) return NOT_SIGNED_IN;
   const account = await services.store.account(key.userId);
@@ -90,10 +91,12 @@ export async function describeMe(services: AccountServices, authorization: strin
     body: {
       email: account.email,
       balanceMicros: account.balanceMicros,
-      balance: formatUsd(account.balanceMicros),
-      canStart: account.balanceMicros >= MIN_BALANCE_TO_START_MICROS,
-      minimumToStart: formatUsd(MIN_BALANCE_TO_START_MICROS),
-      topUpUrl: new URL("/dashboard", siteUrl).toString(),
+      ...(selling && { plansAvailable: true }),
+      ...(account.subscription && { subscription: publicPlan(account.subscription) }),
+      balance: account.subscription ? `${account.subscription.credits.toFixed(2)} credits` : formatUsd(account.balanceMicros),
+      canStart: canStart(account),
+      minimumToStart: account.subscription ? "1 credit" : formatUsd(MIN_BALANCE_TO_START_MICROS),
+      topUpUrl: new URL(account.subscription || selling ? "/dashboard?tab=billing" : "/dashboard", siteUrl).toString(),
     },
   };
 }

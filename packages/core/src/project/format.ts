@@ -18,7 +18,7 @@ export function formatProjectRun(run: ProjectRun): string {
   if (run.render) lines.push(...renderLines(run));
   if (run.machinesOn > 0) {
     lines.push(
-      `Its GPU machine is on, at $${run.usdPerHour.toFixed(2)}/hour, and switches itself off after ${run.idleStopMinutes} minutes without a step. ` +
+      `Its GPU machine is on, at $${run.usdPerHour.toFixed(2)}/hour prepaid${run.creditsPerHour ? ` or ${run.creditsPerHour} credits/hour on a plan` : ""}, and switches itself off after ${run.idleStopMinutes} minutes without a step. ` +
         `\`rendr project stop ${run.projectId}\` switches it off now.`,
     );
   }

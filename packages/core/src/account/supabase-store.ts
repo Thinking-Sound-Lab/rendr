@@ -1,3 +1,4 @@
+import type { PaidPeriod, Plan } from "./subscriptions.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type {
@@ -45,6 +46,15 @@ interface AccountRow {
   user_id: string;
   email: string;
   balance_micros: number;
+  subscriptions?: {
+    subscription_id: string;
+    customer_id: string;
+    plan: Plan;
+    status: string;
+    cancelling: boolean;
+    remaining: number;
+    ends_at: string;
+  } | null;
 }
 
 interface TopUpRow {
@@ -134,6 +144,7 @@ interface MachineRow {
   machine_type: string;
   vcpus: number;
   micros_per_hour: number | string;
+  credits_per_hour: number | null;
   reserved_at: string;
   launched_at: string | null;
   metered_until: string | null;
@@ -152,6 +163,7 @@ function machine(row: MachineRow): MachineRecord {
     machineType: row.machine_type,
     vcpus: row.vcpus,
     microsPerHour: Number(row.micros_per_hour),
+    creditsPerHour: row.credits_per_hour ?? undefined,
     reservedAt: time(row.reserved_at),
     launchedAt: maybeTime(row.launched_at),
     meteredUntil: maybeTime(row.metered_until),
@@ -280,10 +292,71 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
 
   async account(userId: string): Promise<Account | undefined> {
     const row = check(
-      await this.#db.from("accounts").select("user_id, email, balance_micros").eq("user_id", userId).maybeSingle<AccountRow>(),
+      await this.#db.from("accounts").select("user_id, email, balance_micros, subscriptions(subscription_id,customer_id,plan,status,cancelling,remaining,ends_at)").eq("user_id", userId).maybeSingle<AccountRow>(),
       "read an account",
     );
-    return row ? { userId: row.user_id, email: row.email, balanceMicros: Number(row.balance_micros) } : undefined;
+    if (!row) return undefined;
+    const sub = row.subscriptions;
+    const until = sub ? time(sub.ends_at) : 0;
+    return {
+      userId: row.user_id, email: row.email, balanceMicros: Number(row.balance_micros),
+      ...(sub && !(until <= Date.now() && ["cancelled", "expired", "failed"].includes(sub.status)) && { subscription: {
+        subscriptionId: sub.subscription_id, customerId: sub.customer_id,
+        plan: sub.plan, status: sub.status, cancelling: sub.cancelling, until,
+        credits: until > Date.now() ? Number(sub.remaining) / 1e6 : 0,
+      } }),
+    };
+  }
+
+  async saveCheckout(userId: string, session: string, plan: Plan, url: string): Promise<string | null> {
+    return check(await this.#db.rpc("save_subscription_checkout", {
+      p_user: userId, p_session: session, p_plan: plan, p_url: url,
+    }), "bind the subscription checkout");
+  }
+
+  async reserveUpgrade(subscriptionId: string, plan: Plan, until: number): Promise<boolean> {
+    return check(await this.#db.rpc("reserve_subscription_upgrade", {
+      p_subscription: subscriptionId, p_plan: plan, p_ends: iso(until),
+    }), "reserve an upgrade");
+  }
+
+  async applyPeriod(payment: PaidPeriod): Promise<string> {
+    return check(await this.#db.rpc("apply_subscription_payment", { p: payment }), "apply a subscription payment");
+  }
+
+  async syncSubscription(id: string, status: string, cancelling: boolean) {
+    check(await this.#db.from("subscriptions").update({ status, cancelling }).eq("subscription_id", id), "sync subscription status");
+  }
+
+  async reverseSubscription(paymentId: string, kind: string, eventId: string, cents?: number): Promise<string> {
+    return check(await this.#db.rpc("reverse_subscription_payment", {
+      p_payment: paymentId, p_kind: kind, p_event: eventId, p_cents: cents ?? null,
+    }), "reverse a subscription payment");
+  }
+
+  async chargeAudio(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate"> {
+    return this.#outcome(await this.#db.rpc("charge_audio", { p_user: userId, p_credits: credits, p_ref: ref, p_digest: digest }),
+      "charge_audio", ["charged", "prepaid", "balance", "duplicate"]);
+  }
+
+  async completeAudio(userId: string, ref: string): Promise<boolean> {
+    return check(await this.#db.rpc("complete_audio", { p_user: userId, p_ref: ref }), "confirm saved audio") === true;
+  }
+
+  async pendingAudio(before: number) {
+    return rows(await this.#db.from("pending_audio").select("user_id,ref,digest").lt("created_at", iso(before))
+      .order("created_at").limit(100).returns<{ user_id: string; ref: string; digest: string }[]>(),
+      "find interrupted audio").map(({ user_id, ref, digest }) => ({ userId: user_id, ref, digest }));
+  }
+
+  async refundAudio(userId: string, ref: string): Promise<void> {
+    check(await this.#db.rpc("refund_audio", { p_user: userId, p_ref: ref }), "refund failed audio");
+  }
+
+  async creditHistory(userId: string) {
+    return rows(await this.#db.from("credit_entries").select("kind,amount,created_at").eq("user_id", userId)
+      .order("created_at", { ascending: false }).limit(12).returns<{ kind: string; amount: number; created_at: string }[]>(),
+      "list credit usage").map(row => ({ kind: row.kind, credits: Number(row.amount)/1e6, at: time(row.created_at) }));
   }
 
   async addTopUp(topUp: Pick<TopUp, "id" | "userId" | "amountMicros" | "createdAt">): Promise<void> {
@@ -373,7 +446,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
   async reserveMachine(
     record: Pick<MachineRecord, "launchId" | "userId" | "kind" | "jobId" | "machineType" | "vcpus" | "microsPerHour" | "reservedAt">,
     limits: { minBalanceMicros: number; maxVcpus: number },
-  ): Promise<"reserved" | "balance" | "cap" | "already"> {
+  ): Promise<"reserved" | "balance" | "cap" | "plan" | "already"> {
     return this.#outcome(
       await this.#db.rpc("reserve_machine", {
         p_launch_id: record.launchId,
@@ -388,7 +461,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
         p_max_vcpus: limits.maxVcpus,
       }),
       "reserve_machine",
-      ["reserved", "balance", "cap", "already"],
+      ["reserved", "balance", "cap", "plan", "already"],
     );
   }
 
@@ -413,7 +486,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.rpc("machine_launched", { p_launch_id: launchId, p_instance_id: instanceId, p_at: iso(at) }), "record a machine's start");
   }
 
-  async adoptMachine(record: MachineRecord): Promise<"added" | "open" | "ended" | "no-account"> {
+  async adoptMachine(record: MachineRecord): Promise<"added" | "open" | "ended" | "no-account" | "unfunded"> {
     const launched = record.launchedAt ?? record.reservedAt;
     return this.#outcome(
       await this.#db.rpc("adopt_machine", {
@@ -429,7 +502,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
         p_seen_at: iso(record.lastSeenAt ?? launched),
       }),
       "adopt_machine",
-      ["added", "open", "ended", "no-account"],
+      ["added", "open", "ended", "no-account", "unfunded"],
     );
   }
 

@@ -1,3 +1,4 @@
+import { subscriptions } from "../../../../lib/subscriptions.ts";
 import { TopUps } from "@rendr/core/account";
 
 import { accountStore } from "../../../../lib/accounts";
@@ -21,7 +22,13 @@ export async function POST(request: Request) {
   }
   const event = toPaymentEvent(payload);
   try {
-    const outcome = await new TopUps({ store: accountStore(), payments: dodoPayments() }).apply(event);
+    const store = accountStore();
+    const subscription = await subscriptions(store).event(payload, event);
+    if (subscription !== undefined) {
+      if (subscription === "mismatch" || subscription === "conflict") console.error("rendr: check subscription payment", request.headers.get("webhook-id"), subscription);
+      return Response.json({ received: true, outcome: subscription });
+    }
+    const outcome = await new TopUps({ store, payments: dodoPayments() }).apply(event);
     if (outcome === "mismatch" && event.kind === "paid") {
       console.error(`rendr: Dodo payment ${event.paymentId} doesn't match top-up ${event.topUpId}; nothing was added. Look at it in Dodo and Supabase.`);
     }

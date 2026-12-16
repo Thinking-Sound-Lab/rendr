@@ -5,6 +5,8 @@ description: Direct a finished 3D story, explainer, cinematic short or product v
 
 # Rendr Animation
 
+Check `account_status` or `rendr whoami --json` before quoting or starting paid work. Monthly plans share credits across GPU time and managed audio. Use only listed machines and stay within the account's simultaneous GPU limit. Specify `g6.xlarge` (L4) and one machine by default. Estimate credits from total machine hours including startup and idle time, using the account's rates. Narration costs 5 credits per 600 characters, music 6 per 30 seconds and effects 1 per 5 seconds, rounded up per new clip. Cached clips are free. Stop idle machines before waiting for feedback. If credits run out, direct the user to Billing to upgrade or wait for renewal. Never buy a plan for them.
+
 You are the director throughout the film. Own research, story, visual direction, timing, reviews, spending decisions within the user's authorization and final delivery. Work toward the finished video. Infer routine choices from the brief. Never request credentials in chat.
 
 ## Production approach

@@ -1,3 +1,5 @@
+import type { Subscription } from "./subscriptions.ts";
+
 /**
  * What rendr's server keeps about the people who use it: their accounts, the sign-ins the rendr command
  * starts, the keys it gets from them, and their money (top-ups and the ledger). Supabase keeps them in
@@ -50,6 +52,7 @@ export interface Account {
   email: string;
   /** In millionths of a US dollar (see money.ts). */
   balanceMicros: number;
+  subscription?: Subscription;
 }
 
 export interface AccountStore {
@@ -84,6 +87,12 @@ export interface AccountStore {
   /** Creates the user's account with nothing in it, or updates its email. Never changes the balance. */
   saveAccount(userId: string, email: string): Promise<void>;
   account(userId: string): Promise<Account | undefined>;
+  /** Production stores authorize audio under the account lock before provider dispatch. */
+  chargeAudio?(userId: string, credits: number, ref: string, digest: string): Promise<"charged" | "prepaid" | "balance" | "duplicate">;
+  /** Atomically confirm a saved clip. False if recovery already refunded it. */
+  completeAudio?(userId: string, ref: string): Promise<boolean>;
+  pendingAudio?(before: number): Promise<{ userId: string; ref: string; digest: string }[]>;
+  refundAudio?(userId: string, ref: string): Promise<void>;
 }
 
 export type TopUpStatus = "pending" | "paid" | "mismatch";
@@ -172,6 +181,8 @@ export interface MachineRecord {
   vcpus: number;
   /** What a customer pays per hour for it, in micros: the catalog's price when it started. */
   microsPerHour: number;
+  /** Fixed at reservation. A missing rate means this machine uses prepaid dollars. */
+  creditsPerHour?: number;
   reservedAt: number;
   launchedAt?: number;
   /** Charged up to here. */
@@ -202,7 +213,7 @@ export interface MachineStore {
   reserveMachine(
     machine: Pick<MachineRecord, "launchId" | "userId" | "kind" | "jobId" | "machineType" | "vcpus" | "microsPerHour" | "reservedAt">,
     limits: { minBalanceMicros: number; maxVcpus: number },
-  ): Promise<"reserved" | "balance" | "cap" | "already">;
+  ): Promise<"reserved" | "balance" | "cap" | "plan" | "already">;
   machine(launchId: string): Promise<MachineRecord | undefined>;
   /** The machine that got this EC2 instance, if rendr recorded it. */
   machineByInstance(instanceId: string): Promise<MachineRecord | undefined>;
@@ -214,8 +225,9 @@ export interface MachineStore {
    * Records a machine running that rendr has no row for (a lost insert): charged from `launchedAt`. If there's a row
    * for its launch id or instance already: "open" while it hasn't ended (another server task adopted it just now),
    * "ended" once it has. "no-account": its customer is gone, so nobody pays for it.
+   * "unfunded": a subscriber machine has no authorized rate.
    */
-  adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account">;
+  adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account" | "unfunded">;
   seenMachines(launchIds: string[], at: number): Promise<void>;
   /** Ends a machine's row, unless it has ended already. */
   endMachine(launchId: string, reason: MachineEndReason, at: number): Promise<void>;

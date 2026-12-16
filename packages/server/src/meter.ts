@@ -106,10 +106,11 @@ export class Meter {
           rows.set(instance.id, adopted);
           report.adopted++;
           this.#log(`rendr: charging ${instance.id}, which had no record, from its launch`);
-        } else if (outcome === "ended" || outcome === "no-account") {
+        } else if (outcome === "ended" || outcome === "no-account" || outcome === "unfunded") {
           // Its row has ended (a start recorded as failed, or a machine already switched off), or nobody pays for it.
           await this.#switchOff(instance.id);
           report.switchedOff++;
+          if (outcome === "unfunded") this.#log(`rendr: switched off ${instance.id}: missing subscription reservation`);
           if (outcome === "no-account") this.#log(`rendr: switched off ${instance.id}: its customer ${instance.userId} has no account`);
         }
         // "open": another server task adopted it a moment ago. It keeps running, charged from the next run on.
@@ -120,6 +121,8 @@ export class Meter {
       this.#store.seenMachines([...rows.values()].filter((row) => byInstance.has(row.instanceId!)).map((row) => row.launchId), now),
     );
 
+    // A machine keeps its original funding source when a subscription starts or ends.
+    const funding = (row: MachineRecord) => row.userId + (row.creditsPerHour === undefined ? ":prepaid" : ":monthly");
     const broke = new Set<string>();
     for (const row of rows.values()) {
       await each(row.instanceId!, async () => {
@@ -137,7 +140,7 @@ export class Meter {
         }
         const balance = await this.#store.chargeMachine(row.launchId, now);
         report.charged++;
-        if (balance !== undefined && balance <= 0) broke.add(row.userId);
+        if (balance !== undefined && balance <= 0) broke.add(funding(row));
         else if ((row.launchedAt ?? row.reservedAt) + this.#maxRunHours * 3_600_000 + MAX_HOURS_GRACE_MS < now) {
           await this.#end(row, "max-hours", now);
           report.switchedOff++;
@@ -148,7 +151,7 @@ export class Meter {
 
     for (const row of rows.values()) {
       const instance = byInstance.get(row.instanceId!);
-      if (!broke.has(row.userId) || !instance || instance.state === "terminated") continue;
+      if (!broke.has(funding(row)) || !instance || instance.state === "terminated") continue;
       await each(row.instanceId!, async () => {
         await this.#end(row, "balance", now);
         report.switchedOff++;

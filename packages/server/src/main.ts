@@ -80,6 +80,7 @@ every(METER_MS, "metering", async () => {
   const report = await server.meter.once();
   if (report.ended || report.adopted || report.switchedOff || report.failed) console.log("rendr: metered", JSON.stringify(report));
 });
+every(METER_MS, "reconciling interrupted audio", () => server.audio.recover());
 every(PRUNE_MS, "pruning alarms", () => cloud.alarm.prune());
 every(RECOUNT_MS, "recounting storage", () => server.storage.recountTouched());
 

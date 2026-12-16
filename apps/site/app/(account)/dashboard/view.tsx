@@ -1,12 +1,13 @@
+import { PLANS, type Subscription } from "@rendr/core/account";
+import { Plans } from "../../../components/plans";
 import { formatUsd, MIN_BALANCE_TO_START_MICROS, type ApiKey, type BalanceEntry, type BalanceKind, type TopUp } from "@rendr/core/account";
 import type { ReactNode } from "react";
 
 import { CopyButton } from "../../../components/copy-button";
-import { CHEAPEST } from "../../../components/facts";
 import { Mark } from "../../../components/mark";
 import { STILLS } from "../../../components/renders";
 import { SectionHead } from "../../../components/section-head";
-import { revokeDevice, signOut, startTopUp } from "./actions";
+import { manageSubscription, revokeDevice, signOut, startTopUp } from "./actions";
 import { Notice } from "./notice";
 import "./dashboard.css";
 
@@ -17,6 +18,10 @@ export interface DashboardProps {
   email: string;
   name?: string;
   balanceMicros: number;
+  selling: boolean;
+  subscription?: Subscription;
+  paymentNotice?: string;
+  credits: { kind: string; credits: number; at: number }[];
   /** What to paste into an agent (lib/prompt.ts), and the one line that installs the command by hand. */
   prompt: string;
   installCommand: string;
@@ -63,7 +68,7 @@ const IDEAS: { title: string; art: string; text: ReactNode; prompt: string }[] =
     art: STILLS.posterSmall,
     text: (
       <>
-        An NVIDIA GPU with Blender ready, from <b>${CHEAPEST.usdPerHour.toFixed(2)}</b> an hour, billed by the second.
+        An NVIDIA GPU with Blender ready. Check Billing for available GPU rates.
       </>
     ),
     prompt: "Start a rendr GPU machine. Tell me which GPU it is and what it costs per hour before you start it.",
@@ -126,7 +131,9 @@ function Notices({ balanceMicros, topUp, topUpError }: Pick<DashboardProps, "bal
 }
 
 /** The black strip along the top: rendr, the balance with a way to add to it, and the account. */
-function TopBar({ email, name, balanceMicros }: Pick<DashboardProps, "email" | "name" | "balanceMicros">) {
+function TopBar({ email, name, balanceMicros, selling, subscription }: DashboardProps) {
+  const monthly = selling || subscription;
+  const value = subscription ? subscription.credits.toFixed(2) : formatUsd(balanceMicros);
   const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase() || "?";
   return (
     <header className="site-header console-top">
@@ -136,12 +143,12 @@ function TopBar({ email, name, balanceMicros }: Pick<DashboardProps, "email" | "
           rendr
         </a>
         <div className="console-top-right">
-          <a className="console-balance" href={ADD_FUNDS} aria-label={`Balance ${formatUsd(balanceMicros)}. Add funds`}>
-            <span>Balance</span>
-            <b>{formatUsd(balanceMicros)}</b>
+          <a className="console-balance" href={ADD_FUNDS} aria-label={`${value} ${subscription ? "credits" : "balance"}. Billing`}>
+            <span>{subscription ? "Credits" : "Balance"}</span>
+            <b>{value}</b>
           </a>
           <a className="btn btn-small btn-light console-add" href={ADD_FUNDS}>
-            Add funds
+            {monthly ? "Plans" : "Add funds"}
           </a>
           <details className="console-menu">
             <summary aria-label="Account">{initial}</summary>
@@ -234,6 +241,40 @@ function HomePage({ name, prompt, installCommand }: Pick<DashboardProps, "name" 
           ))}
         </div>
       </section>
+    </>
+  );
+}
+
+function SubscriptionBilling({ subscription: sub, selling, balanceMicros, credits, paymentNotice }: DashboardProps) {
+  const expired = sub && sub.until <= Date.now();
+  return (
+    <>
+      <SectionHead level={1} id="page-title" sticker="price" title="Billing"
+        lede="One monthly plan for Blender rendering and complete animations." />
+      {paymentNotice === "pending" && <p role="status">Credit changes appear after payment confirmation. <a href="/dashboard?tab=billing">Refresh billing</a></p>}
+      {paymentNotice === "busy" && <p role="status">An existing checkout is pending. Finish it or try again in 15 minutes.</p>}
+      {paymentNotice === "error" && <p role="alert">We couldn’t confirm that billing request. Check your plan and payment history. Allow 15 minutes before retrying an upgrade.</p>}
+      {sub && <div className="plan-summary">
+        <div>
+          <h2 className="console-h2">{PLANS[sub.plan].name} · {expired ? "Period ended" : sub.status.replaceAll("_"," ")}</h2>
+          <p>{sub.credits.toFixed(2)} of {PLANS[sub.plan].credits.toLocaleString("en-US")} credits left</p>
+          <progress aria-label="Credits left" value={sub.credits} max={PLANS[sub.plan].credits} />
+          <p>{expired ? "Ended" : sub.cancelling || sub.status !== "active" ? "Paid through" : "Renews"} {date.format(sub.until)}</p>
+        </div>
+        <form action={manageSubscription}><button className="btn btn-small" name="plan" value="portal">Manage or cancel plan</button></form>
+      </div>}
+      {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again.</p>}
+      <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} selling={selling} /></section>
+      {credits.length > 0 && <section className="console-section">
+        <h2 className="console-h2">Recent credit activity</h2>
+        <div className="price-panel"><table className="price-table console-table">
+          <thead><tr><th>Activity</th><th>Date</th><th>Credits</th></tr></thead>
+          <tbody>{credits.map((entry,i) => <tr key={i}>
+            <td>{entry.kind.replaceAll("-", " ")}</td><td>{date.format(entry.at)}</td>
+            <td>{entry.credits > 0 ? "+" : ""}{entry.credits.toLocaleString("en-US",{ maximumFractionDigits: 4 })}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>}
     </>
   );
 }
@@ -376,18 +417,21 @@ function DevicesPage({ devices }: Pick<DashboardProps, "devices">) {
  */
 export function DashboardView(props: DashboardProps) {
   const { tab } = props;
+  const monthly = props.selling || !!props.subscription;
   return (
     <div className="console">
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <TopBar email={props.email} name={props.name} balanceMicros={props.balanceMicros} />
+      <TopBar {...props} />
       <div className="console-body">
         <Sidebar tab={tab} />
         <main id="main" tabIndex={-1} className="console-main">
-          <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />
+          {!monthly && <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />}
+          {monthly && !props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from $19/month</a></Notice>}
           {tab === "home" && <HomePage name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
-          {tab === "billing" && <BillingPage balanceMicros={props.balanceMicros} entries={props.entries} />}
+          {tab === "billing" && monthly && <SubscriptionBilling {...props} />}
+          {tab === "billing" && !monthly && <BillingPage balanceMicros={props.balanceMicros} entries={props.entries} />}
           {tab === "devices" && <DevicesPage devices={props.devices} />}
         </main>
       </div>

@@ -5,6 +5,8 @@ import { HeroVideo } from "./hero-video";
 import { DEFAULT_GPU, DRAFT_GPU, hourly, usd } from "./prices";
 import { HERO_VIDEO } from "./renders";
 
+const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
+
 export function Hero({ prompt }: { prompt: string }) {
   // The poster is the first thing drawn big: fetch it before the video player asks.
   preload(HERO_VIDEO.poster, { as: "image", fetchPriority: "high" });
@@ -12,7 +14,7 @@ export function Hero({ prompt }: { prompt: string }) {
     <section className="hero" aria-labelledby="hero-title">
       <div className="wrap">
         <h1 id="hero-title">
-          Blender on cloud GPUs, run by your agent. <span className="spot">Paid by the second.</span>
+          Blender on cloud GPUs, run by your agent. <span className="spot">{monthly ? "From $19 a month." : "Paid by the second."}</span>
         </h1>
         <div className="hero-row">
           <div>
@@ -47,20 +49,20 @@ export function Hero({ prompt }: { prompt: string }) {
           <aside className="rate-card" aria-label="Prices">
             <p className="rate-kicker">From</p>
             <p className="rate-figure">
-              <b>{usd(hourly(CHEAPEST))}</b> <span>an hour, billed by the second</span>
+              <b>{monthly ? "$19" : usd(hourly(CHEAPEST))}</b> <span>{monthly ? "a month for 400 credits" : "an hour, billed by the second"}</span>
             </p>
             <dl className="rate-rows">
               <div>
                 <dt>
                   Light jobs <span>{DRAFT_GPU.gpu}, {DRAFT_GPU.gpuMemoryGb} GB</span>
                 </dt>{" "}
-                <dd>{usd(hourly(DRAFT_GPU))}/h</dd>
+                <dd>{monthly ? "60 credits" : usd(hourly(DRAFT_GPU))}/h</dd>
               </div>
               <div>
                 <dt>
-                  Heavy jobs <span>{DEFAULT_GPU.gpu.replace(/ Blackwell$/, "")}, {DEFAULT_GPU.gpuMemoryGb} GB</span>
+                  {monthly ? "Studio" : "Heavy jobs"} <span>{DEFAULT_GPU.gpu.replace(/ Blackwell$/, "")}, {DEFAULT_GPU.gpuMemoryGb} GB</span>
                 </dt>{" "}
-                <dd>{usd(hourly(DEFAULT_GPU))}/h</dd>
+                <dd>{monthly ? "255 credits" : usd(hourly(DEFAULT_GPU))}/h</dd>
               </div>
             </dl>
             <a className="arrow-link" href="#pricing">

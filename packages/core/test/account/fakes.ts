@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { GPU_CREDITS, PLANS } from "@rendr/core/account";
 
 import {
   ApiKeys,
@@ -11,6 +12,7 @@ import {
   checkClientVersion,
   describeVersions,
   LATEST_HEADER,
+  MAX_VCPUS_PER_CUSTOMER,
   VERSION_HEADER,
   type Account,
   type AccountServices,
@@ -207,13 +209,18 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
   async reserveMachine(
     machine: Pick<MachineRecord, "launchId" | "userId" | "kind" | "jobId" | "machineType" | "vcpus" | "microsPerHour" | "reservedAt">,
     limits: { minBalanceMicros: number; maxVcpus: number },
-  ): Promise<"reserved" | "balance" | "cap" | "already"> {
+  ): Promise<"reserved" | "balance" | "cap" | "plan" | "already"> {
     if (this.machines.has(machine.launchId)) return "already";
     const account = this.accounts.get(machine.userId);
-    if (!account || account.balanceMicros < limits.minBalanceMicros) return "balance";
+    const sub = account?.subscription;
+    if (!account || (sub ? sub.credits < 1 : account.balanceMicros < limits.minBalanceMicros)) return "balance";
     const live = [...this.machines.values()].filter((one) => one.userId === machine.userId && one.endedAt === undefined);
-    if (live.reduce((sum, one) => sum + one.vcpus, 0) + machine.vcpus > limits.maxVcpus) return "cap";
-    this.machines.set(machine.launchId, { ...machine });
+    const plan = sub && PLANS[sub.plan];
+    const type = plan?.machines.find((name) => name === machine.machineType);
+    if (plan && (!type || live.length >= plan.gpus)) return "plan";
+    const cap = sub ? limits.maxVcpus : Math.min(limits.maxVcpus, MAX_VCPUS_PER_CUSTOMER);
+    if (live.reduce((sum, one) => sum + one.vcpus, 0) + machine.vcpus > cap) return "cap";
+    this.machines.set(machine.launchId, { ...machine, ...(type && { creditsPerHour: GPU_CREDITS[type] }) });
     return "reserved";
   }
 
@@ -240,11 +247,12 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     Object.assign(machine, { instanceId, launchedAt: machine.launchedAt ?? at, meteredUntil: machine.meteredUntil ?? at, lastSeenAt: at });
   }
 
-  async adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account"> {
+  async adoptMachine(machine: MachineRecord): Promise<"added" | "open" | "ended" | "no-account" | "unfunded"> {
     const known = [...this.machines.values()].filter((one) => one.launchId === machine.launchId || one.instanceId === machine.instanceId);
     if (known.some((one) => one.endedAt === undefined)) return "open";
     if (known.length) return "ended";
     if (!this.accounts.has(machine.userId)) return "no-account";
+    if (this.accounts.get(machine.userId)?.subscription) return "unfunded";
     this.machines.set(machine.launchId, { ...machine });
     return "added";
   }
@@ -269,6 +277,15 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     if (!machine || machine.meteredUntil === undefined) return undefined;
     const to = Math.min(until, this.now());
     const account = this.accounts.get(machine.userId)!;
+    if (machine.creditsPerHour !== undefined) {
+      const sub = account.subscription;
+      if (!sub) return 0;
+      if (to > machine.meteredUntil) {
+        sub.credits = Math.max(0, sub.credits - (to - machine.meteredUntil) * machine.creditsPerHour / 3_600_000);
+        machine.meteredUntil = to;
+      }
+      return Math.round(sub.credits * 1e6);
+    }
     if (to <= machine.meteredUntil) return account.balanceMicros;
     const amount = Math.round(((to - machine.meteredUntil) * machine.microsPerHour) / 3_600_000);
     if (amount > 0) this.#add({ userId: machine.userId, amountMicros: -amount, kind: "usage", ref: `usage:${launchId}:${to}`, createdAt: to });

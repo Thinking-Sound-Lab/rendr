@@ -187,7 +187,10 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `pnpm cli:release` (`scripts/release.ts`, over `cloud/aws/s3-downloads.ts`) publishes it where `/install` gets it:
   `cli/<version>/` (never changed once published) and then `cli/latest`. The systems it's built for are core's
   `CLI_TARGETS` (`account/targets.ts`), which the build, the release and the website's installer share.
-- `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`.
+- `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
+  is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
+  and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no
+  skill files.
 - `apps/desktop`: Electron app (electron-vite, React, react-markdown).
   - `src/main/chat`: the chat backends. `claude.ts` drives Claude through the Claude Agent SDK,
     `codex.ts` drives `codex app-server` (newline-delimited JSON-RPC over stdio), and `manager.ts`

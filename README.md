@@ -116,6 +116,10 @@ For Claude Code, add the server and use `/mcp` to authenticate.
 claude mcp add --transport http rendr https://rendr.thinkingsoundlab.com/mcp
 ```
 
+In Claude Code the connection also adds two commands, `/rendr:animation` for a film and `/rendr:gpu` for a Blender
+scene or render. Type your request after either one. They load the same guides as the installed skills, with nothing
+to install or reload. The name before the colon is the one the connection was given.
+
 Try “Use Rendr to plan a silent 10-second animation of a ticking clock. Show me the GPU rate
 and wait for my approval.” The agent reads `rendr_guide`, directs the stages and polls
 `project_status` for cloud outputs. Use a client that asks before paid actions. A tool's

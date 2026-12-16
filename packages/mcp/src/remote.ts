@@ -58,6 +58,20 @@ function connection(ctx: RemoteContext) {
   }, ({ mode, department, resource }) => report(() => ({
     remote: instructions, guide: readGuide(mode, department, resource),
   })));
+  // The same guides as commands (`/rendr:animation` in Claude Code), for people who connected by URL and have no skill
+  // files. They take no arguments: Claude Code would pass only the first word typed after the command as one, and
+  // without any the agent sees the whole request.
+  for (const [mode, title, description] of [
+    ["animation", "Make a 3D animation", "Make a finished 3D Short, story or explainer with Rendr. Type your idea after the command."],
+    ["gpu", "Build or render in Blender", "Build a Blender scene or render it on Rendr's cloud GPUs. Type what you need after the command."],
+  ] as const) {
+    server.registerPrompt(mode, { title, description }, () => ({
+      messages: [{ role: "user", content: { type: "text", text: [
+        "Follow this Rendr guide for the request typed with this command. If there isn't one, ask what to make.",
+        instructions, readGuide(mode),
+      ].join("\n\n") } }],
+    }));
+  }
 
   server.registerTool("account_status", {
     description: "Check available funds, launch eligibility, GPU and audio prices and monthly limits. Free.", annotations: read,

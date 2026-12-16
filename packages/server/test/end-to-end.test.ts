@@ -555,6 +555,14 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
   assert.equal(prepaid.canStart, true);
   assert.deepEqual([prepaid.usdPerHour["g6.xlarge"], prepaid.audioRates.unit, prepaid.audioRates.narrationPer600Characters], [1.39, "USD", 0.1]);
   assert.ok((await call("rendr_guide", { mode: "animation", resource: "scripts/camera-take.py" })).guide.includes("bake_take"));
+  const { prompts } = (await (await post("prompts/list")).json()).result;
+  assert.deepEqual(prompts.map((p: { name: string; arguments?: unknown[] }) => [p.name, p.arguments?.length ?? 0]), [["animation", 0], ["gpu", 0]]);
+  for (const mode of ["animation", "gpu"]) {
+    const { messages } = (await (await post("prompts/get", { name: mode })).json()).result;
+    assert.equal(messages.length, 1);
+    const { guide } = await call("rendr_guide", { mode });
+    assert.ok(messages[0].content.text.endsWith(guide), "the command carries the whole guide, so it doesn't depend on the agent reading it");
+  }
   await call("project_init", {}, true);
   assert.equal(cloud.launches.length, 0);
   const brief = { prompt: "A clock ticks", humans: false, narration: false, sound: false };

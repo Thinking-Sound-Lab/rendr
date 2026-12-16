@@ -578,8 +578,16 @@ export class CloudProjects {
     const prefix = this.#runKey(projectId, run.id, "");
     const files = (await this.#deps.storage.list(prefix)).filter(file =>
       /^(preview[.]png|(?:video|frames)\/[^/]+)$/.test(file.key.slice(prefix.length)));
+    const render = run.action === "render" ? await this.#renderInfo(projectId, run.id, state.done) : undefined;
+    let videoFailure = render?.videoFailure;
+    if (state.done && render?.videoStatus === "done" && !files.some(file => file.key.startsWith(prefix + "video/"))) {
+      videoFailure = "the video is missing from storage";
+    }
+    const videoLog = videoFailure ? (await this.#deps.storage.read(prefix + "video.log"))?.slice(-8000) : undefined;
     return {
       ...state, projectId, runId: run.id, action: run.action, stdout: state.stdout?.slice(-32000),
+      ok: state.ok && !videoFailure, failure: state.failure ?? (videoFailure && "Video encoding failed: " + videoFailure),
+      video: render?.video, videoStatus: render?.videoStatus, videoFailure, videoLog,
       notes: state.notes?.slice(-8000), scene: state.sceneReady ? `projects/${projectId}/scene.blend` : undefined,
       outputs: files.slice(offset, offset + 50).map(({ key, size }) => ({ key, size })),
       nextOffset: files.length > offset + 50 ? offset + 50 : undefined,
@@ -1059,21 +1067,30 @@ export class CloudProjects {
     return true;
   }
 
+  /** A worker can finish every frame even when the separate video encode fails. */
+  async #renderInfo(projectId: string, runId: string, done: boolean) {
+    const { storage } = this.#deps;
+    const info = parseRender(await storage.read(this.#runKey(projectId, runId, "render.json")));
+    const videoStatus = info.video ? (await storage.read(this.#runKey(projectId, runId, "video.status")))?.trim() : undefined;
+    let videoFailure: string | undefined;
+    if (videoStatus?.startsWith("failed")) videoFailure = videoStatus.slice("failed".length).trim() || "unknown error";
+    else if (done && info.video && videoStatus !== "done") videoFailure = "the machine didn't make it";
+    return { ...info, videoStatus, videoFailure };
+  }
+
   /**
    * A render's frames, downloaded as they arrive. For a scene that saves a video, only the video downloads, once
    * it's made; if making it failed, the frames do.
    */
   async #followRender(projectId: string, runId: string, done: boolean, outDir: string, downloadBy: number): Promise<ProjectRender> {
     const { storage } = this.#deps;
-    const info = parseRender(await storage.read(this.#runKey(projectId, runId, "render.json")));
+    const info = await this.#renderInfo(projectId, runId, done);
     const frames = await storage.list(this.#runKey(projectId, runId, "frames/"));
-    const videoStatus = info.video ? (await storage.read(this.#runKey(projectId, runId, "video.status")))?.trim() : undefined;
     const render: ProjectRender = { ...info.span, framesRendered: frames.length, framesDownloaded: 0, downloadsPending: false, outDir, video: info.video };
     if (info.span) render.framesTotal = Math.floor((info.span.end - info.span.start) / info.span.step) + 1;
-    if (videoStatus?.startsWith("failed")) render.videoFailure = videoStatus.slice("failed".length).trim() || "unknown error";
-    else if (done && info.video && videoStatus !== "done") render.videoFailure = "the machine didn't make it";
+    if (info.videoFailure) render.videoFailure = info.videoFailure;
 
-    if (videoStatus === "done") {
+    if (info.videoStatus === "done") {
       const [file] = await storage.list(this.#runKey(projectId, runId, "video/"));
       if (file) {
         const { complete } = await this.#download(projectId, runId, [file], () => join(outDir, basename(file.key)), downloadBy);

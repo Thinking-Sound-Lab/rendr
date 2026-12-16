@@ -321,6 +321,10 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return check(await this.#db.rpc("mcp_identity", { p_hash: hash, p_resource: resource }), "verify an MCP connection");
   }
 
+  async pruneMcpConnections(): Promise<void> {
+    check(await this.#db.rpc("prune_mcp_connections"), "prune expired MCP connections");
+  }
+
   async saveCheckout(userId: string, session: string, plan: Plan, url: string): Promise<string | null> {
     return check(await this.#db.rpc("save_subscription_checkout", {
       p_user: userId, p_session: session, p_plan: plan, p_url: url,

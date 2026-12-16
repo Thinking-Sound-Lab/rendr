@@ -148,8 +148,15 @@ function connection(ctx: RemoteContext) {
     const file = createHash("sha256").update(bytes).digest("hex") + ".mp3";
     const key = `jobs/mcp/${request.productionId}/${file}`;
     await ctx.save(key, bytes);
-    const asset = projectId ? await projects.putAsset(projectId, "audio/" + file, bytes, ctx.save) : undefined;
-    return { ...timings, key, asset };
+    const saved = { ...timings, key };
+    if (!projectId) return saved;
+    try {
+      const asset = await projects.putAsset(projectId, "audio/" + file, bytes, ctx.save);
+      return { ...saved, asset };
+    } catch (error) {
+      const reason = error instanceof CloudError ? " " + error.message : "";
+      return { ...saved, attachmentWarning: "Audio saved but could not be attached to the project." + reason + " Use download_file with the returned key." };
+    }
   }));
   return server;
 }

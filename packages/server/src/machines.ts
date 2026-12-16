@@ -1,6 +1,7 @@
 import {
   ALARM_GRACE_MINUTES,
   CloudError,
+  MAX_VCPUS_PER_CUSTOMER,
   MIN_BALANCE_TO_START_MICROS,
   MICROS_PER_USD,
   machineSpec,
@@ -143,9 +144,11 @@ export class CustomerMachines {
       throw tooLowToStart(account?.balanceMicros ?? 0, this.#settings.siteUrl);
     }
     if (reserved === "cap") {
+      const account = await this.#store.account(uid);
+      const limit = account?.subscription ? this.#settings.maxVcpusPerCustomer : Math.min(MAX_VCPUS_PER_CUSTOMER, this.#settings.maxVcpusPerCustomer);
       throw new CloudError(
         "quota",
-        `rendr runs up to ${this.#settings.maxVcpusPerCustomer} vCPUs of machines for one account at a time, and yours are in use. Stop one, or wait for one to finish.`,
+        `rendr runs up to ${limit} vCPUs of machines for one account at a time, and yours are in use. Stop one, or wait for one to finish.`,
       );
     }
     if (reserved === "already") {

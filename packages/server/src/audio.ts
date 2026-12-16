@@ -83,14 +83,15 @@ export class ManagedAudio {
       throw new CloudError("scene-not-ready", "This clip was requested recently. Wait for the result before retrying the same request.");
     }
     if (attempts.filter((a) => a.at >= midnight).length >= dailyLimit) throw new CloudError("quota", "This account has reached Rendr's daily audio limit. Try again after midnight UTC.");
-    attempts.push({ digest, at: now });
-    if (!(await storage.writeIf(ledger, JSON.stringify(attempts), current?.version))) {
-      throw new CloudError("scene-not-ready", "Another audio request is in progress. Check your production before retrying.");
-    }
+    // Secure the credits before consuming a daily slot. A lost ledger race releases the debit below.
     const ref = randomUUID();
     const debit = await store.chargeAudio?.(uid, credits, ref);
     if (debit === "balance" || debit === "duplicate") throw new CloudError("balance", "Check your remaining credits. No clip was generated.");
     try {
+      attempts.push({ digest, at: now });
+      if (!(await storage.writeIf(ledger, JSON.stringify(attempts), current?.version))) {
+        throw new CloudError("scene-not-ready", "Another audio request is in progress. Check your production before retrying.");
+      }
       const result = await new ElevenLabs({ apiKey: config.apiKey, voiceId }, this.#deps.fetch).generate({ ...content, voice });
       if (await storage.writeIf(file, JSON.stringify(result), undefined)) return label(result);
     } catch (error) {

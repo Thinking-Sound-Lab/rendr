@@ -354,3 +354,39 @@ test("a failed ElevenLabs call returns the subscriber's reserved narration credi
   assert.equal(debits.length, 1);
   assert.deepEqual(returns, debits);
 });
+
+test("a rejected debit leaves the last daily slot and immediate retry available", async () => {
+  let providerCalls = 0;
+  const { api, gpu, store, cloud } = await world(0, async () => {
+    providerCalls++;
+    return Response.json({
+      audio_base64: Buffer.from("ID3voice").toString("base64"),
+      alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
+    });
+  }, 1);
+  store.accounts.get(MIA)!.subscription = {
+    plan: "creator", credits: 5, until: Date.now() + 86400000, cancelling: false,
+    status: "active", subscriptionId: "sub", customerId: "customer",
+  };
+  let chargeAttempts = 0;
+  const creditsReturned: string[] = [];
+  Object.assign(store, {
+    async chargeAudio() { return ++chargeAttempts === 1 ? "balance" : "charged"; },
+    async refundAudio(_user: string, ref: string) { creditsReturned.push(ref); },
+  });
+  const { productionId, revision } = await gpu.productions.start(audioBrief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  const request = { productionId, kind: "narration", text: "Hi" };
+  const generate = () => api.call(GPU_PATHS.audio, request);
+  await assert.rejects(generate(), /remaining credits/);
+  assert.equal(providerCalls, 0);
+  const write = cloud.storage.writeIf.bind(cloud.storage);
+  cloud.storage.writeIf = async (...args) => args[0].endsWith("/usage.json") ? false : write(...args);
+  await assert.rejects(generate(), /Another audio request/);
+  assert.equal(creditsReturned.length, 1, "losing the daily reservation releases the debit");
+  assert.equal(providerCalls, 0);
+  cloud.storage.writeIf = write;
+  await generate();
+  assert.equal(providerCalls, 1);
+  assert.equal(chargeAttempts, 3);
+});

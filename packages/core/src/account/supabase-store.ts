@@ -144,6 +144,7 @@ interface MachineRow {
   machine_type: string;
   vcpus: number;
   micros_per_hour: number | string;
+  credits_per_hour: number | null;
   reserved_at: string;
   launched_at: string | null;
   metered_until: string | null;
@@ -162,6 +163,7 @@ function machine(row: MachineRow): MachineRecord {
     machineType: row.machine_type,
     vcpus: row.vcpus,
     microsPerHour: Number(row.micros_per_hour),
+    creditsPerHour: row.credits_per_hour ?? undefined,
     reservedAt: time(row.reserved_at),
     launchedAt: maybeTime(row.launched_at),
     meteredUntil: maybeTime(row.metered_until),

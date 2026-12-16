@@ -523,3 +523,44 @@ test("a machine with no record whose type isn't in the catalog is switched off, 
   assert.equal(cloud.machines[0]!.state, "terminated");
   assert.equal(store.machines.size, 0);
 });
+
+test("only machines using the depleted balance lose storage access and shut down", async () => {
+  for (const exhausted of ["prepaid", "monthly"]) {
+    const { server, clock, cloud, store, person, call, send } = world();
+    const mia = await person(MIA, 50 * DOLLARS);
+    const first = job();
+    const second = job({ jobId: "second" });
+    assert.equal((await call(mia, GPU_PATHS.launch, first)).status, 200);
+    const account = store.accounts.get(MIA)!;
+    account.subscription = {
+      plan: "pro", credits: 1200, until: clock.now() + 86400000, cancelling: false,
+      status: "active", subscriptionId: "sub", customerId: "customer",
+    };
+    assert.equal((await call(mia, GPU_PATHS.launch, second)).status, 200);
+    const outOfDollars = exhausted === "prepaid";
+    if (outOfDollars) account.balanceMicros = 0;
+    else account.subscription.credits = 0;
+    const credentials = (launch: string) =>
+      send(MACHINE_CREDENTIALS_PATH, {}, { authorization: `Bearer ${machineToken(SECRET, launch)}` });
+    assert.equal((await credentials(first.launchId)).status, outOfDollars ? 403 : 200);
+    assert.equal((await credentials(second.launchId)).status, outOfDollars ? 200 : 403);
+    clock.time += 60_000;
+    const report = await server.meter.once();
+    assert.equal(report.switchedOff, 1);
+    assert.equal(report.failed, 0);
+    assert.equal(cloud.machines[0]!.state === "terminated", outOfDollars);
+    assert.equal(cloud.machines[1]!.state === "terminated", !outOfDollars);
+  }
+});
+
+test("prepaid quota messages use the smaller of the account cap and server limit", async () => {
+  for (const maxVcpusPerCustomer of [8, 32]) {
+    const { person, call } = world({ maxVcpusPerCustomer });
+    const mia = await person(MIA, 50 * DOLLARS);
+    const cap = Math.min(16, maxVcpusPerCustomer);
+    for (let n = 0; n < cap / 4; n++) assert.equal((await call(mia, GPU_PATHS.launch, job())).status, 200);
+    const refused = await call(mia, GPU_PATHS.launch, job());
+    assert.equal(refused.body.code, "quota");
+    assert.match(refused.body.error, new RegExp(`up to ${cap} vCPUs`));
+  }
+});

@@ -20,7 +20,10 @@ create table public.subscriptions (
   upgrade_pending_until timestamptz,
   starts_at timestamptz not null,
   ends_at timestamptz not null check (ends_at > starts_at),
-  remaining bigint not null check (remaining >= 0)
+  -- Keep the full reversal even when some of the grant was already spent. Returning
+  -- a failed audio debit then undoes only that usage. Only remaining is spendable.
+  net_credits bigint not null,
+  remaining bigint generated always as (greatest(0::bigint,net_credits)) stored
 );
 
 create table public.subscription_payments (
@@ -31,9 +34,21 @@ create table public.subscription_payments (
   amount_cents bigint not null check (amount_cents > 0),
   grant_micros bigint not null check (grant_micros > 0),
   refunded_cents bigint not null default 0,
-  held_micros bigint not null default 0,
-  disputed boolean not null default false
+  dispute_id text
 );
+
+-- A renewal can arrive before the meter learns when a machine stopped. Keep
+-- the old allowance solely for late GPU charges, never for new reservations.
+create table public.subscription_periods (
+  user_id uuid not null references public.accounts(user_id) on delete cascade,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at),
+  remaining bigint not null check (remaining >= 0),
+  primary key (user_id,starts_at)
+);
+alter table public.subscription_periods enable row level security;
+revoke all on public.subscription_periods from public, anon, authenticated;
+grant select,insert,update on public.subscription_periods to service_role;
 
 create table public.credit_entries (
   ref text primary key,
@@ -130,10 +145,15 @@ begin
       old_allowance := case sub.plan when 'creator' then 400000000 when 'pro' then 1200000000 else 3000000000 end;
       if price <= old_price or cents <> price-old_price then return 'mismatch'; end if;
       amount := amount-old_allowance;
-      carry := sub.remaining;
+      carry := sub.net_credits;
       start_at := sub.starts_at;
     elsif start_at < sub.ends_at - interval '5 minutes' then return 'mismatch';
-    elsif cents <> price then return 'mismatch'; end if;
+    elsif cents <> price then return 'mismatch';
+    else
+      -- Cap the old interval at the new start even for a small timestamp overlap.
+      insert into public.subscription_periods(user_id,starts_at,ends_at,remaining)
+        values(uid,sub.starts_at,least(sub.ends_at,start_at),sub.remaining);
+    end if;
   elsif cents <> price then return 'mismatch'; end if;
   update public.subscription_checkouts set subscription_id=sid
     where session_id=p->>'session' and user_id=uid and subscription_id is null and plan=plan_id
@@ -141,27 +161,25 @@ begin
   if not exists(select from public.subscription_checkouts where subscription_id=sid and user_id=uid) then return 'mismatch'; end if;
   insert into public.subscription_payments(payment_id,user_id,subscription_id,starts_at,amount_cents,grant_micros)
     values(pid,uid,sid,start_at,(p->>'totalCents')::bigint,amount);
-  insert into public.subscriptions(user_id,subscription_id,customer_id,plan,status,cancelling,starts_at,ends_at,remaining)
+  insert into public.subscriptions(user_id,subscription_id,customer_id,plan,status,cancelling,starts_at,ends_at,net_credits)
     values(uid,sid,p->>'customerId',plan_id,'active',(p->>'cancelling')::boolean,start_at,end_at,carry+amount)
     on conflict(user_id) do update set subscription_id=sid,customer_id=excluded.customer_id,plan=plan_id,status='active',
-      upgrade_pending_until=null,cancelling=excluded.cancelling,starts_at=start_at,ends_at=end_at,remaining=excluded.remaining;
+      upgrade_pending_until=null,cancelling=excluded.cancelling,starts_at=start_at,ends_at=end_at,net_credits=excluded.net_credits;
   insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values('paid:'||pid,uid,'grant',amount,start_at);
   return 'credited';
 end;
 $$;
 
--- Reverse at most the unused credits for that payment's own period. A won
--- dispute restores only the held portion, net of intervening refunds.
+-- Reverse the payment's own grant. While disputed it is already withheld in full.
+-- A win restores only the portion that has not since been refunded.
 create function public.reverse_subscription_payment(p_payment text,p_kind text,p_event text,p_cents bigint)
 returns text language plpgsql security invoker set search_path = '' as $$
 declare
   pay public.subscription_payments%rowtype;
   sub public.subscriptions%rowtype;
   event_ref text := p_kind||':'||p_event;
-  take_ref text := 'dispute-taken:'||p_event;
   delta bigint := 0;
   before_refund bigint;
-  held bigint;
 begin
   select * into pay from public.subscription_payments where payment_id=p_payment for update;
   if not found then return 'unknown'; end if;
@@ -175,27 +193,20 @@ begin
       if p_cents is not null and p_cents <= 0 then return 'mismatch'; end if;
       pay.refunded_cents := least(pay.amount_cents,pay.refunded_cents+coalesce(p_cents,pay.amount_cents));
       delta := before_refund - round(pay.grant_micros::numeric*pay.refunded_cents/pay.amount_cents);
-      if pay.disputed then
-        pay.held_micros := greatest(0,pay.held_micros+delta);
-        delta := 0;
-      end if;
+      if pay.dispute_id is not null then delta := 0; end if;
     elsif p_kind='dispute-taken' then
-      if not pay.disputed and not exists(select from public.credit_entries where ref='dispute-restored:'||p_event) then
+      if pay.dispute_id is null and not exists(select from public.credit_entries where ref='dispute-restored:'||p_event) then
         delta := before_refund-pay.grant_micros;
-        pay.held_micros := least(sub.remaining,-delta);
-        pay.disputed := true;
+        pay.dispute_id := p_event;
       end if;
     elsif p_kind='dispute-restored' then
-      select -amount into held from public.credit_entries where ref=take_ref and user_id=pay.user_id and starts_at=pay.starts_at;
-      if found and pay.disputed then
-        delta := least(held,pay.held_micros);
-        pay.held_micros := 0;
-        pay.disputed := false;
+      if pay.dispute_id=p_event then
+        delta := pay.grant_micros-before_refund;
+        pay.dispute_id := null;
       end if;
     else return 'mismatch'; end if;
-    delta := greatest(-sub.remaining,delta);
-    update public.subscriptions set remaining=remaining+delta where user_id=pay.user_id;
-    update public.subscription_payments set refunded_cents=pay.refunded_cents,disputed=pay.disputed,held_micros=pay.held_micros where payment_id=p_payment;
+    update public.subscriptions set net_credits=net_credits+delta where user_id=pay.user_id;
+    update public.subscription_payments set refunded_cents=pay.refunded_cents,dispute_id=pay.dispute_id where payment_id=p_payment;
   end if;
   insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values(event_ref,pay.user_id,p_kind,delta,pay.starts_at);
   return 'applied';
@@ -218,7 +229,7 @@ begin
   end if;
   if exists(select from public.credit_entries where ref='audio:'||p_ref) then return 'duplicate'; end if;
   if s.ends_at<=now() or s.remaining<amount then return 'balance'; end if;
-  update public.subscriptions set remaining=remaining-amount where user_id=p_user;
+  update public.subscriptions set net_credits=net_credits-amount where user_id=p_user;
   insert into public.credit_entries(ref,user_id,kind,amount,starts_at) values('audio:'||p_ref,p_user,'audio',-amount,s.starts_at);
   return 'charged';
 end;
@@ -235,7 +246,7 @@ begin
   insert into public.credit_entries(ref,user_id,kind,amount,starts_at)
     values('audio-refund:'||p_ref,p_user,'audio-refund',-debit.amount,debit.starts_at) on conflict do nothing;
   if found then
-    update public.subscriptions set remaining=remaining-debit.amount where user_id=p_user and starts_at=debit.starts_at and ends_at>now();
+    update public.subscriptions set net_credits=net_credits-debit.amount where user_id=p_user and starts_at=debit.starts_at and ends_at>now();
   end if;
 end;
 $$;
@@ -283,6 +294,8 @@ returns bigint language plpgsql security invoker set search_path = '' as $$
 declare
   m public.machines%rowtype;
   s public.subscriptions%rowtype;
+  prior public.subscription_periods%rowtype;
+  boundary timestamptz;
   upto timestamptz := least(now(),p_until);
   amount bigint;
 begin
@@ -296,13 +309,29 @@ begin
     return 0;
   end if;
   upto := least(upto,s.ends_at);
+  -- Charge only time the meter actually observed, split at paid period boundaries.
+  -- The account lock serializes this with renewals and with all other machines.
+  if m.metered_until<s.starts_at and upto>m.metered_until then
+    for prior in select * from public.subscription_periods where user_id=m.user_id
+        and ends_at>m.metered_until and starts_at<upto order by starts_at loop
+      boundary := least(prior.ends_at,upto);
+      amount := least(prior.remaining,round(extract(epoch from
+        (boundary-greatest(m.metered_until,prior.starts_at)))*m.credits_per_hour*1000000/3600));
+      if amount>0 then
+        insert into public.credit_entries(ref,user_id,kind,amount,starts_at)
+          values('gpu:'||p_launch_id||':'||extract(epoch from boundary),m.user_id,'gpu',-amount,prior.starts_at);
+        update public.subscription_periods set remaining=remaining-amount
+          where user_id=m.user_id and starts_at=prior.starts_at;
+      end if;
+    end loop;
+  end if;
   if upto>m.metered_until then
     amount := least(s.remaining, greatest(0,round(extract(epoch from (upto-greatest(m.metered_until,s.starts_at)))*m.credits_per_hour*1000000/3600)));
     update public.machines set metered_until=upto where launch_id=p_launch_id;
     if amount>0 then
       insert into public.credit_entries(ref,user_id,kind,amount,starts_at)
         values('gpu:'||p_launch_id||':'||extract(epoch from upto),m.user_id,'gpu',-amount,s.starts_at);
-      update public.subscriptions set remaining=remaining-amount where user_id=m.user_id;
+      update public.subscriptions set net_credits=net_credits-amount where user_id=m.user_id;
       s.remaining := s.remaining-amount;
     end if;
   end if;

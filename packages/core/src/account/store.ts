@@ -178,6 +178,8 @@ export interface MachineRecord {
   vcpus: number;
   /** What a customer pays per hour for it, in micros: the catalog's price when it started. */
   microsPerHour: number;
+  /** Fixed at reservation. A missing rate means this machine uses prepaid dollars. */
+  creditsPerHour?: number;
   reservedAt: number;
   launchedAt?: number;
   /** Charged up to here. */

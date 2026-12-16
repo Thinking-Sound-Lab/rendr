@@ -55,7 +55,7 @@ test("the migrations load into Postgres", async () => {
   const tables = await db.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema = 'public' order by 1");
   assert.deepEqual(
     tables.rows.map((row) => row.table_name),
-    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "subscription_checkouts", "subscription_payments", "subscriptions", "top_ups", "uploads"],
+    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
   );
 });
 
@@ -273,6 +273,83 @@ test("Studio allows four Blackwell machines and preserves prepaid dollars throug
     assert.equal(await blackwell(), "reserved");
     assert.equal(await blackwell(), "cap");
     assert.equal(await balance(db),20000000);
+  } finally {
+    await db.close();
+  }
+});
+
+async function creatorPeriod(db: PGlite) {
+  const now = Date.now();
+  const payment = {
+    plan: "creator", session: "checkout", subscriptionId: "sub", customerId: "customer", paymentId: "payment",
+    starts: new Date(now - 86_400_000).toISOString(), ends: new Date(now + 29 * 86_400_000).toISOString(),
+    totalCents: 1900, netCents: 1900, cancelling: false,
+  };
+  await call(db, "public.save_subscription_checkout($1,'checkout','creator','url')", [MIA]);
+  assert.equal(await call(db, "public.apply_subscription_payment($1)", [JSON.stringify(payment)]), "credited");
+  return payment;
+}
+
+test("an audio refund cannot reopen spending after a payment reversal", async () => {
+  const db = await database();
+  try {
+    await creatorPeriod(db);
+    const debit = (name: string, cost: number) => call(db, "public.charge_audio($1,$2,$3)", [MIA, cost, name]);
+    const refund = (name: string) => db.query("select public.refund_audio($1,$2)", [MIA, name]);
+    const reverse = (kind: string, ref: string, cents?: number) =>
+      call(db, "public.reverse_subscription_payment('payment',$1,$2,$3)", [kind, ref, cents ?? null]);
+    const remaining = async () => Number(await call(db, "(select remaining from public.subscriptions)", [])) / 1e6;
+    assert.equal(await debit("delivered", 198), "charged");
+    assert.equal(await debit("first", 5), "charged");
+    assert.equal(await reverse("dispute-taken", "case"), "applied");
+    await refund("first");
+    assert.equal(await remaining(), 0);
+    assert.equal(await reserve(db, LAUNCH_1), "balance");
+    assert.equal(await debit("during-dispute", 1), "balance");
+    assert.equal(await reverse("dispute-restored", "case"), "applied");
+    assert.equal(await remaining(), 202, "only delivered audio remains spent");
+
+    assert.equal(await debit("second", 5), "charged");
+    assert.equal(await reverse("refunded", "half", 950), "applied");
+    await refund("second");
+    await refund("second");
+    assert.equal(await remaining(), 2, "only unused paid allowance becomes available");
+    assert.equal(await debit("last", 2), "charged");
+    assert.equal(await reverse("refunded", "rest", 950), "applied");
+    await refund("last");
+    assert.equal(await remaining(), 0);
+    assert.equal(await debit("unfunded", 1), "balance");
+    assert.equal(await reserve(db, LAUNCH_1), "balance");
+  } finally {
+    await db.close();
+  }
+});
+
+test("late GPU observations debit each paid month once and respect a stop before renewal", async () => {
+  const db = await database();
+  try {
+    const payment = await creatorPeriod(db);
+    const boundary = Date.now() - 120_000;
+    const at = (seconds: number) => new Date(boundary + seconds * 1000).toISOString();
+    assert.equal(await reserve(db, LAUNCH_1), "reserved");
+    await db.query("select public.machine_launched($1,'old',$2)", [LAUNCH_1, at(-120)]);
+    await db.query("update public.machines set ended_at=$1 where launch_id=$2", [at(-60), LAUNCH_1]);
+    assert.equal(await reserve(db, LAUNCH_2), "reserved");
+    await db.query("select public.machine_launched($1,'live',$2)", [LAUNCH_2, at(-60)]);
+    await db.query("update public.subscriptions set ends_at=$1", [at(0)]);
+    const renewal = { ...payment, session: null, paymentId: "next", starts: at(0) };
+    const pay = () => call(db, "public.apply_subscription_payment($1)", [JSON.stringify(renewal)]);
+    assert.equal(await pay(), "credited");
+    assert.equal(await pay(), "duplicate");
+    for (const id of [LAUNCH_1, LAUNCH_2]) {
+      const until = id === LAUNCH_1 ? at(-60) : at(60);
+      for (let i = 0; i < 2; i++) await db.query("select public.charge_machine($1,$2)", [id, until]);
+    }
+    assert.equal(Number(await call(db, "(select remaining from public.subscription_periods)", [])), 398e6);
+    assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 399e6);
+    const entries = await db.query<{ amount: string }>(
+      "select sum(amount) as amount from public.credit_entries where kind='gpu' group by starts_at order by starts_at");
+    assert.deepEqual(entries.rows.map(row => Number(row.amount)), [-2e6, -1e6]);
   } finally {
     await db.close();
   }

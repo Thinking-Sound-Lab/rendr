@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { ANIMATION_RESOURCES, readGuide } from "@rendr/core";
+import { ANIMATION_RESOURCES, findBlender, readGuide } from "@rendr/core";
 
 const skill = join(import.meta.dirname, "../skills/rendr-animation");
 const python = (args: string[]) => spawnSync("python3", ["-B", ...args], { encoding: "utf8" });
@@ -114,4 +114,33 @@ for base in (0, 1):
         raise AssertionError("accepted an overlap or gap")
 `, join(skill, "scripts/review-edit.py")]);
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("the documented Blender camera take bakes motion, aim, lens and roll on the shot clock", (t) => {
+  const blender = findBlender();
+  if (spawnSync(blender, ["--version"]).status !== 0) return t.skip("Blender unavailable");
+  const guide = readFileSync(join(skill, "references/cinematography.md"), "utf8");
+  const take = guide.match(/bake_take\("Key reveal v1",[\s\S]*?aperture=5\.6\)/)?.[0];
+  assert.ok(take);
+  const script = readFileSync(join(skill, "scripts/camera-take.py"), "utf8");
+  const result = spawnSync(blender, ["-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python-expr", `
+${script}
+scene = bpy.context.scene
+scene.frame_set(7)
+camera = ${take}
+assert scene.frame_current == 7 and scene.camera == camera
+assert scene.timeline_markers["Key reveal v1"].camera == camera
+scene.frame_set(18)
+assert (camera.location - Vector((0.18, -1.35, 1.10))).length < 1e-5
+aim = Vector((0, 0, 1)) - camera.location
+rotation = aim.to_track_quat("-Z", "Y") @ Quaternion((0, 0, 1), radians(2))
+assert abs(abs(camera.rotation_quaternion.dot(rotation)) - 1) < 1e-5
+assert abs(camera.data.dof.focus_distance - aim.length) < 1e-5
+assert abs(camera.data.lens - 46) < 1e-5
+scene.frame_set(26)
+assert 46 < camera.data.lens < 48
+scene.frame_set(36)
+assert abs(camera.data.lens - 48) < 1e-5
+`], { encoding: "utf8", timeout: 30000 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });

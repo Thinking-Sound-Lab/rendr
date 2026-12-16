@@ -6,7 +6,7 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 
 import { loadSettings } from "../../server/src/settings.ts";
-import { GpuStack, MACHINE_ROLE_NAME, MACHINE_TOKEN_SECRET_NAME, SUPABASE_SECRET_NAME, type GpuStackProps } from "../lib/gpu-stack.ts";
+import { ELEVENLABS_SECRET_NAME, GpuStack, MACHINE_ROLE_NAME, MACHINE_TOKEN_SECRET_NAME, SUPABASE_SECRET_NAME, type GpuStackProps } from "../lib/gpu-stack.ts";
 
 /* Synthesizes the stack with no AWS credentials and no lookups: the VPC is given, and the server's image asset is only
  * hashed and staged (docker runs at deploy). cdk.json's feature flags apply, as they do for `cdk deploy`. */
@@ -189,7 +189,7 @@ describe("GpuStack", () => {
     for (const name of [...Object.keys(environment), ...Object.keys(secrets)]) {
       assert.match(SETTINGS_SOURCE, new RegExp(`"${name}"|env\\.${name}\\b`), `settings.ts reads ${name}`);
     }
-    assert.deepEqual(Object.keys(secrets).sort(), ["RENDR_MACHINE_TOKEN_SECRET", "SUPABASE_SECRET_KEY"]);
+    assert.deepEqual(Object.keys(secrets).sort(), ["RENDR_ELEVENLABS_CONFIG", "RENDR_MACHINE_TOKEN_SECRET", "SUPABASE_SECRET_KEY"]);
 
     assert.equal(environment.RENDR_REGION, "us-east-1");
     assert.equal(environment.RENDR_VERSION, undefined, "a deploy without a version leaves the server's default");
@@ -206,19 +206,40 @@ describe("GpuStack", () => {
 
     // The server starts with what the task gets (CloudFormation values stand in for what AWS fills in).
     const env = Object.fromEntries(Object.entries({ ...environment, ...secrets }).map(([name, value]) => [name, typeof value === "string" ? value : "x".repeat(48)]));
+    env.RENDR_ELEVENLABS_CONFIG = JSON.stringify({ apiKey: "disabled", voiceId: "disabled" });
     const settings = loadSettings(env);
+    assert.equal(settings.elevenLabs, undefined);
+    const single = { apiKey: "private-test-key", voiceId: "NarratorA" };
+    const configured = (config: unknown) => loadSettings({ ...env, RENDR_ELEVENLABS_CONFIG: JSON.stringify(config) }).elevenLabs;
+    assert.deepEqual(configured(single), single);
+    const catalog = { ...single, voices: { "deep-male": "NarratorA", "calm-female": "NarratorB" } };
+    assert.deepEqual(configured(catalog), catalog);
+    const local = { ...env, RENDR_ELEVENLABS_CONFIG: "", ELEVENLABS_API_KEY: single.apiKey,
+      RENDR_ELEVENLABS_VOICE_ID: single.voiceId, RENDR_ELEVENLABS_VOICES: JSON.stringify(catalog.voices) };
+    assert.deepEqual(loadSettings(local).elevenLabs, catalog);
+    assert.equal(loadSettings({ ...local, RENDR_ELEVENLABS_VOICE_ID: "" }).elevenLabs, undefined);
+    assert.deepEqual(loadSettings({ ...local, RENDR_ELEVENLABS_VOICES: "" }).elevenLabs, single);
+    assert.deepEqual(loadSettings({ ...local, RENDR_ELEVENLABS_CONFIG: JSON.stringify(single) }).elevenLabs, single);
+    for (const voices of [{ unknown: "id" }, { "deep-male": "../bad" }, { "deep-male": "A", "calm-female": "A" }]) {
+      assert.throws(() => configured({ ...single, voices }), /supported style/);
+    }
+    assert.throws(() => loadSettings({ ...env, RENDR_ELEVENLABS_CONFIG: "private-test-key" }), (e) =>
+      e instanceof Error && !e.message.includes("private-test-key"));
     assert.equal(settings.port, 8080);
     assert.equal(settings.publicUrl, "https://gpu.rendr.example");
   });
 
-  it("keeps both secrets, the Supabase key filled in by the owner and the machine-token secret generated", () => {
+  it("retains all secrets and starts with managed audio disabled", () => {
     const [supabaseId] = only("AWS::SecretsManager::Secret", (secret) => secret.Properties.Name === SUPABASE_SECRET_NAME);
     const [tokenId, token] = only("AWS::SecretsManager::Secret", (secret) => secret.Properties.Name === MACHINE_TOKEN_SECRET_NAME);
-    for (const id of [supabaseId, tokenId]) assert.equal(resources[id].DeletionPolicy, "Retain");
+    const [audioId, audio] = only("AWS::SecretsManager::Secret", (secret) => secret.Properties.Name === ELEVENLABS_SECRET_NAME);
+    assert.deepEqual(JSON.parse(audio.Properties.SecretString), { apiKey: "disabled", voiceId: "disabled" });
+    for (const id of [supabaseId, tokenId, audioId]) assert.equal(resources[id].DeletionPolicy, "Retain");
     assert.deepEqual(token.Properties.GenerateSecretString, { PasswordLength: 48, ExcludePunctuation: true });
     assert.deepEqual(container.Secrets, [
       { Name: "SUPABASE_SECRET_KEY", ValueFrom: { Ref: supabaseId } },
       { Name: "RENDR_MACHINE_TOKEN_SECRET", ValueFrom: { Ref: tokenId } },
+      { Name: "RENDR_ELEVENLABS_CONFIG", ValueFrom: { Ref: audioId } },
     ]);
   });
 

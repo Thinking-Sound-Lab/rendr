@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 13, 2026"
+      updated="December 15, 2026"
       contents={contents}
       summary={
         <p>
@@ -68,6 +68,10 @@ export default function PrivacyPage() {
             make.
           </li>
           <li>
+            <b>Generated audio.</b> When you request audio, we process the narration text or sound prompt, the generated clips, word timings
+            and usage records.
+          </li>
+          <li>
             <b>Website visits.</b> We use Vercel Web Analytics to count visitors and see which pages they visit. Reports include the page
             path, referring site, approximate location, browser and device type. We remove query strings and fragments from page URLs
             before sending them to analytics.
@@ -93,6 +97,7 @@ export default function PrivacyPage() {
       <Section id="use" title="4. How we use it">
         <ul>
           <li>To run rendr: sign you in, start and stop your machines, and store and return your files.</li>
+          <li>To generate the audio you request, reuse completed clips and apply usage limits.</li>
           <li>To charge your balance for GPU time, add your top-ups, and handle refunds and disputes.</li>
           <li>
             To keep rendr and its customers safe: for example, a one-click sign-in approval works only from the network the sign-in came from,
@@ -114,6 +119,10 @@ export default function PrivacyPage() {
             <b>Amazon Web Services</b>: the GPU machines, file storage and the server that runs them, in the United States (us-east-1).
           </li>
           <li>
+            <b>ElevenLabs</b> receives the spoken text or sound prompt through rendr&apos;s account to generate requested narration,
+            sound effects or instrumental music.
+          </li>
+          <li>
             <b>Vercel</b> hosts this website and provides cookieless traffic reports.
           </li>
           <li>
@@ -132,6 +141,7 @@ export default function PrivacyPage() {
 
       <Section id="retention" title="7. How long we keep it">
         <ul>
+          <li>We cache generated audio, word timings and audio usage records on rendr for {JOB_FILE_DAYS} days.</li>
           <li>Account information, for as long as your account is open.</li>
           <li>Balance and payment records, for as long as tax and accounting law requires, even after an account is closed.</li>
           <li>

@@ -44,6 +44,7 @@ const ALARM_PREFIX = "rendr-gpu-idle-";
 
 export const MACHINE_ROLE_NAME = "rendr-machine-storage";
 export const SUPABASE_SECRET_NAME = "rendr/supabase-secret-key";
+export const ELEVENLABS_SECRET_NAME = "rendr/elevenlabs";
 export const MACHINE_TOKEN_SECRET_NAME = "rendr/machine-token-secret";
 /** What the Supabase secret holds until the owner fills it in. The server starts with it, but can't reach Supabase. */
 export const SECRET_PLACEHOLDER = "fill-in-the-supabase-secret-key";
@@ -127,6 +128,12 @@ export class GpuStack extends Stack {
       secretStringValue: SecretValue.unsafePlainText(SECRET_PLACEHOLDER),
       removalPolicy: RemovalPolicy.RETAIN,
     });
+    const elevenLabs = new Secret(this, "ElevenLabs", {
+      secretName: ELEVENLABS_SECRET_NAME,
+      description: "Rendr audio. Set apiKey and voiceId to enable ElevenLabs. Optionally map narrator styles in voices.",
+      secretStringValue: SecretValue.unsafePlainText(JSON.stringify({ apiKey: "disabled", voiceId: "disabled" })),
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
     const machineTokenSecret = new Secret(this, "MachineTokenSecret", {
       secretName: MACHINE_TOKEN_SECRET_NAME,
       description: "rendr's GPU server makes each machine's token from this (an HMAC of the launch id).",
@@ -207,6 +214,7 @@ export class GpuStack extends Stack {
       secrets: {
         SUPABASE_SECRET_KEY: ContainerSecret.fromSecretsManager(supabaseSecret),
         RENDR_MACHINE_TOKEN_SECRET: ContainerSecret.fromSecretsManager(machineTokenSecret),
+        RENDR_ELEVENLABS_CONFIG: ContainerSecret.fromSecretsManager(elevenLabs),
       },
     });
 
@@ -283,6 +291,7 @@ export class GpuStack extends Stack {
     new CfnOutput(this, "DataBucketName", { value: bucket.bucketName });
     new CfnOutput(this, "MachineRoleArn", { value: this.machineRole.roleArn });
     new CfnOutput(this, "SupabaseSecretName", { value: SUPABASE_SECRET_NAME, description: "Fill in Supabase's secret key here." });
+    new CfnOutput(this, "ElevenLabsSecretName", { value: ELEVENLABS_SECRET_NAME });
     new CfnOutput(this, "MachineTokenSecretName", { value: MACHINE_TOKEN_SECRET_NAME });
     // For `aws ecs update-service --force-new-deployment`, which restarts the server with new secret values.
     new CfnOutput(this, "ClusterName", { value: cluster.clusterName });

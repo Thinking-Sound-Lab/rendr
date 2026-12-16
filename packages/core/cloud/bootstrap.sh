@@ -71,6 +71,39 @@ ln -sf /opt/blender/blender /usr/local/bin/blender
 rm -f "$archive"
 say "Installed $(blender --version 2>/dev/null | sed -n 1p)"
 
+# Optional on new images. Keep stock Blender usable when the extension host is down.
+# Never load it by default on a customer's scene. Only character scripts opt in.
+install_mpfb() {
+  local sha="c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad"
+  local url="https://extensions.blender.org/download/sha256:$sha/add-on-mpfb-v2.0.18.zip"
+  local zip=/opt/rendr-mpfb.zip
+  curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --retry 1 "$url" -o "$zip" || return 1
+  echo "$sha  $zip" | sha256sum -c - || return 1
+  timeout 120 blender -b --factory-startup --disable-autoexec --command extension install-file \
+    -r user_default --no-prefs "$zip" || return 1
+  # Each project step starts a fresh Blender. Exercise the same path without saving a file.
+  timeout 180 blender -b --factory-startup -noaudio --disable-autoexec --python-exit-code 3 --python-expr '
+import addon_utils
+if not addon_utils.enable("bl_ext.user_default.mpfb", default_set=True):
+    raise RuntimeError("MPFB activation failed")
+from bl_ext.user_default.mpfb.services import HumanService
+mesh = HumanService.create_human()
+rig = HumanService.add_builtin_rig(mesh, "default")
+if not mesh.data.vertices or not rig or not rig.data.bones:
+    raise RuntimeError("MPFB rig check failed")
+print("RENDR_MPFB_READY")
+' || return 1
+}
+say "Checking optional MPFB 2.0.18 character tools"
+if install_mpfb >/var/log/rendr-mpfb.log 2>&1 && grep -qx RENDR_MPFB_READY /var/log/rendr-mpfb.log; then
+  touch /opt/rendr-mpfb-ready
+  console "RENDR_CHECK mpfb=ok"
+else
+  console "RENDR_CHECK mpfb=failed"
+  say "MPFB unavailable. Use a supplied rig or procedural character."
+fi
+rm -f /opt/rendr-mpfb.zip
+
 say "Installing the scratch disk and the idle timer"
 install -d /etc/rendr
 printf 'IDLE_MINUTES=%s\nMAX_HOURS=%s\nBLENDER_VERSION=%s\n' "$IDLE_MINUTES" "$MAX_HOURS" "$BLENDER_VERSION" > /etc/rendr/machine.env

@@ -28,7 +28,7 @@ opens a saved `.blend` and lists anything that would break a cloud render.
 Install the `rendr` command once, so you and your agents can run it from any folder:
 
 ```bash
-pnpm cli:link    # links ~/.local/bin/rendr, and the rendr skill for Claude Code and Codex
+pnpm cli:link    # links ~/.local/bin/rendr, and the Rendr skills for Claude Code and Codex
 rendr check ~/path/to/scene.blend
 ```
 
@@ -37,7 +37,7 @@ rendr check ~/path/to/scene.blend
 To package rendr for people without Node or this repo, run `pnpm cli:build` (this computer's system) or
 `pnpm cli:build --all` (macOS and Linux, Apple Silicon/ARM and Intel). Each
 `dist/rendr-<version>-<system>.tar.gz` holds the command, its own Node and an `install` script: unpack it
-and run `./install`, which puts `rendr` in `~/.local/bin` and the skill in Claude Code and Codex.
+and run `./install`, which puts `rendr` in `~/.local/bin` and the skills in Claude Code and Codex.
 
 Commands never prompt: anything that starts a machine (and so spends your rendr balance) needs `--yes`. Add `--json` for machine-readable output. Exit codes: 0 done, 1 failed or not
 ready, 2 wrong usage.
@@ -96,18 +96,75 @@ only, so one customer's machine can't read another's files whatever runs on it.
 
 ## Use it from Claude Code or Codex
 
-After `pnpm cli:link`, Claude Code and Codex have a `rendr` skill that teaches them the command, including
-its rules: ask you before `rendr render --yes`, `rendr project ... --yes` or `rendr gpu start` (they spend your
-balance), tell you your balance and the top-up link when it's too low, and stop the GPU when rendering is done.
+The installer and `pnpm cli:link` provide three skills. Use `rendr` for setup, `rendr-gpu` for a Blender
+asset, scene or render, and `rendr-animation` for an entire video from a prompt. Try “Use rendr-animation to
+make a silent 10-second close-up of a clock mechanism in two shots.” The agent can read the same instructions
+with `rendr guide gpu` or `rendr guide animation`.
 
-The desktop app gives its chats rendr's MCP server instead, so starting the machine goes through the app's
-approval card. To use the MCP server in Claude Code or Codex directly, register it once, using the absolute
-path to this repo:
+After `rendr login`, register the local MCP server once in your preferred client. Use an absolute path to
+the installed command if the client does not inherit your PATH.
 
 ```bash
-claude mcp add rendr -- node /path/to/rendr/packages/mcp/src/main.ts
-codex mcp add rendr -- node /path/to/rendr/packages/mcp/src/main.ts
+claude mcp add rendr -- rendr mcp
+codex mcp add rendr -- rendr mcp
 ```
+
+Clients without local skills can call `rendr_guide` with mode `gpu` or `animation`. Use
+`rendr mcp --no-gpu-start` in clients without per-tool spending approval. This removes machine-starting
+tools from that server. Always confirm the cost before starting a GPU and stop it when finished.
+
+### Directing an animation
+
+The host agent directs the film. It handles research, script, optional narration, storyboard, reviews
+and final verification itself. Use one specialist at a time in the order below. The host reuses each
+specialist across reviews or performs the role itself when delegation is unavailable.
+
+| Specialist | Work | Director review |
+| --- | --- | --- |
+| Art | Assets, optional human cast, materials and set | One shared scene |
+| Animation and Cinematography | Performance, camera, effects, previews and rendering | Each shot in order, then continuity, then downloaded renders |
+| Post-Production | Optional sound mix, editing, grading and export | Final cut |
+
+Read the active brief with `rendr guide animation art`, `rendr guide animation animation` or
+`rendr guide animation post-production`. MCP clients call `rendr_guide` with mode `animation` and
+the specialist from `next.department`. The [director skill](packages/cli/skills/rendr-animation/SKILL.md)
+links to the [reference library](packages/cli/skills/rendr-animation/references) and
+[Python helpers](packages/cli/skills/rendr-animation/scripts). Read one through
+`rendr guide animation scripts/verify-export.py` or pass `resource` with that relative path to
+`rendr_guide` in animation mode. Reading a script never executes it.
+
+1. `production_start` saves the brief in the signed-in account. Keep local files and the id together.
+   `production_status` lists ids or resumes a production, including a partially completed department.
+2. Claim the current assignment with `production_step`, its revision and `next.stage`. Only one claim
+   can win. Work through `next.checkpoints` in order until `next.reviewAt`.
+3. Send `submit_group` with the claim and ordered handoffs. Each needs a stage, result and artifact
+   reference. The storyboard also needs the shot count. The CLI takes this array through
+   `rendr production submit-group <id> <revision> <stage> --claim <token> --file handoffs.json`.
+4. Inspect all `pendingCheckpoints` before approving. The group is accepted together. Individual
+   checkpoints remain available by name. Revision can reopen a prior checkpoint and clears downstream
+   approvals. Release an interrupted claim only after the worker has stopped.
+
+`rendr production --help` lists the CLI equivalents. The coordinator records the director's decisions.
+It cannot control an external agent process, inspect an arbitrary artifact on its own, authorize spending
+or stop a running GPU. Check project status and stop any idle project machine separately.
+
+### Human characters
+
+With `humans: true`, Art defaults to a semi-realistic cast unless the user requests a different style.
+Reuse a suitable licensed rig or follow the [character guide](packages/cli/skills/rendr-animation/references/character-creation.md).
+The agent runs `scripts/prepare-human.py` before GPU startup to select the actor's MakeHuman files
+from local data or an official cached pack. It uploads the actor folder and runs `scripts/build-human.py`
+in the authorized project. That step needs working MPFB and Rigify extensions on the cloud image.
+The image attempts MPFB installation during setup. A failed extension check requires a compatible rig
+or a clear report to the director. Projects without human characters skip these downloads.
+
+### Audio for animations
+
+Use `production_audio` during a claimed assignment. Rendr sends the spoken text or sound prompt to ElevenLabs with its own server-side credentials. Customers sign in to Rendr only. The director generates narration before locking the storyboard. Post-Production generates requested effects and instrumental music against the approved picture. The tool returns a local MP3 path and, for narration, timed words for the cue sheet.
+
+The director checks `production_voices` for the Eleven v4 profile and prefers `jeremy` for rhythmic shorts. Rendr preserves the script’s line breaks and saves the requested profile with the timed take. Users can request a style in their prompt, e.g. “Use an energetic female narrator.” The agent supplies the style as `voice` on `production_audio` and saves it in the handoff. Direct calls without a style use the server default.
+
+Run `rendr audio voices` to list enabled styles. For a local check, use `rendr audio narration <production-id> --file spoken.txt --voice energetic-female`. Add `--yes` only to generate a take. See [server setup and limits](packages/infra/README.md#managed-audio) and [sound design](packages/cli/skills/rendr-animation/references/sound-design.md).
 
 ## Roadmap
 

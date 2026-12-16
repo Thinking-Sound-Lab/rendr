@@ -4,8 +4,8 @@
 #
 #   ~/.local/share/rendr/     this folder (replaced on each install)
 #   ~/.local/bin/rendr        the command
-#   ~/.claude/skills/rendr    the agent skill, when Claude Code is installed
-#   ~/.codex/skills/rendr     the agent skill, when Codex is installed
+#   ~/.claude/skills/rendr*   the agent skills, when Claude Code is installed
+#   ~/.codex/skills/rendr*    the agent skills, when Codex is installed
 #
 # RENDR_INSTALL_PREFIX moves ~/.local elsewhere.
 set -eu
@@ -34,14 +34,18 @@ chmod 755 "$bin/rendr"
 
 for tool in "$HOME/.claude" "$HOME/.codex"; do
   [ -d "$tool" ] || continue
-  link=$tool/skills/rendr
-  if [ -e "$link" ] && [ ! -L "$link" ]; then
-    echo "Skipped the skill for $tool: $link exists and isn't a link."
-    continue
-  fi
-  mkdir -p "$tool/skills"
-  ln -sfn "$home/skill" "$link"
-  echo "Installed the rendr skill: $link"
+  for name in rendr rendr-gpu rendr-animation; do
+    source=$home/skills/$name
+    if [ "$name" = rendr ]; then source=$home/skill; fi
+    link=$tool/skills/$name
+    if [ -e "$link" ] && [ ! -L "$link" ]; then
+      echo "Skipped the skill for $tool: $link exists and isn't a link."
+      continue
+    fi
+    mkdir -p "$tool/skills"
+    ln -sfn "$source" "$link"
+    echo "Installed the $name skill: $link"
+  done
 done
 
 echo "Installed rendr $(cat "$home/VERSION") in $home"

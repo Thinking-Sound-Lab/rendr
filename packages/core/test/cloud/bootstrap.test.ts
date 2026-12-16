@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { bootstrapScript, jobScript, parseBootLog } from "@rendr/core";
 
@@ -63,4 +66,40 @@ test("the render job script refuses addresses that could break it", () => {
   const options = JOB;
   assert.throws(() => jobScript({ ...options, jobUrl: 'https://x.example/jobs/a"; reboot; "' }));
   assert.throws(() => jobScript({ ...options, jobUrl: "http://x.example/jobs/a" }));
+});
+
+test("the optional MPFB check requires both a verified archive and a successful headless rig build", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rendr-addon-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const script = bootstrapScript(OPTIONS);
+  const block = script.slice(script.indexOf("install_mpfb()"), script.indexOf('say "Installing the scratch disk'));
+  assert.match(block, /local sha="[a-f0-9]{64}"/);
+  assert.match(block, /--factory-startup -noaudio --disable-autoexec --python-exit-code 3/);
+  assert.match(block, /HumanService\.add_builtin_rig/);
+  // Stub downloads, filesystem changes and Blender. No local Blender or external requests.
+  for (const mode of ["offline", "bad-hash", "install-error", "no-rig", "success"]) {
+    const input = `set -euo pipefail
+mode=${mode}
+console() { echo "$*"; }
+say() { :; }
+curl() { [ "$mode" != offline ]; }
+sha256sum() { read -r line && [ "$mode" != bad-hash ]; }
+timeout() {
+  echo blender-called >&3
+  if [[ "$*" == *install-file* ]]; then
+    [ "$mode" != install-error ]
+  elif [ "$mode" = success ]; then
+    echo RENDR_MPFB_READY
+  fi
+}
+touch() { echo ready; }
+rm() { :; }
+exec 3>&1
+${block.replaceAll("/var/log/rendr-mpfb.log", "setup.log")}`;
+    const output = execFileSync("bash", ["-c", input], { cwd: dir, encoding: "utf8" });
+    const report = parseBootLog(output);
+    assert.equal(report.checks.mpfb, mode === "success" ? "ok" : "failed");
+    assert.equal(output.includes("ready"), mode === "success");
+    assert.equal(output.includes("blender-called"), !["offline", "bad-hash"].includes(mode));
+  }
 });

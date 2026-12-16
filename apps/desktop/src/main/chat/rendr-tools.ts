@@ -14,6 +14,9 @@ export type RendrTools = (options: { allowGpuStart: boolean }) => RendrToolServe
 
 /** rendr's tools that any agent may use without asking: they only read, or stop spending. */
 export const TOOLS_WITHOUT_ASKING = [
+  "rendr_guide",
+  "production_status",
+  "production_voices",
   "check_scene",
   "gpu_status",
   "gpu_stop",
@@ -27,8 +30,9 @@ export const TOOLS_WITHOUT_ASKING = [
   "lora_cancel",
 ] as const;
 
-/** rendr's tools that start a machine billed by the hour, and what their approval card asks. */
+/** Tools that consume paid resources and what their approval card asks. */
 export const TOOLS_THAT_SPEND: Readonly<Record<string, string>> = {
+  production_audio: "Send the narration or audio prompt to ElevenLabs using Rendr’s audio allowance?",
   gpu_start: "Start the GPU machine? It costs money while it runs.",
   model_run: "Start a GPU machine to run this model? It costs money while it runs.",
   lora_train: "Start a GPU machine to train this LoRA? It costs money while it runs.",

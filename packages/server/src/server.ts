@@ -12,6 +12,7 @@ import {
   type MachineStore,
 } from "@rendr/core";
 
+import { ManagedAudio } from "./audio.ts";
 import type { ServerCloud } from "./cloud.ts";
 import { MachineCredentialService } from "./credentials.ts";
 import { InstanceSnapshot } from "./instances.ts";
@@ -44,6 +45,8 @@ export const MAX_READ_BYTES = 8 * 1024 * 1024;
 
 export type GpuServerSettings = Pick<
   ServerSettings,
+  | "elevenLabs"
+  | "audioDailyLimit"
   | "publicUrl"
   | "siteUrl"
   | "machineTokenSecret"
@@ -58,6 +61,7 @@ export type GpuServerSettings = Pick<
 >;
 
 export interface GpuServerDeps {
+  audioFetch?: typeof fetch;
   store: AccountStore & MachineStore;
   cloud: ServerCloud;
   clock: Clock;
@@ -79,6 +83,10 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
   const keys = new ApiKeys({ store, clock });
   const instances = new InstanceSnapshot(() => cloud.instances(), clock);
   const storage = new CustomerStorage({ backend: cloud.storage, store, clock, limits: settings });
+  const audio = new ManagedAudio({
+    config: settings.elevenLabs, dailyLimit: settings.audioDailyLimit ?? 10, fetch: deps.audioFetch ?? fetch,
+    store, storage: cloud.storage, clock,
+  });
   const machines = new CustomerMachines({ cloud, store, instances, clock, settings });
   const credentials = new MachineCredentialService({ cloud, store, instances, clock, settings });
   const meter = new Meter({ cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log });
@@ -119,6 +127,10 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     const uid = await customer(request.headers.get("authorization"));
     const key = () => text(body, "key");
     switch (path) {
+      case GPU_PATHS.voices:
+        return audio.voices();
+      case GPU_PATHS.audio:
+        return audio.generate(uid, body);
       case GPU_PATHS.prepare:
         return storage.prepare(uid);
       case GPU_PATHS.read:

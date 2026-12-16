@@ -16,7 +16,8 @@ import { TARGETS } from "./targets.ts";
  *     lib/rendr.mjs    the CLI and its dependencies in one file
  *     blender/, cloud/ files rendr hands to Blender and to new GPU machines (core's own layout, so
  *                      core finds them next to lib/ as it does in the repo)
- *     skill/SKILL.md   the agent skill
+ *     lib/rendr-mcp.mjs  the stdio MCP server
+ *     skill/, skills/  the general, GPU and animation skills
  *     install          installs it for the current user; see scripts/install.sh
  *   dist/SHA256SUMS.txt
  *
@@ -61,10 +62,11 @@ const gpuUrl = process.env.RENDR_GPU_URL;
 if (!gpuUrl) console.warn("RENDR_GPU_URL isn't set, so this build's GPU work goes to http://localhost:8080. Set it to rendr's GPU server for a release.");
 
 mkdirSync(cache, { recursive: true });
-const bundle = join(cache, `rendr-${version}.mjs`);
+const bundles = join(cache, version);
 await build({
-  entryPoints: [join(cli, "src", "main.ts")],
-  outfile: bundle,
+  entryPoints: { rendr: join(cli, "src", "main.ts"), "rendr-mcp": join(cli, "..", "mcp", "src", "main.ts") },
+  outdir: bundles,
+  outExtension: { ".js": ".mjs" },
   bundle: true,
   platform: "node",
   format: "esm",
@@ -86,9 +88,9 @@ for (const target of targets) {
   rmSync(root, { recursive: true, force: true });
   for (const folder of ["bin", "runtime", "lib", "blender", "cloud", "skill"]) mkdirSync(join(root, folder), { recursive: true });
 
-  copyFileSync(bundle, join(root, "lib", "rendr.mjs"));
+  for (const file of ["rendr.mjs", "rendr-mcp.mjs"]) copyFileSync(join(bundles, file), join(root, "lib", file));
   for (const script of RUNTIME_FILES) copyFileSync(join(core, script), join(root, script));
-  cpSync(join(cli, "skill"), join(root, "skill"), { recursive: true });
+  for (const folder of ["skill", "skills"]) cpSync(join(cli, folder), join(root, folder), { recursive: true });
   copyFileSync(join(cli, "scripts", "install.sh"), join(root, "install"));
   writeFileSync(join(root, "VERSION"), `${version}\n`);
   writeFileSync(

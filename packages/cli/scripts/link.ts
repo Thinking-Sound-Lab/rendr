@@ -14,9 +14,14 @@ const bin = join(home, ".local", "bin");
 
 const links: Array<{ label: string; link: string; target: string; when?: string }> = [
   { label: "rendr command", link: join(bin, "rendr"), target: join(cli, "src", "main.ts") },
-  { label: "Claude Code skill", link: join(home, ".claude", "skills", "rendr"), target: join(cli, "skill"), when: join(home, ".claude") },
-  { label: "Codex skill", link: join(home, ".codex", "skills", "rendr"), target: join(cli, "skill"), when: join(home, ".codex") },
 ];
+for (const tool of [".claude", ".codex"]) {
+  const dir = join(home, tool);
+  for (const name of ["rendr", "rendr-gpu", "rendr-animation"]) {
+    const target = name === "rendr" ? join(cli, "skill") : join(cli, "skills", name);
+    links.push({ label: name + " skill", link: join(dir, "skills", name), target, when: dir });
+  }
+}
 
 function isLink(path: string): boolean | undefined {
   try {

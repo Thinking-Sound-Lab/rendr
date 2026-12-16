@@ -1,3 +1,6 @@
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { isAbsolute } from "node:path";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -15,11 +18,32 @@ import {
   waitLeft,
   type CloudProjects,
   type MachineType,
+  type ProjectRun,
 } from "@rendr/core";
 
 import { BALANCE } from "./account.ts";
 import { failure, text } from "./result.ts";
 
+/** A finished preview may arrive on the original call or on a later status poll.
+ * Keep the local path for clients without image support and for full-size renders. */
+export async function projectResult(run: ProjectRun): Promise<CallToolResult> {
+  const result = text(formatProjectRun(run));
+  if (run.action !== "preview" || !run.done || !run.ok || !run.image) return result;
+  const limit = 2 * 1024 * 1024;
+  try {
+    await using file = await open(run.image, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const info = await file.stat();
+    if (!info.isFile() || info.size > limit) return result;
+    const data = Buffer.alloc(info.size);
+    const { bytesRead } = await file.read(data);
+    if (bytesRead === info.size && data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
+      result.content.push({ type: "image", mimeType: "image/png", data: data.toString("base64") });
+    }
+  } catch {
+    // The local file may have been moved after the download. Preserve the status report.
+  }
+  return result;
+}
 
 /** A GPU type the agent may name, for when AWS has none of the configured type free and the user picked another. */
 const MACHINE_INPUT = z
@@ -62,7 +86,7 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
     },
     async ({ projectId, runId }) => {
       try {
-        return text(formatProjectRun(await projects().follow(projectId, { runId, waitMs: 0 })));
+        return await projectResult(await projects().follow(projectId, { runId, waitMs: 0 }));
       } catch (error) {
         return failure(error);
       }
@@ -284,7 +308,7 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       title: "Render one preview frame of the cloud project",
       description:
         "Render one frame of the project's .blend to a PNG on the GPU, with the scene's own engine (Cycles at most 128 " +
-        "samples), and return the path it was downloaded to. The saved scene isn't changed. Refused while another run of " +
+        "samples), and return its local path plus an inline PNG up to 2 MiB. The saved scene isn't changed. Refused while another run of " +
         "the project is still going. " +
         MACHINE,
       inputSchema: {
@@ -299,7 +323,7 @@ export function registerProjectTools(server: McpServer, projects: () => CloudPro
       try {
         const cloud = projects();
         const started = await cloud.preview(projectId, frame, undefined, machine);
-        return text(formatProjectRun(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) })));
+        return await projectResult(await cloud.follow(started.projectId, { runId: started.runId, waitMs: waitLeft(began) }));
       } catch (error) {
         return failure(error);
       }

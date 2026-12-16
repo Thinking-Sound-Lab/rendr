@@ -12,7 +12,7 @@
     "cli:build": "node packages/cli/scripts/build.ts",
     "cli:release": "node packages/cli/scripts/release.ts",
     "mcp": "node packages/mcp/src/main.ts",
-    "server": "node packages/server/src/main.ts",
+    "server": "node --env-file-if-exists=packages/server/.env packages/server/src/main.ts",
     "server:build": "node packages/server/scripts/build.ts",
     "desktop": "pnpm --filter @rendr/desktop dev",
     "desktop:build": "pnpm --filter @rendr/desktop build",

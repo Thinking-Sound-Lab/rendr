@@ -11,6 +11,8 @@ import type { MachineState } from "../machine.ts";
 
 export const GPU_PATHS = {
   health: "/health",
+  audio: "/v1/production/audio",
+  voices: "/v1/production/voices",
   // Storage
   prepare: "/v1/storage/prepare",
   read: "/v1/storage/read",

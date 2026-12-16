@@ -8,6 +8,8 @@ import { RendrAccount } from "../account/sign-in.ts";
 import { LocalBlenderPacker } from "../blender/pack.ts";
 import { LocalBlenderScenes } from "../blender/scenes.ts";
 import { loadConfig, vcpuLimit, type RendrConfig } from "../config.ts";
+import { ProductionAudio } from "../production/audio.ts";
+import { Productions } from "../production/productions.ts";
 import { CloudProjects } from "../project/projects.ts";
 import { GpuTasks } from "../project/tasks.ts";
 import { RenderJobs } from "../render/jobs.ts";
@@ -34,6 +36,8 @@ export interface Gpu {
   jobs: RenderJobs;
   /** A cloud project: one .blend, built, previewed and rendered on one GPU machine. */
   projects: CloudProjects;
+  productions: Productions;
+  audio: ProductionAudio;
   /** Model runs and LoRA training on the GPU image. */
   tasks: GpuTasks;
 }
@@ -70,6 +74,8 @@ export function createGpu(config: RendrConfig = loadConfig(), options: GpuOption
       { machines, images, network, storage, alarm, packer: new LocalBlenderPacker(), times: new RenderTimesFile() },
       { machineType: config.machine, vcpuQuota: vcpuLimit(config), idleStopMinutes: config.idleStopMinutes },
     ),
+    productions: new Productions(storage),
+    audio: new ProductionAudio(api),
     projects: new CloudProjects(
       { machines, images, network, storage, alarm, scenes: new LocalBlenderScenes() },
       { machineType: config.machine, idleStopMinutes: config.idleStopMinutes, maxRunHours: config.maxRunHours, blenderVersion: config.cloudBlenderVersion },

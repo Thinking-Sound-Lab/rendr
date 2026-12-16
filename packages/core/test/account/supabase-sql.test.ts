@@ -532,3 +532,35 @@ test("a paid Dodo upgrade can restart the billing month without resetting usage 
     await db.close();
   }
 });
+
+test("legacy upgrade payloads still work and delayed upgrades carry reversals from the expiry gap", async () => {
+  const db = await database();
+  try {
+    const now = Date.now();
+    const at = (days: number) => new Date(now + days * 86400000).toISOString();
+    const initial = {
+      session: "checkout", subscriptionId: "sub", customerId: "customer", paymentId: "first", plan: "creator",
+      starts: at(-27), ends: at(3), totalCents: 1900, netCents: 1900, cancelling: false,
+    };
+    const pay = (data: object) => call(db, "public.apply_subscription_payment($1)", [JSON.stringify({ ...initial, ...data })]);
+    await call(db, "public.save_subscription_checkout($1,'checkout','creator','url')", [MIA]);
+    assert.equal(await pay({}), "credited");
+    const legacy = { session: null, paymentId: "upgrade", plan: "pro", totalCents: 3000, netCents: 3000 };
+    assert.equal(await pay({ ...legacy, isUpgrade: false }), "mismatch");
+    assert.equal(await pay(legacy), "credited");
+    assert.equal(await call(db, "public.charge_audio($1,5,'attempt',repeat('a',64))", [MIA]), "charged");
+    await db.query("update public.subscriptions set ends_at=$1", [at(-1)]);
+    const refund = () => call(db, "public.reverse_subscription_payment('first','refunded','half',950)", []);
+    assert.equal(await refund(), "applied");
+    await db.query("select public.refund_audio($1,'attempt')", [MIA]);
+    assert.equal(await call(db, "public.charge_audio($1,1,'expired',repeat('a',64))", [MIA]), "balance");
+    assert.equal(await pay({
+      session: null, paymentId: "second", plan: "studio", totalCents: 7000, netCents: 7000,
+      isUpgrade: true, starts: at(-2), ends: at(28),
+    }), "credited");
+    assert.equal(await refund(), "duplicate");
+    assert.equal(Number(await call(db, "(select remaining from public.subscriptions)", [])), 2800e6);
+  } finally {
+    await db.close();
+  }
+});

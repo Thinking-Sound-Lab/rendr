@@ -1,3 +1,10 @@
+/** Remote MCP clients may interpret a leading slash as an uninstalled command. */
+export function shortPrompt(idea: string): string {
+  return `Use Rendr to create a vertical 3D Short. ${idea} Ask before spending credits.`;
+}
+
+export const previewPrompt = "Use Rendr to estimate the cost of one preview frame from my Blender project. If you need local access to my .blend file, walk me through setup first. Ask before spending credits.";
+
 /** What the dashboard asks people to paste into their agent. It holds no secret: it's the same for everyone. */
 export function agentPrompt(origin: string): string {
   return `Set up Rendr for 3D animation and Blender rendering in this project.

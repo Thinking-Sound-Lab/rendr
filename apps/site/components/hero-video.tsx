@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { shortPrompt } from "../lib/prompt.ts";
 import { CopyButton } from "./copy-button";
 import { SHORTS } from "./renders";
 
@@ -79,7 +80,7 @@ export function HeroVideo() {
       <div className="sample-line">
         <div className="sample-top">
           <strong>Example prompt</strong>
-          <CopyButton key={film.video} text="Copy prompt" value={`Use Rendr to create a vertical 3D Short. ${film.prompt} Ask before spending credits.`} className="sample-copy" />
+          <CopyButton key={film.video} text="Copy prompt" value={shortPrompt(film.prompt)} className="sample-copy" />
         </div>
         <p>{film.prompt}</p>
       </div>

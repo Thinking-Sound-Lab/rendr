@@ -26,6 +26,12 @@ test("ending plans and disabled sales keep the current plan without offering upg
   }
 });
 
+test("a cancelled plan stays visible through its paid period without upgrades or a second checkout", () => {
+  const cancelled = { ...sub, status: "cancelled", credits: 25 } as const;
+  assert.deepEqual(planOptions(cancelled, true, 199), { current: cancelled, canChoose: false, upgrades: [] });
+  assert.deepEqual(planOptions(cancelled, true, 200), { current: undefined, canChoose: true, upgrades: [] });
+});
+
 test("only a confirmed end releases a subscription for another checkout", () => {
   const unavailable = { current: undefined, canChoose: false, upgrades: [] };
   assert.deepEqual(planOptions(sub, true, 200), unavailable);

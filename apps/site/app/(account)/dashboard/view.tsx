@@ -7,7 +7,8 @@ import { CopyButton } from "../../../components/copy-button";
 import { Mark } from "../../../components/mark";
 import { SHORTS, STILLS } from "../../../components/renders";
 import { SectionHead } from "../../../components/section-head";
-import { planOptions } from "../../../lib/plan-options";
+import { planOptions } from "../../../lib/plan-options.ts";
+import { previewPrompt, shortPrompt } from "../../../lib/prompt.ts";
 import { manageSubscription, revokeDevice, signOut, startTopUp } from "./actions";
 import { Notice } from "./notice";
 import "./dashboard.css";
@@ -68,20 +69,20 @@ const IDEAS: { title: string; art: string; text: ReactNode; prompt: string }[] =
   {
     title: "A narrated Short",
     art: SHORTS[0].poster,
-    text: "Turn a question into a 3D explainer with a voiceover and captions.",
-    prompt: `/rendr-animation ${SHORTS[0].prompt}`,
+    text: "Tell a 30-second mystery about what’s behind a bathroom mirror.",
+    prompt: shortPrompt(SHORTS[0].prompt),
   },
   {
     title: "A character story",
     art: SHORTS[1].poster,
     text: "Direct a backyard comedy from the first jump to the punchline.",
-    prompt: `/rendr-animation ${SHORTS[1].prompt}`,
+    prompt: shortPrompt(SHORTS[1].prompt),
   },
   {
     title: "A Blender render",
     art: STILLS.passing,
     text: "Start with a .blend file and check one frame before rendering the rest.",
-    prompt: "/rendr-gpu Check my .blend file and estimate a single preview frame. Ask me before starting the GPU.",
+    prompt: previewPrompt,
   },
 ];
 

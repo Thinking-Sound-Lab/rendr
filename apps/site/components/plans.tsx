@@ -1,7 +1,7 @@
 import { GPU_CREDITS, PLAN_IDS, PLANS, type Subscription } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { manageSubscription } from "../app/(account)/dashboard/actions";
-import { planOptions } from "../lib/plan-options";
+import { planOptions } from "../lib/plan-options.ts";
 import "./plans.css";
 
 export function Plans({ billing = false, current, selling = true }: {

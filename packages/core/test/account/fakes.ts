@@ -44,9 +44,11 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
   uploads = new Map<string, UploadRecord>();
   stored = new Map<string, number>();
   downloads = new Map<string, { day: string; bytes: number }>();
-  /** Audio charges not yet settled, by ref, and the ones confirmed. */
-  audioAttempts = new Map<string, { userId: string; digest: string; at: number; credits?: number; priceMicros: number }>();
-  audioPaid = new Set<string>();
+  /** Every audio charge by ref, kept once settled, as Postgres's ledgers do. `plan` when a plan's credits paid. */
+  audioCharges = new Map<string, {
+    userId: string; digest: string; at: number; outcome: "pending" | "paid" | "refunded"; priceMicros: number;
+    plan?: { credits: number; until: number };
+  }>();
 
   /** Counts and adds with no await in between, so it's one step, as Supabase's add_device_login is. */
   async addDeviceLogin(login: DeviceLogin, limit: { since: number; count: number }): Promise<"added" | "busy" | "code-taken"> {
@@ -125,29 +127,35 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
 
   async chargeAudio(userId: string, credits: number, priceMicros: number, ref: string, digest: string): Promise<"charged" | "balance" | "duplicate"> {
     const account = this.accounts.get(userId);
-    const sub = account?.subscription;
-    if (this.audioAttempts.has(ref) || this.audioPaid.has(ref)) return "duplicate";
-    if (!account || (sub ? sub.credits < credits : account.balanceMicros < priceMicros)) return "balance";
+    if (!account) return "balance";
+    if (this.audioCharges.has(ref)) return "duplicate";
+    const sub = account.subscription;
+    if (sub ? sub.credits < credits : account.balanceMicros < priceMicros) return "balance";
     if (sub) sub.credits -= credits;
     else this.#add({ userId, amountMicros: -priceMicros, kind: "audio", ref: `audio:${ref}`, createdAt: this.now() });
-    this.audioAttempts.set(ref, { userId, digest, at: this.now(), priceMicros, ...(sub && { credits }) });
+    this.audioCharges.set(ref, { userId, digest, at: this.now(), outcome: "pending", priceMicros, ...(sub && { plan: { credits, until: sub.until } }) });
     return "charged";
   }
 
-  async completeAudio(_userId: string, ref: string): Promise<boolean> {
-    if (this.audioAttempts.delete(ref)) this.audioPaid.add(ref);
-    return this.audioPaid.has(ref);
+  async completeAudio(userId: string, ref: string): Promise<boolean> {
+    const charge = this.audioCharges.get(ref);
+    if (charge?.userId !== userId) return false;
+    if (charge.outcome === "pending") charge.outcome = "paid";
+    return charge.outcome === "paid";
   }
 
   async pendingAudio(before: number): Promise<{ userId: string; ref: string; digest: string }[]> {
-    return [...this.audioAttempts].filter(([, one]) => one.at < before).map(([ref, { userId, digest }]) => ({ userId, ref, digest }));
+    return [...this.audioCharges].filter(([, one]) => one.outcome === "pending" && one.at < before).map(([ref, { userId, digest }]) => ({ userId, ref, digest }));
   }
 
   async refundAudio(userId: string, ref: string): Promise<void> {
-    const attempt = this.audioAttempts.get(ref);
-    if (!this.audioAttempts.delete(ref) || !attempt) return;
-    if (attempt.credits === undefined) this.#add({ userId, amountMicros: attempt.priceMicros, kind: "audio-refund", ref: `audio-refund:${ref}`, createdAt: this.now() });
-    else this.accounts.get(userId)!.subscription!.credits += attempt.credits;
+    const charge = this.audioCharges.get(ref);
+    if (charge?.userId !== userId || charge.outcome !== "pending") return;
+    charge.outcome = "refunded";
+    if (!charge.plan) return this.#add({ userId, amountMicros: charge.priceMicros, kind: "audio-refund", ref: `audio-refund:${ref}`, createdAt: this.now() });
+    // Credits go back only to the billing period they came from.
+    const sub = this.accounts.get(userId)?.subscription;
+    if (sub?.until === charge.plan.until) sub.credits += charge.plan.credits;
   }
 
   async addTopUp(topUp: Pick<TopUp, "id" | "userId" | "amountMicros" | "createdAt">): Promise<void> {

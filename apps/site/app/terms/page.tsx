@@ -37,7 +37,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="December 10, 2026"
+      updated="December 16, 2026"
       contents={contents}
       summary={
         <p>

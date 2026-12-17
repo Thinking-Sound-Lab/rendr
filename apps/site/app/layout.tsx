@@ -35,6 +35,8 @@ export async function generateMetadata(): Promise<Metadata> {
     referrer: "strict-origin",
     title: "Rendr · 3D animation and cloud rendering",
     description: "Make a 3D Short with Claude or Codex, or render your own Blender projects on cloud GPUs.",
+    // Google Search Console's ownership check: <meta name="google-site-verification" content="…">.
+    verification: { google: "f7sQfI1jwQae2bBIVaZn9AhEmKfjKB1u36m4-INOWHQ" },
   };
 }
 

@@ -211,10 +211,19 @@ test("a file that fails to go up stops the upload and says the others are kept",
   const w = world();
   const projectId = await readyProject(w);
   const root = folderWith({ "a.png": "A", "b.png": "B", "c.png": "C", "d.png": "D", "e.png": "E" });
+  // Files go up FILES_AT_ONCE at a time and a failure cancels the ones still going, so e.png fails only once the
+  // other four are sent: otherwise which of them are kept depends on how fast each one's hash is read.
   const upload = w.storage.upload.bind(w.storage);
+  let othersSent!: () => void;
+  const allOthersSent = new Promise<void>((resolve) => (othersSent = resolve));
+  let sent = 0;
   w.storage.upload = async (key, file, options) => {
-    if (key.endsWith("e.png")) throw new CloudError("permission", "AWS refused to upload to S3.");
-    return upload(key, file, options);
+    if (key.endsWith("e.png")) {
+      await allOthersSent;
+      throw new CloudError("permission", "AWS refused to upload to S3.");
+    }
+    await upload(key, file, options);
+    if (++sent === 4) othersSent();
   };
   await assert.rejects(
     w.projects.upload(projectId, root),

@@ -58,7 +58,7 @@ export default function TermsPage() {
       <Section id="account" title="2. Your account">
         <ul>
           <li>You must be at least 18 years old, and able to make a binding agreement, to use rendr.</li>
-          <li>Use an email address you control: it&apos;s how you sign in and how we reach you.</li>
+          <li>Sign in with a Google account you control. We use its email address to reach you.</li>
           <li>
             You&apos;re responsible for everything done with your account, including by every rendr command you sign in. Keep your devices secure,
             and sign out any you no longer use from the dashboard&apos;s Devices tab.

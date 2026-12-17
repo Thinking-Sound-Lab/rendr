@@ -49,7 +49,7 @@ export default function PrivacyPage() {
       <Section id="collect" title="2. What we collect">
         <ul>
           <li>
-            <b>Your account.</b> Your email address. If you sign in with Google, the name and email Google shares with us.
+            <b>Your account.</b> Your email address and the name Google shares with us when you sign in.
           </li>
           <li>
             <b>Signed-in devices.</b> For each rendr command you sign in: the name it gives itself, when it signed in and was last used, and the
@@ -103,7 +103,7 @@ export default function PrivacyPage() {
             To keep rendr and its customers safe: for example, a one-click sign-in approval works only from the network the sign-in came from,
             and we limit how many sign-ins one network can start.
           </li>
-          <li>To send emails you need, such as sign-in links and notice of important changes. We don&apos;t send marketing email.</li>
+          <li>To notify you of important changes to your account or the service. We don&apos;t send marketing email.</li>
           <li>To meet our legal, tax and accounting obligations.</li>
         </ul>
         <p>We don&apos;t sell your information, use it for advertising, or use your files to train AI models.</p>

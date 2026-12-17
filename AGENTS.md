@@ -152,8 +152,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   role (scoped by the session tag `rendr-user` and to rendr's VPC), the Fargate service and its load balancer, and the
   two secrets. See its README; deploying costs money, so ask first.
 - `apps/site`: rendr's website (Next.js on Vercel), which is also the API the command calls (`app/api/`, thin
-  wrappers over `core/src/account/routes.ts`). People sign in with Supabase Auth (email link, Google when
-  `RENDR_GOOGLE_SIGN_IN=on`); `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The home
+  wrappers over `core/src/account/routes.ts`). People sign in or create an account with Google through Supabase Auth.
+  `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The home
   page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
   Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
   approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default

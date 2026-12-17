@@ -225,10 +225,6 @@ html:has(.app-root) body {
   color: var(--bad);
 }
 
-.message-good .icon {
-  color: var(--good);
-}
-
 /* Sign-in and approving the rendr command */
 
 .auth {
@@ -303,11 +299,16 @@ html:has(.app-root) body {
   gap: 12px;
 }
 
-.auth-rule {
-  height: 1px;
-  margin: 8px 0;
-  border: 0;
-  background: var(--border-1);
+.google-sign-in {
+  height: 44px;
+  gap: 10px;
+  background: #fff;
+  color: #1f1f1f;
+  font-size: 15px;
+}
+
+.google-sign-in:hover {
+  background: #eee;
 }
 
 .auth-foot {

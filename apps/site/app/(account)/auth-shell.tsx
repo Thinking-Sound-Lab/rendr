@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 
 import { Mark } from "../../components/mark";
+import { cubeArt } from "./cube-art.ts";
 import { Icon } from "./icons";
 
 /**
- * Sign-in and approving the rendr command: one narrow column on the left, centred, and a dithered panel on the right
+ * Sign-in and approving the rendr command: one narrow column on the left, centred, and the ASCII mascot on the right
  * (hidden on phones).
  */
 export function AuthShell({ title, children }: { title: string; children: ReactNode }) {
@@ -22,7 +23,9 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
           {children}
         </div>
       </main>
-      <div className="auth-art dither" aria-hidden="true" />
+      <div className="auth-art" aria-hidden="true">
+        <pre>{cubeArt}</pre>
+      </div>
     </div>
   );
 }

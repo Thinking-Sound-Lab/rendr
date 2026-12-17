@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 
 /**
- * This site's address, for links that leave it (sign-in emails, the agent prompt, the rendr command's approval
+ * This site's address, for links that leave it (the Google sign-in callback, the agent prompt, the rendr command's approval
  * link). Only ever from settings rendr or Vercel set, never from the request in production, where its Host
  * header could be anyone's: RENDR_SITE_URL, else Vercel's own address for the deployment. In development, the
  * request's host.

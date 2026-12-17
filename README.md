@@ -222,6 +222,29 @@ Run `rendr audio voices` to list enabled styles. For a local check, use `rendr a
 3. MCP render tools, so agents can start and track renders.
 4. Desktop app: render queue, gallery, credits, and handing work between Claude Code and Codex.
 
+## Website sign-in
+
+Google handles both sign-up and sign-in through Supabase Auth. Existing users should choose
+the Google account with the same email address they used for rendr so Supabase can
+[link their identities](https://supabase.com/docs/guides/auth/auth-identity-linking).
+
+Before deploying the Google-only site, configure each hosted Supabase project separately.
+The release workflow applies database migrations only, leaving hosted Auth settings unchanged.
+
+1. Create a [Google web OAuth client](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
+   Register the callback shown by Supabase, typically `https://<project-ref>.supabase.co/auth/v1/callback`,
+   as the authorized redirect URI. Enter the client ID and secret in Supabase Auth's Google provider and enable it.
+2. Keep new user signups enabled. In Supabase Auth URL Configuration, set the Site URL to the site's
+   origin and allow `https://<site-host>/auth/callback?next=**` for the return to rendr.
+3. Check a new sign-up and a returning user's dashboard and device approval before disabling
+   the Email provider in Supabase. Users without a matching Google address need an account
+   migration plan before the switch.
+
+For local Supabase, export `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and
+`SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before starting the stack. Register
+`http://127.0.0.1:54321/auth/v1/callback` in Google and use `http://localhost:3000`
+for the website. Google credentials belong to Supabase, never the browser.
+
 ## Monthly subscriptions
 
 The site switches new purchases from top-ups to monthly plans when `RENDR_SUBSCRIPTIONS=on`.

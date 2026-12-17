@@ -1,6 +1,6 @@
 /*
  * Sign-in and approving the rendr command, in the dark app's look: near-black panels with hairline borders, small
- * type, dithered dots for texture (.auth: a column and a dithered panel). The dashboard is drawn like the home page, in
+ * type, and an ASCII illustration on the right. The dashboard is drawn like the home page, in
  * dashboard/dashboard.css.
  */
 
@@ -51,36 +51,6 @@ html:has(.app-root) body {
 
 .app-root .icon {
   flex: none;
-}
-
-/* Dithered dots: a soft gradient printed in dots, densest at the top. */
-.dither {
-  position: relative;
-  overflow: hidden;
-}
-
-.dither::before,
-.dither::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.dither::before {
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0.75px, transparent 1px);
-  background-size: 4px 4px;
-  -webkit-mask-image: radial-gradient(90% 75% at 60% 0%, #000 0%, rgba(0, 0, 0, 0.55) 40%, transparent 72%);
-  mask-image: radial-gradient(90% 75% at 60% 0%, #000 0%, rgba(0, 0, 0, 0.55) 40%, transparent 72%);
-}
-
-.dither::after {
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.11) 0.8px, transparent 1.1px);
-  background-size: 8px 8px;
-  -webkit-mask-image: linear-gradient(to top, #000, transparent 55%), linear-gradient(to right, #000, transparent 40%);
-  mask-image: linear-gradient(to top, #000, transparent 55%), linear-gradient(to right, #000, transparent 40%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
 }
 
 /* Controls */
@@ -225,10 +195,6 @@ html:has(.app-root) body {
   color: var(--bad);
 }
 
-.message-good .icon {
-  color: var(--good);
-}
-
 /* Sign-in and approving the rendr command */
 
 .auth {
@@ -303,11 +269,16 @@ html:has(.app-root) body {
   gap: 12px;
 }
 
-.auth-rule {
-  height: 1px;
-  margin: 8px 0;
-  border: 0;
-  background: var(--border-1);
+.google-sign-in {
+  height: 44px;
+  gap: 10px;
+  background: #fff;
+  color: #1f1f1f;
+  font-size: 15px;
+}
+
+.google-sign-in:hover {
+  background: #eee;
 }
 
 .auth-foot {
@@ -326,10 +297,24 @@ html:has(.app-root) body {
 }
 
 .auth-art {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  overflow: hidden;
   margin: 8px;
   border: 1px solid var(--border-1);
   border-radius: 12px;
-  background: var(--panel);
+  background: #101010;
+  color: #fff;
+  user-select: none;
+}
+
+/* Scale the entire character grid as a unit, including on short landscape displays. */
+.auth-art pre {
+  margin: 0;
+  font: 650 min(1.55cqw, 1.48cqh) / 1 var(--mono);
+  font-variant-ligatures: none;
+  white-space: pre;
 }
 
 .user-code {

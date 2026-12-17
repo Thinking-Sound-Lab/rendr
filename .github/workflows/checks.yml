@@ -53,6 +53,9 @@ jobs:
           # The build needs an address for links; the deploy sets the real one.
           RENDR_SITE_URL: https://rendr.example
 
+      - name: Test Google sign-in against the built website
+        run: pnpm --filter @rendr/site test:auth
+
       - name: Synthesize the AWS stacks
         # Production's settings (packages/infra/production.json) name everything, so nothing is looked up in AWS.
         run: pnpm --filter @rendr/infra exec cdk synth -c config=production --quiet

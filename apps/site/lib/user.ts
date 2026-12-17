@@ -3,7 +3,7 @@ import { createClient } from "./supabase/server";
 export interface SignedInUser {
   id: string;
   email: string;
-  /** The name their sign-in gave, if any (Google's; an email sign-in has none). */
+  /** The name provided by Google, if available. */
   name?: string;
 }
 

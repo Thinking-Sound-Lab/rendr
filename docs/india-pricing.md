@@ -60,9 +60,12 @@ dollar price to every other. Adaptive Currency is off in rendr's Dodo account, s
 
 rendr adds three small things:
 
-1. **What the Billing page shows.** Rupee prices if Vercel places the visitor in India (`x-vercel-ip-country`,
-   `visitorCountry` in `apps/site/lib/site.ts`), dollars otherwise. It's only for showing: the checkout charges by
-   billing address, so an Indian customer on a VPN still pays in rupees.
+1. **What the website shows.** Rupee prices if Vercel places the visitor in India (`x-vercel-ip-country`,
+   `visitorCurrency` in `apps/site/lib/currency.ts`), dollars otherwise, on the home page and the dashboard alike.
+   The home page is built once per currency (`app/home/[currency]`), and `middleware.ts` serves each visitor theirs
+   at `/`, from Vercel's cache, as Vercel's own power-parity-pricing example does. Search engines and `/llms.txt` get
+   both currencies. It's only for showing: the checkout charges by billing address, so an Indian customer on a VPN
+   still pays in rupees.
 2. **The payment check.** Credits depend on what was paid (400 credits for $19, 300 for ₹849), so the webhook credits
    only a price rendr sells: dollars at the dollar price, or rupees at the rupee price. A billing address is whatever
    the buyer types, so a rupee payment also needs an Indian billing address and, if by card, a card issued in India
@@ -103,6 +106,4 @@ Also:
 ## Left out for now
 
 - **Rupee top-ups** (prepaid dollars bought in rupees). Plans are what's sold while `RENDR_SUBSCRIPTIONS` is on.
-- **Rupee prices on the home page.** It's the same page for everyone and stays in dollars. Indian visitors see rupees
-  in Billing.
 - **A ₹499 plan.** The fixed part of the payment fee eats a small plan; try it later as an annual plan.

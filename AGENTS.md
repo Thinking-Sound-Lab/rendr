@@ -167,7 +167,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
   `safeNext` keeps people on the site. Top-ups: the dashboard starts a Dodo checkout (`lib/dodo.ts`, the Pay What You Want product with rendr's amount),
   and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`). Error codes, never messages, go in
-  the dashboard's address. The home page's GPU prices are core's catalog `usdPerHour`, the price the server meters with
+  the dashboard's address. The home page is built once per currency (`app/home/[currency]`), and `middleware.ts`
+  serves each visitor theirs at `/` (`lib/currency.ts`). Its GPU prices are core's catalog `usdPerHour`, the price the server meters with
   (`components/prices.tsx`), and its pictures are renders made on rendr (`public/renders/`, named in
   `components/renders.ts`): the hero loops a muted train video, which stays still for people who ask for less motion. It sells cloud GPUs, with Blender ready and open-source models "coming soon"
   (`components/features.tsx`, `questions.tsx`) until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
@@ -247,8 +248,8 @@ stay in step.
   `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
   Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by
   `pnpm --filter @rendr/site dodo:india`), and Dodo picks the currency from the checkout's billing address (Adaptive
-  Currency stays off, so nothing is converted). The website only shows rupees to visitors Vercel places in India
-  (`currencyFor`), and credits a payment only at a price it sells: dollars, or rupees with an Indian billing address
+  Currency stays off, so nothing is converted). The website shows rupees, on the home page and the dashboard, only to visitors Vercel places
+  in India (`visitorCurrency`), and credits a payment only at a price it sells: dollars, or rupees with an Indian billing address
   and, if by card, an Indian card. A subscription keeps its first payment's currency for renewals and upgrades.
 - The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as
   narrow, validated IPC calls in `shared/api.ts`, never by exposing Node to the window.

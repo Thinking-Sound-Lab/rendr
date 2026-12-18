@@ -6,14 +6,6 @@ export function subscriptionsEnabled() {
 }
 
 /**
- * The prices to show a visitor: rupees if Vercel places them in India, dollars elsewhere. Only for showing: Dodo
- * decides what a checkout charges, from its billing address.
- */
-export function currencyFor(country: string | undefined): Currency {
-  return country === "IN" ? "INR" : "USD";
-}
-
-/**
  * Each plan's one Dodo product, priced in dollars, with a localized price for India in rupees (pricing mode by_country,
  * set by `pnpm --filter @rendr/site dodo:india`). Dodo charges rupees to a checkout billed to India, and dollars to
  * every other: adaptive currency is off in rendr's Dodo account, so nothing is converted.

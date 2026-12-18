@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PaidPeriod, Subscription } from "@rendr/core/account";
-import { currencyFor, subscriptions } from "../lib/subscriptions.ts";
+import { subscriptions } from "../lib/subscriptions.ts";
 import { toPaymentEvent } from "../lib/dodo-events.ts";
 
 Object.assign(process.env, {
@@ -114,11 +114,6 @@ test("upgrade charges the price difference and waits for the payment webhook", a
   assert.equal(grants.at(0)?.isUpgrade, true);
   assert.equal(grants.at(0)?.ends, end);
   assert.equal(grants.at(0)?.netCents, 3000);
-});
-
-test("only visitors in India are shown rupees", () => {
-  assert.equal(currencyFor("IN"), "INR");
-  for (const country of ["US", "GB", "NP", undefined]) assert.equal(currencyFor(country), "USD");
 });
 
 test("rupee plans are credited only when paid from India, at the rupee price", async () => {

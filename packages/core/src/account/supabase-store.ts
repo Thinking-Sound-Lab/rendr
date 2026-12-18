@@ -322,6 +322,14 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return check(await this.#db.rpc("mcp_identity", { p_hash: hash, p_resource: resource }), "verify an MCP connection");
   }
 
+  /** The account behind a remote MCP access token, and the name its client registered with. */
+  async mcpConnection(hash: string, resource: string): Promise<{ userId: string; clientName: string } | null> {
+    const rows = check(await this.#db.rpc("mcp_connection", { p_hash: hash, p_resource: resource }), "verify an MCP connection") as
+      { user_id: string; client_name: string }[] | null;
+    const row = rows?.[0];
+    return row ? { userId: row.user_id, clientName: row.client_name } : null;
+  }
+
   async pruneMcpConnections(): Promise<void> {
     check(await this.#db.rpc("prune_mcp_connections"), "prune expired MCP connections");
   }
@@ -340,6 +348,15 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
 
   async applyPeriod(payment: PaidPeriod): Promise<string> {
     return check(await this.#db.rpc("apply_subscription_payment", { p: payment }), "apply a subscription payment");
+  }
+
+  /** The account a subscription belongs to, once its first payment is applied. */
+  async subscriptionOwner(subscriptionId: string): Promise<string | undefined> {
+    const row = check(
+      await this.#db.from("subscriptions").select("user_id").eq("subscription_id", subscriptionId).maybeSingle<{ user_id: string }>(),
+      "find a subscription's account",
+    );
+    return row?.user_id;
   }
 
   async syncSubscription(id: string, status: string, cancelling: boolean) {

@@ -39,6 +39,10 @@ export interface ServerSettings {
   port: number;
   /** The release this server is (the vX.Y.Z tag without the v), set by the deploy. RENDR_VERSION, default "dev" */
   version: string;
+  /** PostHog's project API key (phc_…) for usage analytics; unset sends none. POSTHOG_API_KEY */
+  posthogApiKey?: string;
+  /** PostHog's ingestion address, https://us.i.posthog.com unless set (https://eu.i.posthog.com for its EU region). POSTHOG_HOST */
+  posthogHost?: string;
 }
 
 const GB = 1024 ** 3;
@@ -115,5 +119,7 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): ServerSettin
     downloadBytesPerDay: number(env, "RENDR_DOWNLOAD_GB_PER_DAY", 50) * GB,
     port: number(env, "PORT", 8080),
     version: env.RENDR_VERSION || "dev",
+    posthogApiKey: env.POSTHOG_API_KEY || undefined,
+    posthogHost: env.POSTHOG_HOST || undefined,
   };
 }

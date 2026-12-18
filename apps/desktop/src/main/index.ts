@@ -72,6 +72,8 @@ registerChatIpc(chats, pathReady);
 registerAccountsIpc(chats, pathReady);
 // In the app's own data folder, so the self-test's throwaway profile never sees the user's chats.
 registerHistoryIpc(new ChatHistory(join(app.getPath("userData"), "chats")), images);
+// The app's own GPU calls, and the rendr MCP servers its agents start, say they come from the app (rendr-client header).
+process.env.RENDR_SURFACE ??= "app";
 registerGpuIpc(() => createGpu().service);
 
 function openWindow({ show }: { show: boolean }): BrowserWindow {

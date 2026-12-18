@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { ApiKeys, CloudError, createGpu, DEFAULT_CONFIG, GPU_PATHS, GpuApi, ProductionAudio, RendrStorage, STORAGE_PROXY_ADDRESS } from "@rendr/core";
+import { ApiKeys, CloudError, createGpu, DEFAULT_CONFIG, GPU_PATHS, GpuApi, ProductionAudio, RendrStorage, STORAGE_PROXY_ADDRESS, type AnalyticsEvent } from "@rendr/core";
 
 import { MemoryAccountStore } from "../../core/test/account/fakes.ts";
 import { FakeClock } from "../../core/test/cloud/fakes.ts";
@@ -38,7 +38,8 @@ async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audi
   store.now = () => clock.now();
   const cloud = new FakeCloud(clock);
   const settings = audioFetch ? { ...SETTINGS, elevenLabs: { apiKey: "private-rendr-test-key", voiceId: "RendrVoice", voices }, audioDailyLimit } : SETTINGS;
-  const server = createGpuServer({ store, cloud, clock, settings, audioFetch, log: () => {} });
+  const events: AnalyticsEvent[] = [];
+  const server = createGpuServer({ store, cloud, clock, settings, audioFetch, log: () => {}, analytics: { capture: async (event) => void events.push(event) } });
   store.accounts.set(MIA, { userId: MIA, email: "mia@example.com", balanceMicros });
   const { token } = await new ApiKeys({ store, clock }).create(MIA, "rendr on test");
   let failPart: number | undefined;
@@ -60,7 +61,7 @@ async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audi
   const gpu = createGpu({ ...DEFAULT_CONFIG, gpuUrl: SETTINGS.publicUrl, machine: "g6.xlarge" }, { account, fetch: fetchFn });
   const api = new GpuApi({ gpuUrl: SETTINGS.publicUrl, account, fetch: fetchFn });
   const storage = new RendrStorage(api, fetchFn);
-  return { clock, store, cloud, server, gpu, storage, api, settings, parts, failNextPart: (number: number) => (failPart = number) };
+  return { clock, store, cloud, server, gpu, storage, api, settings, parts, events, failNextPart: (number: number) => (failPart = number) };
 }
 
 test("a project starts on the server: its records in the customer's folder, its machine tagged and alarmed", async () => {
@@ -218,7 +219,7 @@ test("Rendr audio fails closed and keeps provider authentication errors separate
 
 test("post-production generates effects and music, sharing a daily allowance across midnight retries", async () => {
   const attempts: string[] = [];
-  const { api, clock, gpu, settings, store } = await world(1_000_000, async (input, init) => {
+  const { api, clock, events, gpu, settings, store } = await world(1_000_000, async (input, init) => {
     attempts.push(new URL(new Request(input, init).url).pathname);
     return attempts.length === 1 ? new Response(null, { status: 503 }) : new Response("ID3music");
   }, 1);
@@ -251,6 +252,9 @@ test("post-production generates effects and music, sharing a daily allowance acr
   settings.elevenLabs!.voiceId = "ThirdNarrator";
   assert.deepEqual(await api.call(GPU_PATHS.audio, click), sound);
   assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music", "/v1/sound-generation"]);
+  const made = new Map(events.filter((one) => one.event === "audio generated").map((one) => [`${one.id} ${one.at}`, one.properties!.kind]));
+  assert.deepEqual([...made.values()], ["music", "effect"],
+    "only new, paid clips count, once each in PostHog (one id and time per charge): not the failed one, nor a saved clip handed back");
   assert.deepEqual(store.entries.map((entry) => [entry.kind, entry.amountMicros]), [
     ["audio", -20_000], ["audio-refund", 20_000], ["audio", -120_000], ["audio", -20_000],
   ], "a prepaid customer pays for each clip delivered, once");
@@ -401,7 +405,7 @@ test("a rejected debit leaves the last daily slot and immediate retry available"
 });
 
 test("a replacement server refunds missing audio and confirms only the saved take after a lost acknowledgement", async () => {
-  const { api, gpu, store, cloud, clock, settings } = await world(0, async () => Response.json({
+  const { api, gpu, store, cloud, clock, settings, events } = await world(0, async () => Response.json({
     audio_base64: Buffer.from("ID3voice").toString("base64"),
     alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
   }));
@@ -440,7 +444,7 @@ test("a replacement server refunds missing audio and confirms only the saved tak
   const [ref, digest] = [...pending][0]!;
   pending.set("earlier", digest);
   pending.set("interrupted", "0".repeat(64));
-  const replacement = createGpuServer({ store, cloud, clock, settings, log: () => {} });
+  const replacement = createGpuServer({ store, cloud, clock, settings, log: () => {}, analytics: { capture: async (event) => void events.push(event) } });
   online = true;
   await replacement.audio.recover();
   assert.equal(pending.size, 3, "live requests are left alone");
@@ -451,7 +455,15 @@ test("a replacement server refunds missing audio and confirms only the saved tak
   assert.deepEqual(refunded, ["earlier", "interrupted"]);
   const replay = await replacement.audio.generate(MIA, request);
   assert.equal("chargeRef" in replay, false);
+  assert.equal("chargedAt" in replay, false);
   assert.deepEqual(await api.call(GPU_PATHS.audio, request), replay);
+  const made = events.filter((one) => one.event === "audio generated");
+  assert.ok(made.length >= 1, "the clip recovery confirmed is counted");
+  assert.deepEqual(new Set(made.map((one) => `${one.id} ${one.at} ${one.properties!.kind}`)), new Set([`${made[0]!.id} ${started} narration`]),
+    "every report of it is the same event, at the time it was charged");
+  clock.time += 3_600_000;
+  await api.call(GPU_PATHS.audio, request);
+  assert.equal(events.filter((one) => one.event === "audio generated").length, made.length, "a later replay isn't reported");
 });
 
 test("recovery during a slow storage write fences the refunded clip on both delivery and replay", async () => {
@@ -526,9 +538,9 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
   const token = "rma_" + randomBytes(32).toString("base64url");
   const other = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4c";
   let user: string | null = MIA;
-  Object.assign(store, { async mcpIdentity(hash: string, resource: string) {
+  Object.assign(store, { async mcpConnection(hash: string, resource: string) {
     assert.equal(resource, SETTINGS.siteUrl + "/mcp");
-    return hash === createHash("sha256").update(token).digest("hex") ? user : null;
+    return hash === createHash("sha256").update(token).digest("hex") && user ? { userId: user, clientName: "Test client" } : null;
   } });
   const post = (method: string, params = {}, auth = token, origin = SETTINGS.siteUrl) =>
     server.handle(new Request(SETTINGS.publicUrl + "/mcp", {

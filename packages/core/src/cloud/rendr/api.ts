@@ -1,4 +1,5 @@
 import { LATEST_HEADER, VERSION_HEADER } from "../../account/versions.ts";
+import { CLIENT_HEADER, clientHeader } from "../../analytics/agent.ts";
 import { systemClock, type Clock } from "../clock.ts";
 import { CloudError, type CloudErrorCode } from "../errors.ts";
 
@@ -102,6 +103,8 @@ export class GpuApi {
         headers: {
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
+          // Which surface and agent are calling, for the server's usage counts (analytics/agent.ts).
+          [CLIENT_HEADER]: clientHeader(),
           ...(this.#clientVersion ? { [VERSION_HEADER]: this.#clientVersion, "user-agent": `rendr/${this.#clientVersion}` } : {}),
         },
         body: JSON.stringify(body ?? {}),

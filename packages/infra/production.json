@@ -11,5 +11,6 @@
   "githubRepository": "Thinking-Sound-Lab/rendr",
   "githubEnvironment": "production",
   "githubSubjectPrefix": "repo:Thinking-Sound-Lab@230501294/rendr@1462871091",
-  "githubOidcProviderArn": "arn:aws:iam::244836489506:oidc-provider/token.actions.githubusercontent.com"
+  "githubOidcProviderArn": "arn:aws:iam::244836489506:oidc-provider/token.actions.githubusercontent.com",
+  "posthogApiKey": "phc_q9Ru6a7G69GP2C6WzfowDzpyVUgTPSJGpFTAWi3xDcg4"
 }

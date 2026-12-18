@@ -49,6 +49,8 @@ export class Usage {
     this.#send({
       event: EVENTS.clientActive,
       userId: uid,
+      // The same id from both of the server's tasks within one clock hour, so PostHog keeps one.
+      id: eventId(EVENTS.clientActive, uid, client.surface, client.agent, String(Math.floor(now / ACTIVE_EVERY_MS))),
       properties: { surface: client.surface, agent: client.agent, uses_agent: agentic, ...(version ? { rendr_version: version } : {}) },
       set: {
         last_surface: client.surface,
@@ -102,9 +104,13 @@ export class Usage {
     });
   }
 
-  audio(uid: string, body: Record<string, unknown>, client: ClientInfo): void {
+  /** A new clip, once per charge (`ref`): a saved clip handed back again isn't counted. */
+  audio(uid: string, body: Record<string, unknown>, client: ClientInfo, ref: string): void {
     const kind = typeof body.kind === "string" && AUDIO_KINDS.has(body.kind) ? body.kind : "unknown";
-    this.#send({ event: EVENTS.audioGenerated, userId: uid, properties: { kind, surface: client.surface, agent: client.agent } });
+    this.#send({
+      event: EVENTS.audioGenerated, userId: uid, id: eventId(EVENTS.audioGenerated, ref),
+      properties: { kind, surface: client.surface, agent: client.agent },
+    });
   }
 
   mcpTool(uid: string, tool: string, client: ClientInfo): void {

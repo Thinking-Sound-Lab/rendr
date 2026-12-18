@@ -27,17 +27,19 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
     const signedIn = await currentUser();
     if (!signedIn || signedIn.id !== userId) redirect("/dashboard");
     const approved = form.get("choice") === "allow";
+    if (approved) await accountStore().saveAccount(userId, signedIn.email);
+    const auth = await authorization();
+    const target = await auth.decide(new URLSearchParams(request), userId, approved);
     if (approved) {
-      await accountStore().saveAccount(userId, signedIn.email);
       // An agent (Claude, ChatGPT, Cursor…) connected to rendr's remote MCP server; the name is the one it registered.
+      // Sent only once its grant is saved, so a failed approval isn't counted.
       await track({
         event: EVENTS.agentConnected, userId,
         properties: { client, via: "remote-mcp" },
         set: { uses_agent: true, last_mcp_client: client },
       });
     }
-    const auth = await authorization();
-    redirect(await auth.decide(new URLSearchParams(request), userId, approved));
+    redirect(target);
   }
 
   return <AuthShell title="Connect to Rendr?">

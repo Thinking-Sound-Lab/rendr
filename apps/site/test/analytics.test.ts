@@ -43,8 +43,15 @@ test("analytics passes a dropped event on", () => {
 
 test("analytics forwards to PostHog's region", () => {
   assert.deepEqual(postHogUpstream(), { ingest: "https://us.i.posthog.com", assets: "https://us-assets.i.posthog.com" });
-  assert.deepEqual(postHogUpstream("https://eu.i.posthog.com/"), {
+  assert.deepEqual(postHogUpstream(" https://eu.i.posthog.com/ "), {
     ingest: "https://eu.i.posthog.com",
     assets: "https://eu-assets.i.posthog.com",
   });
+  assert.deepEqual(postHogUpstream(""), postHogUpstream());
+});
+
+test("analytics skips forwarding to a bad PostHog address instead of breaking the build", () => {
+  for (const host of ["http://us.i.posthog.com", "us.i.posthog.com", "https://us.i.posthog.com/path", "https://a b"]) {
+    assert.equal(postHogUpstream(host), undefined, host);
+  }
 });

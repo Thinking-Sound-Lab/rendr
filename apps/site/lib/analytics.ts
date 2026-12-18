@@ -31,8 +31,13 @@ export function pageOnly(event: CaptureResult | null): CaptureResult | null {
   };
 }
 
-/** Where the site's /ingest path forwards PostHog's requests, so ad blockers that drop posthog.com don't drop visits. */
-export function postHogUpstream(host = "https://us.i.posthog.com"): { ingest: string; assets: string } {
-  const ingest = host.replace(/\/+$/, "");
-  return { ingest, assets: ingest.replace(/^https:\/\/(us|eu)\.i\./, "https://$1-assets.i.") };
+/**
+ * Where the site's /ingest path forwards PostHog's requests, so ad blockers that drop posthog.com don't drop visits.
+ * POSTHOG_HOST is read as the server's analytics reads it (trimmed, https only); a bad one gives undefined, and the
+ * site then builds without the forwarding rather than not at all.
+ */
+export function postHogUpstream(host?: string): { ingest: string; assets: string } | undefined {
+  const ingest = (host?.trim() || "https://us.i.posthog.com").replace(/\/+$/, "");
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(ingest)) return undefined;
+  return { ingest, assets: ingest.replace(/^https:\/\/(us|eu)\.i\./i, "https://$1-assets.i.") };
 }

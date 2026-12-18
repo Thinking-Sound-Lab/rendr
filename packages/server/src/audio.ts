@@ -66,7 +66,8 @@ export class ManagedAudio {
     return result;
   }
 
-  async generate(uid: string, body: Record<string, unknown>): Promise<AudioResult> {
+  /** `generated` hears of a new, paid clip (its charge's ref), not a saved one handed back again. */
+  async generate(uid: string, body: Record<string, unknown>, generated?: (ref: string) => void): Promise<AudioResult> {
     const { storage, store, clock, dailyLimit } = this.#deps;
     const request = audioRequest(body);
     const config = this.#config();
@@ -139,6 +140,7 @@ export class ManagedAudio {
       if (!(await store.completeAudio(uid, ref))) {
         throw new CloudError("scene-not-ready", "This audio reservation was refunded. Retry this clip.");
       }
+      generated?.(ref);
       return label(saved);
     }
     // A concurrent request published the same take. Only its winner is billable.

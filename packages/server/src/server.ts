@@ -73,7 +73,9 @@ export type GpuServerSettings = Pick<
 
 export interface GpuServerDeps {
   audioFetch?: typeof fetch;
-  store: AccountStore & MachineStore & { mcpIdentity?(hash: string, resource: string): Promise<string | null> };
+  store: AccountStore & MachineStore & {
+    mcpConnection?(hash: string, resource: string): Promise<{ userId: string; clientName: string } | null>;
+  };
   cloud: ServerCloud;
   clock: Clock;
   settings: GpuServerSettings;
@@ -108,7 +110,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log,
     ended: (row, reason, at) => usage.machineStopped(row, reason, at),
   });
-  /** The agent each remote MCP customer last connected with, from its MCP handshake. */
+  /** The agent each remote MCP connection (its token's SHA-256) named in its handshake, on this task. */
   const mcpAgents = new Map<string, string>();
   const authenticated = new Map<string, { key: ApiKey; at: number }>();
   /** Each key's request allowance: tokens left, refilled at REQUESTS_PER_SECOND up to REQUEST_BURST. */
@@ -160,9 +162,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
       case GPU_PATHS.voices:
         return audio.voices();
       case GPU_PATHS.audio: {
-        const clip = await audio.generate(uid, body);
-        usage.audio(uid, body, client);
-        return clip;
+        return audio.generate(uid, body, ref => usage.audio(uid, body, client, ref));
       }
       case GPU_PATHS.prepare:
         return storage.prepare(uid);
@@ -220,11 +220,13 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     const origin = request.headers.get("origin");
     if (origin !== null && origin !== issuer) return new Response(null, { status: 403 });
     const token = request.headers.get("authorization")?.match(/^Bearer (rma_[\w-]{43})$/i)?.[1];
-    const uid = token && await store.mcpIdentity?.(sha256(token), issuer + "/mcp");
-    if (!uid) return mcpChallenge(issuer);
+    const tokenHash = token ? sha256(token) : undefined;
+    const connection = tokenHash ? await store.mcpConnection?.(tokenHash, issuer + "/mcp") : null;
+    if (!tokenHash || !connection) return mcpChallenge(issuer);
+    const uid = connection.userId;
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
     limit("mcp:" + uid);
-    const client = await mcpClient(uid, request);
+    const client = await mcpClient(uid, tokenHash, connection.clientName, request);
     // Reuse the normal customer routes for all machine and storage decisions.
     // The identity is a closure, never a header, JSON argument or shared CLI key.
     const local: typeof fetch = async (input, init) => {
@@ -245,9 +247,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
         idleStopMinutes: settings.idleStopMinutes, maxRunHours: settings.maxRunHours,
       }, { account: { withKey: call => call("internal") }, fetch: local }),
       audio: async input => {
-        const clip = await audio.generate(uid, input);
-        usage.audio(uid, input, client);
-        return clip;
+        return audio.generate(uid, input, ref => usage.audio(uid, input, client, ref));
       },
       voices: () => audio.voices(),
       save: (key, bytes) => storage.writeBytes(uid, key, bytes),
@@ -260,10 +260,11 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
   }
 
   /**
-   * Who is on the other end of a remote MCP request: the agent named in the connection's handshake (clientInfo), kept
-   * for the requests after it. Counts the customer active and records tools called. Never refuses a request.
+   * Who is on the other end of a remote MCP request: the agent the connection named in its handshake (clientInfo), kept
+   * for its requests after it, or else the name its client registered with, which every task can read. Counts the
+   * customer active and records tools called. Never refuses a request.
    */
-  async function mcpClient(uid: string, request: Request): Promise<ClientInfo> {
+  async function mcpClient(uid: string, connection: string, registered: string, request: Request): Promise<ClientInfo> {
     let messages: unknown[] = [];
     try {
       const parsed: unknown = JSON.parse(await request.clone().text());
@@ -278,12 +279,12 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
         const name = cleanName(typeof params?.clientInfo?.name === "string" ? params.clientInfo.name : undefined);
         if (name) {
           if (mcpAgents.size > 10_000) mcpAgents.clear();
-          mcpAgents.set(uid, name);
+          mcpAgents.set(connection, name);
         }
       }
       if (method === "tools/call" && typeof params?.name === "string") calls.push(cleanName(params.name) ?? "unknown");
     }
-    const client: ClientInfo = { surface: "remote-mcp", agent: mcpAgents.get(uid) ?? "unknown" };
+    const client: ClientInfo = { surface: "remote-mcp", agent: mcpAgents.get(connection) ?? cleanName(registered) ?? "unknown" };
     usage.active(uid, client, settings.version);
     for (const tool of calls) usage.mcpTool(uid, tool, client);
     return client;

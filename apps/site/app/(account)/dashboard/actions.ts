@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 
 import { accountServices, accountStore } from "../../../lib/accounts";
 import { dodoPayments } from "../../../lib/dodo";
-import { track } from "../../../lib/posthog";
+import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site";
 import { createClient } from "../../../lib/supabase/server";
 import { currentUser } from "../../../lib/user";
@@ -71,8 +71,10 @@ export async function manageSubscription(form: FormData): Promise<void> {
         destination = url.href;
       } else {
         if (form.has("from")) throw new Error("Reload billing");
-        destination = await billing.checkout({ id: user.id, email: user.email }, target, url.href) ?? path + "&subscription=busy";
-        await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan: target } });
+        const checkout = await billing.checkout({ id: user.id, email: user.email }, target, url.href);
+        destination = checkout ?? path + "&subscription=busy";
+        // Another plan's checkout still open (busy) didn't start one.
+        if (checkout) await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan: target } });
       }
     } else throw new Error("Invalid selection");
   } catch {

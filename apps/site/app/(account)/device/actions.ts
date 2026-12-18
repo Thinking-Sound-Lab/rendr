@@ -5,7 +5,7 @@ import { EVENTS } from "@rendr/core/analytics";
 import { redirect } from "next/navigation";
 
 import { accountServices } from "../../../lib/accounts";
-import { track } from "../../../lib/posthog";
+import { track } from "../../../lib/posthog.ts";
 import { clientAddress } from "../../../lib/site";
 import { currentUser } from "../../../lib/user";
 

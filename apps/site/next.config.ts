@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 import { postHogUpstream } from "./lib/analytics.ts";
 
-const posthog = postHogUpstream(process.env.POSTHOG_HOST || undefined);
+const posthog = postHogUpstream(process.env.POSTHOG_HOST);
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
   },
   // Website visits reach PostHog through the site's own address (components/site-analytics.tsx).
   async rewrites() {
+    if (!posthog) return [];
     return [
       { source: "/ingest/static/:path*", destination: `${posthog.assets}/static/:path*` },
       { source: "/ingest/array/:path*", destination: `${posthog.assets}/array/:path*` },

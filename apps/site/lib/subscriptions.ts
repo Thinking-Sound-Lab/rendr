@@ -124,7 +124,7 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: A
     },
     /** Called only after signature verification. Undefined delegates to legacy top-ups. */
     async event(payload: unknown, event: PaymentEvent): Promise<string | undefined> {
-      const { type, data } = payload as { type?: string; data?: { subscription_id?: string; payment_id?: string } };
+      const { type, data, timestamp } = payload as { type?: string; timestamp?: unknown; data?: { subscription_id?: string; payment_id?: string } };
       const id = data?.subscription_id;
       if (id && typeof id === "string" && type?.startsWith("subscription.")) {
         if (type === "subscription.renewed" && data.payment_id) return paid(data.payment_id, id, true);
@@ -133,6 +133,8 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: A
         await store.syncSubscription(id, sub.status, sub.cancel_at_next_billing_date);
         await record(id, {
           event: EVENTS.subscriptionChanged,
+          // A redelivered webhook carries the same timestamp, so PostHog keeps one.
+          ...(typeof timestamp === "string" ? { id: eventId(EVENTS.subscriptionChanged, id, type, timestamp) } : {}),
           properties: { type, status: sub.status, cancelling: sub.cancel_at_next_billing_date },
           set: { subscription_status: sub.status, subscription_cancelling: sub.cancel_at_next_billing_date },
         });

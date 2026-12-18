@@ -322,6 +322,14 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return check(await this.#db.rpc("mcp_identity", { p_hash: hash, p_resource: resource }), "verify an MCP connection");
   }
 
+  /** The account behind a remote MCP access token, and the name its client registered with. */
+  async mcpConnection(hash: string, resource: string): Promise<{ userId: string; clientName: string } | null> {
+    const rows = check(await this.#db.rpc("mcp_connection", { p_hash: hash, p_resource: resource }), "verify an MCP connection") as
+      { user_id: string; client_name: string }[] | null;
+    const row = rows?.[0];
+    return row ? { userId: row.user_id, clientName: row.client_name } : null;
+  }
+
   async pruneMcpConnections(): Promise<void> {
     check(await this.#db.rpc("prune_mcp_connections"), "prune expired MCP connections");
   }

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 
 /*
  * Product analytics: what customers do (sign up, subscribe, top up, start machines, connect agents), sent from rendr's
- * own servers (the website and the GPU server) to PostHog, keyed by the customer's account id. Nothing runs in the
- * browser and no cookie is set. Sending never throws and never holds a request up for long: analytics is never a
+ * own servers (the website and the GPU server) to PostHog, keyed by the customer's account id. (The website's page views,
+ * which have no account, are the one browser script: apps/site/components/site-analytics.tsx.) Sending never throws and never holds a request up for long: analytics is never a
  * reason for a customer's call to fail.
  */
 

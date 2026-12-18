@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { ApiKeys, CLIENT_HEADER, GPU_PATHS, type AnalyticsEvent } from "@rendr/core";
@@ -30,17 +30,18 @@ async function world() {
   const store = new MemoryAccountStore();
   const cloud = new FakeCloud(clock);
   const events: AnalyticsEvent[] = [];
-  const server = createGpuServer({ store, cloud, clock, settings: SETTINGS, log: () => {}, analytics: { capture: async (event) => void events.push(event) } });
+  const task = () => createGpuServer({ store, cloud, clock, settings: SETTINGS, log: () => {}, analytics: { capture: async (event) => void events.push(event) } });
+  const server = task();
   store.accounts.set(MIA, { userId: MIA, email: "mia@example.com", balanceMicros: 50_000_000 });
   const token = (await new ApiKeys({ store, clock }).create(MIA, "rendr on test")).token;
-  const call = (path: string, body: unknown, client = "cli; agent=claude-code") =>
-    server.handle(new Request(`https://gpu.test${path}`, {
+  const call = (path: string, body: unknown, client = "cli; agent=claude-code", on = server) =>
+    on.handle(new Request(`https://gpu.test${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}`, [CLIENT_HEADER]: client },
       body: JSON.stringify(body),
     }));
   const named = (event: string) => events.filter((one) => one.event === event);
-  return { clock, cloud, server, call, named };
+  return { clock, cloud, store, server, task, call, named };
 }
 
 test("a customer counts as active once an hour per surface and agent, and their profile says which agent they use", async () => {
@@ -56,6 +57,39 @@ test("a customer counts as active once an hour per surface and agent, and their 
   clock.time += ACTIVE_EVERY_MS;
   await call(GPU_PATHS.list, { prefix: "projects/" });
   assert.equal(named("client active").length, 3);
+  assert.notEqual(named("client active")[2]!.id, first!.id, "a new hour is a new event");
+});
+
+test("the server's two tasks give one client's hour the same event id, so PostHog keeps one", async () => {
+  const { task, call, named } = await world();
+  await call(GPU_PATHS.list, { prefix: "projects/" });
+  await call(GPU_PATHS.list, { prefix: "projects/" }, undefined, task());
+  const [one, two] = named("client active");
+  assert.ok(one!.id);
+  assert.equal(two!.id, one!.id);
+});
+
+test("remote MCP names each connection's own agent, on either task", async () => {
+  const { store, server, task, named } = await world();
+  const tokens = { claude: "rma_" + randomBytes(32).toString("base64url"), codex: "rma_" + randomBytes(32).toString("base64url") };
+  const registered = new Map([[tokens.claude, "Claude"], [tokens.codex, "Codex"]].map(([token, name]) => [createHash("sha256").update(token!).digest("hex"), name!]));
+  Object.assign(store, { async mcpConnection(hash: string) {
+    const clientName = registered.get(hash);
+    return clientName ? { userId: MIA, clientName } : null;
+  } });
+  const post = (on: typeof server, token: string, method: string, params: unknown) => on.handle(new Request("https://gpu.test/mcp", {
+    method: "POST",
+    headers: { origin: SETTINGS.siteUrl, authorization: "Bearer " + token, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  }));
+  const init = (token: string, name: string) => post(server, token, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name, version: "1" } });
+  await init(tokens.claude, "claude-code");
+  await init(tokens.codex, "codex-mcp-client");
+  const tool = { name: "account_status", arguments: {} };
+  await post(server, tokens.claude, "tools/call", tool);
+  await post(task(), tokens.claude, "tools/call", tool);
+  assert.deepEqual(named("mcp tool called").map((one) => one.properties!.agent), ["claude-code", "claude"],
+    "Codex connecting later doesn't relabel Claude, and the other task reads the registered name");
 });
 
 test("a machine's start and end are recorded once each, with its type, agent, minutes and cost", async () => {

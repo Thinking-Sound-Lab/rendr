@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { ApiKeys, CloudError, createGpu, DEFAULT_CONFIG, GPU_PATHS, GpuApi, ProductionAudio, RendrStorage, STORAGE_PROXY_ADDRESS } from "@rendr/core";
+import { ApiKeys, CloudError, createGpu, DEFAULT_CONFIG, GPU_PATHS, GpuApi, ProductionAudio, RendrStorage, STORAGE_PROXY_ADDRESS, type AnalyticsEvent } from "@rendr/core";
 
 import { MemoryAccountStore } from "../../core/test/account/fakes.ts";
 import { FakeClock } from "../../core/test/cloud/fakes.ts";
@@ -38,7 +38,8 @@ async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audi
   store.now = () => clock.now();
   const cloud = new FakeCloud(clock);
   const settings = audioFetch ? { ...SETTINGS, elevenLabs: { apiKey: "private-rendr-test-key", voiceId: "RendrVoice", voices }, audioDailyLimit } : SETTINGS;
-  const server = createGpuServer({ store, cloud, clock, settings, audioFetch, log: () => {} });
+  const events: AnalyticsEvent[] = [];
+  const server = createGpuServer({ store, cloud, clock, settings, audioFetch, log: () => {}, analytics: { capture: async (event) => void events.push(event) } });
   store.accounts.set(MIA, { userId: MIA, email: "mia@example.com", balanceMicros });
   const { token } = await new ApiKeys({ store, clock }).create(MIA, "rendr on test");
   let failPart: number | undefined;
@@ -60,7 +61,7 @@ async function world(balanceMicros = 50_000_000, audioFetch?: typeof fetch, audi
   const gpu = createGpu({ ...DEFAULT_CONFIG, gpuUrl: SETTINGS.publicUrl, machine: "g6.xlarge" }, { account, fetch: fetchFn });
   const api = new GpuApi({ gpuUrl: SETTINGS.publicUrl, account, fetch: fetchFn });
   const storage = new RendrStorage(api, fetchFn);
-  return { clock, store, cloud, server, gpu, storage, api, settings, parts, failNextPart: (number: number) => (failPart = number) };
+  return { clock, store, cloud, server, gpu, storage, api, settings, parts, events, failNextPart: (number: number) => (failPart = number) };
 }
 
 test("a project starts on the server: its records in the customer's folder, its machine tagged and alarmed", async () => {
@@ -218,7 +219,7 @@ test("Rendr audio fails closed and keeps provider authentication errors separate
 
 test("post-production generates effects and music, sharing a daily allowance across midnight retries", async () => {
   const attempts: string[] = [];
-  const { api, clock, gpu, settings, store } = await world(1_000_000, async (input, init) => {
+  const { api, clock, events, gpu, settings, store } = await world(1_000_000, async (input, init) => {
     attempts.push(new URL(new Request(input, init).url).pathname);
     return attempts.length === 1 ? new Response(null, { status: 503 }) : new Response("ID3music");
   }, 1);
@@ -251,6 +252,8 @@ test("post-production generates effects and music, sharing a daily allowance acr
   settings.elevenLabs!.voiceId = "ThirdNarrator";
   assert.deepEqual(await api.call(GPU_PATHS.audio, click), sound);
   assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music", "/v1/sound-generation"]);
+  assert.deepEqual(events.filter((one) => one.event === "audio generated").map((one) => one.properties!.kind), ["music", "effect"],
+    "only new, paid clips count: not the failed one, nor a saved clip handed back");
   assert.deepEqual(store.entries.map((entry) => [entry.kind, entry.amountMicros]), [
     ["audio", -20_000], ["audio-refund", 20_000], ["audio", -120_000], ["audio", -20_000],
   ], "a prepaid customer pays for each clip delivered, once");
@@ -526,9 +529,9 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
   const token = "rma_" + randomBytes(32).toString("base64url");
   const other = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4c";
   let user: string | null = MIA;
-  Object.assign(store, { async mcpIdentity(hash: string, resource: string) {
+  Object.assign(store, { async mcpConnection(hash: string, resource: string) {
     assert.equal(resource, SETTINGS.siteUrl + "/mcp");
-    return hash === createHash("sha256").update(token).digest("hex") ? user : null;
+    return hash === createHash("sha256").update(token).digest("hex") && user ? { userId: user, clientName: "Test client" } : null;
   } });
   const post = (method: string, params = {}, auth = token, origin = SETTINGS.siteUrl) =>
     server.handle(new Request(SETTINGS.publicUrl + "/mcp", {

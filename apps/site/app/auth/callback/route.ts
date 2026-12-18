@@ -1,9 +1,9 @@
-import { EVENTS } from "@rendr/core/analytics";
+import { EVENTS, eventId } from "@rendr/core/analytics";
 import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { safeNext } from "../../../lib/next-path";
-import { track } from "../../../lib/posthog";
+import { track } from "../../../lib/posthog.ts";
 import { createClient } from "../../../lib/supabase/server";
 
 /** A first sign-in: Supabase made the user moments before this one signed them in. */
@@ -36,6 +36,8 @@ async function recordSignIn(user: User): Promise<void> {
   await track({
     event: isNew ? EVENTS.signedUp : EVENTS.signedIn,
     userId: user.id,
+    // One sign-up per account: a second sign-in within NEW_USER_MS gets the same id, so PostHog keeps one.
+    ...(isNew ? { id: eventId(EVENTS.signedUp, user.id) } : {}),
     properties: { method: "google" },
     set: { ...(user.email ? { email: user.email } : {}), ...(name ? { name: name.trim() } : {}) },
     setOnce: { signed_up_at: new Date(Number.isFinite(created) ? created : Date.now()).toISOString() },

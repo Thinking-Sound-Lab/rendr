@@ -455,6 +455,8 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
       },
     });
     const identity = (token: string, audience = resource) => call(db, "public.mcp_identity($1,$2)", [sha256(token),audience]);
+    const connection = async (token: string) => (await db.query<{ user_id: string; client_name: string }>(
+      "select * from public.mcp_connection($1,$2)", [sha256(token), resource])).rows;
     assert.equal(mcpResource(issuer).resource, resource);
     assert.deepEqual(mcpMetadata(issuer).code_challenge_methods_supported, ["S256"]);
     for (const uri of ["https://example.net/callback", "http://localhost.evil/callback", "http://localhost:3333/callback?redirect=x", "http://localhost:9000/other"]) {
@@ -488,6 +490,8 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
     const pair = await (await exchange(code)).json();
     assert.equal((await exchange(code)).status, 400);
     assert.equal(await identity(pair.access_token), MIA);
+    assert.deepEqual(await connection(pair.access_token), [{ user_id: MIA, client_name: "Codex" }], "names the agent that registered");
+    assert.deepEqual(await connection(pair.refresh_token), []);
     assert.equal(await identity(pair.access_token, issuer), null);
     assert.equal(await identity(pair.refresh_token), null);
     await db.exec("update public.mcp_grants set access_until=now()-interval '1 minute'");
@@ -500,11 +504,13 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
     assert.equal(await identity(other.access_token), MIA);
     await db.exec("update public.api_keys set revoked_at=now()");
     assert.equal(await identity(other.access_token), null);
+    assert.deepEqual(await connection(other.access_token), [], "a revoked connection isn't named");
     assert.equal((await refresh(other.refresh_token)).status, 400);
     const stale = await authorize();
     await db.exec("update public.mcp_grants set code_until=now()-interval '1 minute'");
     assert.equal((await exchange(stale)).status, 400);
     assert.equal(await call(db, "has_function_privilege('anon','public.mcp_identity(text,text)','execute')", []), false);
+    assert.equal(await call(db, "has_function_privilege('anon','public.mcp_connection(text,text)','execute')", []), false);
 
     const expired = await (await exchange(await authorize())).json();
     const expiring = await (await refresh(expired.refresh_token)).json();

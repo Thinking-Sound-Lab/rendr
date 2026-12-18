@@ -5,7 +5,7 @@ import { EVENTS, eventId } from "@rendr/core/analytics";
 import { accountStore } from "../../../../lib/accounts";
 import { dodoPayments, verifyWebhook } from "../../../../lib/dodo";
 import { toPaymentEvent } from "../../../../lib/dodo-events";
-import { track } from "../../../../lib/posthog";
+import { track } from "../../../../lib/posthog.ts";
 
 export const dynamic = "force-dynamic";
 

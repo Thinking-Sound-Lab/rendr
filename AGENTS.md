@@ -243,6 +243,13 @@ stay in step.
 - Prices: each catalog machine has `onDemandUsdPerHour` (what AWS charges rendr) and `usdPerHour` (what the customer
   pays; every price a customer sees, and what the meter charges). A machine is charged for its whole life, boot and
   idle included. Top-ups are $10 to $1,000, through Dodo (merchant of record), with tax added at checkout.
+- Monthly plans are in US dollars, except in India, where they're in rupees for fewer credits (`PRICES` in
+  `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
+  Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by
+  `pnpm --filter @rendr/site dodo:india`), and Dodo picks the currency from the checkout's billing address (Adaptive
+  Currency stays off, so nothing is converted). The website only shows rupees to visitors Vercel places in India
+  (`currencyFor`), and credits a payment only at a price it sells: dollars, or rupees with an Indian billing address
+  and, if by card, an Indian card. A subscription keeps its first payment's currency for renewals and upgrades.
 - The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as
   narrow, validated IPC calls in `shared/api.ts`, never by exposing Node to the window.
 

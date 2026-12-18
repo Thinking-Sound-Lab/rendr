@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "test:auth": "node --test test/google-sign-in.integration.ts",
+    "dodo:india": "node --env-file-if-exists=.env.local scripts/dodo-india.ts",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

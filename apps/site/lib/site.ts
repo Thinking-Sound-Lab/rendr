@@ -26,3 +26,12 @@ export async function clientAddress(): Promise<string | undefined> {
   const address = request.get("x-real-ip") ?? request.get("x-forwarded-for")?.split(",")[0];
   return address?.trim() || undefined;
 }
+
+/**
+ * The two-letter country Vercel placed this request in (it sets the header itself). Undefined anywhere else, where a
+ * client could write it.
+ */
+export async function visitorCountry(): Promise<string | undefined> {
+  if (!process.env.VERCEL) return undefined;
+  return (await headers()).get("x-vercel-ip-country")?.toUpperCase() || undefined;
+}

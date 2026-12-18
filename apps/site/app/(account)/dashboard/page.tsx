@@ -1,10 +1,10 @@
-import { subscriptionsEnabled } from "../../../lib/subscriptions.ts";
+import { currencyFor, subscriptionsEnabled } from "../../../lib/subscriptions.ts";
 import { redirect } from "next/navigation";
 
 import { accountServices } from "../../../lib/accounts";
 import { param } from "../../../lib/next-path";
 import { agentPrompt } from "../../../lib/prompt";
-import { siteOrigin } from "../../../lib/site";
+import { siteOrigin, visitorCountry } from "../../../lib/site";
 import { currentUser } from "../../../lib/user";
 import { TOP_UP_ERRORS } from "./top-up-errors";
 import { DashboardView, type DashboardTab } from "./view";
@@ -23,12 +23,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const tab: DashboardTab = asked === "billing" || asked === "devices" ? asked : topUpId || topUpError ? "billing" : "home";
 
   const { store, keys } = accountServices();
-  const [account, devices, origin, entries, returned] = await Promise.all([
+  const [account, devices, origin, entries, returned, country] = await Promise.all([
     store.account(user.id),
     keys.list(user.id),
     siteOrigin(),
     store.balanceEntries(user.id, 8),
     topUpId && /^[0-9a-f-]{36}$/.test(topUpId) ? store.topUp(topUpId) : undefined,
+    visitorCountry(),
   ]);
   // Approving the first sign-in makes the account; until then the balance is $0.00. Written only on a first visit
   // or a changed email, so a page view isn't a write.
@@ -42,6 +43,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       balanceMicros={account?.balanceMicros ?? 0}
       subscription={account?.subscription}
       selling={subscriptionsEnabled()}
+      currency={currencyFor(country)}
       paymentNotice={param(query.subscription)}
       credits={tab === "billing" && account?.subscription ? await store.creditHistory(user.id) : []}
       mcpUrl={origin + "/mcp"}

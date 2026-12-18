@@ -599,3 +599,35 @@ test("legacy upgrade payloads still work and delayed upgrades carry reversals fr
     await db.close();
   }
 });
+
+test("a rupee plan is paid, upgraded and renewed only in rupees, at the rupee prices and credits", async () => {
+  const db = await database();
+  try {
+    const now = Date.now();
+    const at = (days: number) => new Date(now + days * 86400000).toISOString();
+    const left = async () => Number(await call(db, "(select remaining from public.subscriptions)", [])) / 1e6;
+    const first = {
+      session: "checkout", subscriptionId: "sub", customerId: "customer", paymentId: "first", plan: "creator", currency: "INR",
+      starts: at(-1), ends: at(29), totalCents: 100182, netCents: 84900, cancelling: false, isUpgrade: false,
+    };
+    const pay = (data: object) => call(db, "public.apply_subscription_payment($1)", [JSON.stringify({ ...first, ...data })]);
+    assert.equal(await call(db, "public.save_subscription_checkout($1,'checkout','creator','url')", [MIA]), "url");
+    assert.equal(await pay({ netCents: 1900 }), "mismatch", "the dollar price in rupees");
+    assert.equal(await pay({ currency: "EUR", netCents: 1800 }), "mismatch", "a currency without prices");
+    assert.equal(await pay({}), "credited");
+    assert.equal(await call(db, "(select currency from public.subscriptions)", []), "INR");
+    assert.equal(await left(), 300);
+    assert.equal(await call(db, "public.reserve_machine(gen_random_uuid(),$1,'gpu',null,'g6e.xlarge',4,2800000,now(),10000000,16)", [MIA]), "plan");
+    const upgrade = { session: null, paymentId: "upgrade", plan: "pro", isUpgrade: true };
+    assert.equal(await pay({ ...upgrade, currency: "USD", netCents: 3000 }), "mismatch");
+    assert.equal(await pay({ ...upgrade, netCents: 125000 }), "credited");
+    assert.equal(await left(), 800);
+    const renewal = { session: null, paymentId: "renewal", plan: "pro", isUpgrade: false, starts: at(29), ends: at(59) };
+    await db.exec("update public.subscriptions set starts_at=now()-interval '31 days',ends_at=now()-interval '1 day'");
+    assert.equal(await pay({ ...renewal, starts: at(-1), ends: at(29), currency: "USD", netCents: 4900 }), "mismatch");
+    assert.equal(await pay({ ...renewal, starts: at(-1), ends: at(29), netCents: 209900 }), "credited");
+    assert.equal(await left(), 800);
+  } finally {
+    await db.close();
+  }
+});

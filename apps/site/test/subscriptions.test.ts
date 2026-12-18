@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PaidPeriod, Subscription } from "@rendr/core/account";
 import type { AnalyticsEvent } from "@rendr/core/analytics";
-import { subscriptions } from "../lib/subscriptions.ts";
+import { currencyFor, subscriptions } from "../lib/subscriptions.ts";
 import { toPaymentEvent } from "../lib/dodo-events.ts";
 
 Object.assign(process.env, {
@@ -65,7 +65,9 @@ test("checkout binds the signed-in account to one fixed-price product and grants
   assert.deepEqual(sessions, [["user", "checkout", "creator", "https://checkout.example"]]);
   const body = await requests[0]!.json();
   assert.deepEqual(body.product_cart, [{ product_id: "creator_sku", quantity: 1 }]);
-  assert.equal(body.billing_currency, "USD");
+  // Dodo picks the currency from the billing address: rupees for India, dollars elsewhere.
+  assert.equal(body.billing_currency, undefined);
+  assert.equal(body.feature_flags.allow_currency_selection, false);
   assert.equal(body.feature_flags.allow_discount_code, false);
   assert.equal(grants.length, 0);
 });
@@ -128,6 +130,51 @@ test("analytics hears of each paid period and status change, with the plan, kind
     ["subscription paid", "user-1", "new"],
     ["subscription paid", "user-1", "renewal"],
   ]);
-  assert.deepEqual(tracked[1]!.properties, { plan: "creator", kind: "new", usd: 19, monthly_credits: 400 });
+  assert.deepEqual(tracked[1]!.properties, { plan: "creator", kind: "new", currency: "USD", amount: 19, monthly_credits: 400 });
   assert.equal(tracked[1]!.set!.plan, "creator");
+});
+
+test("only visitors in India are shown rupees", () => {
+  assert.equal(currencyFor("IN"), "INR");
+  for (const country of ["US", "GB", "NP", undefined]) assert.equal(currencyFor(country), "USD");
+});
+
+test("rupee plans are credited only when paid from India, at the rupee price", async () => {
+  const { event, grants, sub, payment } = fixture();
+  Object.assign(sub, { currency: "INR", recurring_pre_tax_amount: 84900 });
+  Object.assign(payment, { currency: "INR", total_amount: 100182, tax: 15282, billing: { country: "US" } });
+  assert.equal(await event("payment.succeeded"), "mismatch", "a billing address outside India");
+  Object.assign(payment, { billing: { country: "IN" }, card_issuing_country: "GB" });
+  assert.equal(await event("payment.succeeded"), "mismatch", "a card issued outside India");
+  Object.assign(payment, { card_issuing_country: "IN", currency: "USD" });
+  assert.equal(await event("payment.succeeded"), "mismatch", "a rupee subscription paid in dollars");
+  Object.assign(payment, { currency: "INR" });
+  sub.recurring_pre_tax_amount = 1900;
+  assert.equal(await event("payment.succeeded"), "mismatch", "a rupee subscription at the dollar price");
+  sub.recurring_pre_tax_amount = 84900;
+  assert.equal(grants.length, 0);
+  assert.equal(await event("payment.succeeded"), "credited");
+  assert.equal(grants[0]?.currency, "INR");
+  assert.equal(grants[0]?.netCents, 84900);
+  delete (payment as { card_issuing_country?: string }).card_issuing_country;
+  payment.charge_type = "renewal";
+  assert.equal(await event("subscription.renewed"), "credited", "UPI has no card country");
+});
+
+test("a payment in another currency, or at a price rendr doesn't sell, is never credited", async () => {
+  const { event, grants, sub, payment } = fixture();
+  Object.assign(sub, { currency: "EUR", recurring_pre_tax_amount: 1800 });
+  Object.assign(payment, { currency: "EUR" });
+  assert.equal(await event("payment.succeeded"), "mismatch");
+  Object.assign(sub, { currency: "USD", recurring_pre_tax_amount: 918 });
+  Object.assign(payment, { currency: "USD" });
+  assert.equal(await event("payment.succeeded"), "mismatch", "India's price converted to dollars");
+  assert.equal(grants.length, 0);
+});
+
+test("a rupee plan upgrades with its own product, priced in rupees", async () => {
+  const { current, service, requests } = fixture();
+  await assert.rejects(service.upgrade({ ...current, currency: "INR", plan: "studio" }, "pro"));
+  await service.upgrade({ ...current, currency: "INR" }, "studio");
+  assert.equal((await requests.at(-1)!.json()).product_id, "studio_sku");
 });

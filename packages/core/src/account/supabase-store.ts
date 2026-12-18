@@ -1,5 +1,5 @@
 import type { McpGrant, McpExchange } from "./mcp-oauth.ts";
-import type { PaidPeriod, Plan } from "./subscriptions.ts";
+import type { Currency, PaidPeriod, Plan } from "./subscriptions.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type {
@@ -51,6 +51,7 @@ interface AccountRow {
     subscription_id: string;
     customer_id: string;
     plan: Plan;
+    currency: Currency;
     status: string;
     cancelling: boolean;
     remaining: number;
@@ -293,7 +294,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
 
   async account(userId: string): Promise<Account | undefined> {
     const row = check(
-      await this.#db.from("accounts").select("user_id, email, balance_micros, subscriptions(subscription_id,customer_id,plan,status,cancelling,remaining,ends_at)").eq("user_id", userId).maybeSingle<AccountRow>(),
+      await this.#db.from("accounts").select("user_id, email, balance_micros, subscriptions(subscription_id,customer_id,plan,currency,status,cancelling,remaining,ends_at)").eq("user_id", userId).maybeSingle<AccountRow>(),
       "read an account",
     );
     if (!row) return undefined;
@@ -303,7 +304,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
       userId: row.user_id, email: row.email, balanceMicros: Number(row.balance_micros),
       ...(sub && !(until <= Date.now() && ["cancelled", "expired", "failed"].includes(sub.status)) && { subscription: {
         subscriptionId: sub.subscription_id, customerId: sub.customer_id,
-        plan: sub.plan, status: sub.status, cancelling: sub.cancelling, until,
+        plan: sub.plan, currency: sub.currency, status: sub.status, cancelling: sub.cancelling, until,
         credits: until > Date.now() ? Number(sub.remaining) / 1e6 : 0,
       } }),
     };
@@ -325,9 +326,9 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.rpc("prune_mcp_connections"), "prune expired MCP connections");
   }
 
-  async saveCheckout(userId: string, session: string, plan: Plan, url: string): Promise<string | null> {
+  async saveCheckout(userId: string, session: string, plan: Plan, url: string, currency: Currency): Promise<string | null> {
     return check(await this.#db.rpc("save_subscription_checkout", {
-      p_user: userId, p_session: session, p_plan: plan, p_url: url,
+      p_user: userId, p_session: session, p_plan: plan, p_url: url, p_currency: currency,
     }), "bind the subscription checkout");
   }
 

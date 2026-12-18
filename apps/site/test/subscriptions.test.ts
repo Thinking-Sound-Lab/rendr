@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PaidPeriod, Subscription } from "@rendr/core/account";
-import { subscriptions } from "../lib/subscriptions.ts";
+import { currencyFor, subscriptions } from "../lib/subscriptions.ts";
 import { toPaymentEvent } from "../lib/dodo-events.ts";
 
 Object.assign(process.env, {
   DODO_PAYMENTS_API_KEY: "test", DODO_PAYMENTS_WEBHOOK_KEY: "test", DODO_PAYMENTS_ENVIRONMENT: "test_mode",
   RENDR_SUBSCRIPTIONS: "on", DODO_CREATOR_PRODUCT_ID: "creator_sku",
   DODO_PRO_PRODUCT_ID: "pro_sku", DODO_STUDIO_PRODUCT_ID: "studio_sku",
+  DODO_CREATOR_INR_PRODUCT_ID: "creator_inr_sku", DODO_PRO_INR_PRODUCT_ID: "pro_inr_sku", DODO_STUDIO_INR_PRODUCT_ID: "studio_inr_sku",
 });
 
 function fixture() {
@@ -58,11 +59,12 @@ function fixture() {
 
 test("checkout binds the signed-in account to one fixed-price product and grants nothing", async () => {
   const { service, sessions, requests, grants } = fixture();
-  await service.checkout({ id: "user", email: "a@example.com" }, "creator", "https://site.example");
-  assert.deepEqual(sessions, [["user", "checkout", "creator", "https://checkout.example"]]);
+  await service.checkout({ id: "user", email: "a@example.com" }, "creator", "USD", "https://site.example");
+  assert.deepEqual(sessions, [["user", "checkout", "creator", "https://checkout.example", "USD"]]);
   const body = await requests[0]!.json();
   assert.deepEqual(body.product_cart, [{ product_id: "creator_sku", quantity: 1 }]);
   assert.equal(body.billing_currency, "USD");
+  assert.equal(body.billing_address, undefined);
   assert.equal(body.feature_flags.allow_discount_code, false);
   assert.equal(grants.length, 0);
 });
@@ -112,4 +114,50 @@ test("upgrade charges the price difference and waits for the payment webhook", a
   assert.equal(grants.at(0)?.isUpgrade, true);
   assert.equal(grants.at(0)?.ends, end);
   assert.equal(grants.at(0)?.netCents, 3000);
+});
+
+test("only visitors in India are offered rupees", () => {
+  assert.equal(currencyFor("IN"), "INR");
+  for (const country of ["US", "GB", "NP", undefined]) assert.equal(currencyFor(country), "USD");
+});
+
+test("a rupee checkout sells the INR product to an Indian billing address the buyer can't change", async () => {
+  const { service, sessions, requests } = fixture();
+  await service.checkout({ id: "user", email: "a@example.com" }, "pro", "INR", "https://site.example");
+  assert.deepEqual(sessions, [["user", "checkout", "pro", "https://checkout.example", "INR"]]);
+  const body = await requests[0]!.json();
+  assert.deepEqual(body.product_cart, [{ product_id: "pro_inr_sku", quantity: 1 }]);
+  assert.equal(body.billing_currency, "INR");
+  assert.deepEqual(body.billing_address, { country: "IN" });
+  assert.equal(body.feature_flags.allow_customer_editing_country, false);
+  assert.equal(body.feature_flags.allow_currency_selection, false);
+});
+
+test("rupee plans are credited only when paid from India, at the rupee price", async () => {
+  const { event, grants, sub, payment } = fixture();
+  Object.assign(sub, { product_id: "creator_inr_sku", currency: "INR", recurring_pre_tax_amount: 84900 });
+  Object.assign(payment, { currency: "INR", total_amount: 100182, tax: 15282, billing: { country: "US" } });
+  assert.equal(await event("payment.succeeded"), "mismatch", "a billing address outside India");
+  Object.assign(payment, { billing: { country: "IN" }, card_issuing_country: "GB" });
+  assert.equal(await event("payment.succeeded"), "mismatch", "a card issued outside India");
+  Object.assign(payment, { card_issuing_country: "IN", currency: "USD" });
+  assert.equal(await event("payment.succeeded"), "mismatch", "an INR product paid in dollars");
+  Object.assign(payment, { currency: "INR" });
+  sub.recurring_pre_tax_amount = 1900;
+  assert.equal(await event("payment.succeeded"), "mismatch", "an INR product at the dollar price");
+  sub.recurring_pre_tax_amount = 84900;
+  assert.equal(grants.length, 0);
+  assert.equal(await event("payment.succeeded"), "credited");
+  assert.equal(grants[0]?.currency, "INR");
+  assert.equal(grants[0]?.netCents, 84900);
+  delete (payment as { card_issuing_country?: string }).card_issuing_country;
+  payment.charge_type = "renewal";
+  assert.equal(await event("subscription.renewed"), "credited", "UPI has no card country");
+});
+
+test("a rupee plan upgrades to the rupee product of the higher plan", async () => {
+  const { current, service, requests, sub } = fixture();
+  sub.product_id = "creator_inr_sku";
+  await service.upgrade({ ...current, currency: "INR" }, "studio");
+  assert.equal((await requests.at(-1)!.json()).product_id, "studio_inr_sku");
 });

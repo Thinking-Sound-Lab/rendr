@@ -1,6 +1,6 @@
 "use server";
 
-import { subscriptions, subscriptionsEnabled } from "../../../lib/subscriptions.ts";
+import { currencyFor, subscriptions, subscriptionsEnabled } from "../../../lib/subscriptions.ts";
 
 import { isPlan, CloudError, TopUps } from "@rendr/core/account";
 import { revalidatePath } from "next/cache";
@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 
 import { accountServices, accountStore } from "../../../lib/accounts";
 import { dodoPayments } from "../../../lib/dodo";
-import { siteOrigin } from "../../../lib/site";
+import { siteOrigin, visitorCountry } from "../../../lib/site";
 import { createClient } from "../../../lib/supabase/server";
 import { currentUser } from "../../../lib/user";
 
@@ -66,8 +66,10 @@ export async function manageSubscription(form: FormData): Promise<void> {
         await billing.upgrade(current, target);
         destination = url.href;
       } else {
-        if (form.has("from")) throw new Error("Reload billing");
-        destination = await billing.checkout({ id: user.id, email: user.email }, target, url.href) ?? path + "&subscription=busy";
+        // Charge in the currency the page showed, and only if it's still this visitor's.
+        const currency = currencyFor(await visitorCountry());
+        if (form.has("from") || form.get("currency") !== currency) throw new Error("Reload billing");
+        destination = await billing.checkout({ id: user.id, email: user.email }, target, currency, url.href) ?? path + "&subscription=busy";
       }
     } else throw new Error("Invalid selection");
   } catch {

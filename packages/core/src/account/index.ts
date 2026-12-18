@@ -48,5 +48,5 @@ export {
   type TopUpsDeps,
 } from "./top-ups.ts";
 export { checkClientVersion, isOlderVersion, isRelease, LATEST_HEADER, OLDEST_SUPPORTED_CLI, VERSION_HEADER } from "./versions.ts";
-export { PLANS, PLAN_IDS, GPU_CREDITS, isPlan, hasCredits, canStart, audioCredits, audioPriceMicros, audioRates, formatAudioRates, planSummary, publicPlan, type AudioRates, type Plan, type Subscription, type PaidPeriod } from "./subscriptions.ts";
+export { PLANS, PLAN_IDS, PRICES, GPU_CREDITS, formatPrice, isPlan, hasCredits, canStart, audioCredits, audioPriceMicros, audioRates, formatAudioRates, planSummary, publicPlan, type AudioRates, type Currency, type Plan, type Subscription, type PaidPeriod } from "./subscriptions.ts";
 export { McpOAuth, mcpChallenge, mcpMetadata, mcpResource, type McpGrant, type McpExchange } from "./mcp-oauth.ts";

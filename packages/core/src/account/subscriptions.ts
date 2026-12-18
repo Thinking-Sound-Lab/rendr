@@ -14,12 +14,41 @@ export function isPlan(value: unknown): value is Plan {
   return typeof value === "string" && Object.hasOwn(PLANS, value);
 }
 
+/** Customers in India pay for plans in rupees; everyone else pays in US dollars. */
+export type Currency = "USD" | "INR";
+
+/**
+ * Each plan's monthly price before tax, in the currency's smallest unit (cents, paise), and the credits it gives.
+ * Rupee plans give fewer credits for less money, so they keep a margin (docs/india-pricing.md). The database checks
+ * payments against the same prices: public.plan_price in supabase/migrations/*_rupee_plans.sql.
+ */
+export const PRICES: Record<Currency, Record<Plan, { amount: number; credits: number }>> = {
+  USD: {
+    creator: { amount: PLANS.creator.usd * 100, credits: PLANS.creator.credits },
+    pro: { amount: PLANS.pro.usd * 100, credits: PLANS.pro.credits },
+    studio: { amount: PLANS.studio.usd * 100, credits: PLANS.studio.credits },
+  },
+  INR: {
+    creator: { amount: 849_00, credits: 300 },
+    pro: { amount: 2_099_00, credits: 800 },
+    studio: { amount: 4_999_00, credits: 2_000 },
+  },
+};
+
+/** Like "$19" or "₹2,099": a price in the currency's smallest unit, in whole units. */
+export function formatPrice(amount: number, currency: Currency = "USD"): string {
+  const whole = (amount / 100).toLocaleString(currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 });
+  return (currency === "INR" ? "₹" : "$") + whole;
+}
+
 export const GPU_CREDITS: Record<MachineType, number> = {
   "g6.xlarge": 60, "g5.xlarge": 75, "g6e.xlarge": 140, "g7e.2xlarge": 255,
 };
 
 export interface Subscription {
   plan: Plan;
+  /** What it's billed in. Absent means US dollars. */
+  currency?: Currency;
   status: string;
   credits: number;
   until: number;
@@ -30,6 +59,7 @@ export interface Subscription {
 
 export interface PaidPeriod {
   plan: Plan;
+  currency: Currency;
   isUpgrade: boolean;
   session: string | null;
   subscriptionId: string;
@@ -97,7 +127,7 @@ export function formatAudioRates(rates: AudioRates): string {
 export function publicPlan(sub: Subscription) {
   const plan = PLANS[sub.plan];
   return {
-    plan: sub.plan, credits: sub.credits, monthlyCredits: plan.credits, paidUntil: new Date(sub.until).toISOString(),
+    plan: sub.plan, credits: sub.credits, monthlyCredits: PRICES[sub.currency ?? "USD"][sub.plan].credits, paidUntil: new Date(sub.until).toISOString(),
     maxGpus: plan.gpus, status: sub.status, cancelling: sub.cancelling,
     creditsPerHour: Object.fromEntries(plan.machines.map(type => [type, GPU_CREDITS[type]])),
   };

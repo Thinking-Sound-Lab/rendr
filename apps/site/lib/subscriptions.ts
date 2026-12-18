@@ -1,14 +1,42 @@
-import { isPlan, PLAN_IDS, PLANS, type PaymentEvent, type Plan, type Subscription, type SupabaseAccountStore } from "@rendr/core/account";
+import { isPlan, PLAN_IDS, PRICES, type Currency, type PaymentEvent, type Plan, type Subscription, type SupabaseAccountStore } from "@rendr/core/account";
 import { client } from "./dodo.ts";
 
 export function subscriptionsEnabled() {
   return process.env.RENDR_SUBSCRIPTIONS === "on";
 }
 
+function productIds(currency: Currency) {
+  return PLAN_IDS.map(plan => process.env[`DODO_${plan.toUpperCase()}${currency === "INR" ? "_INR" : ""}_PRODUCT_ID`]?.trim());
+}
+
+/** Rupee plans are on sale once their three Dodo products (priced in INR) are set. */
+export function rupeesEnabled() {
+  return productIds("INR").every(Boolean);
+}
+
+/**
+ * What a visitor pays in: rupees in India, from the country Vercel saw the request come from, and US dollars
+ * everywhere else. Payments check the country again (`paid`), so a visitor elsewhere can't keep a rupee plan.
+ */
+export function currencyFor(country: string | undefined): Currency {
+  return country === "IN" && rupeesEnabled() ? "INR" : "USD";
+}
+
 function products() {
-  const ids = PLAN_IDS.map(plan => process.env[`DODO_${plan.toUpperCase()}_PRODUCT_ID`]?.trim());
-  if (ids.some(id => !id) || new Set(ids).size !== ids.length) throw new Error("Configure three distinct Dodo monthly products.");
-  return Object.fromEntries(PLAN_IDS.map((plan, index) => [plan, ids[index]])) as Record<Plan, string>;
+  const usd = productIds("USD");
+  const inr = rupeesEnabled() ? productIds("INR") : [];
+  const ids = [...usd, ...inr];
+  if (usd.some(id => !id) || new Set(ids).size !== ids.length) throw new Error("Configure three distinct Dodo monthly products.");
+  const table = (list: (string | undefined)[]) => Object.fromEntries(PLAN_IDS.map((plan, index) => [plan, list[index]])) as Record<Plan, string>;
+  return { USD: table(usd), ...(inr.length && { INR: table(inr) }) } as Partial<Record<Currency, Record<Plan, string>>>;
+}
+
+/** The plan and currency a Dodo product sells. */
+function productPlan(productId: string): { plan: Plan; currency: Currency } | undefined {
+  for (const [currency, ids] of Object.entries(products()) as [Currency, Record<Plan, string>][]) {
+    const plan = PLAN_IDS.find(key => ids[key] === productId);
+    if (plan) return { plan, currency };
+  }
 }
 
 type Store = Pick<SupabaseAccountStore, "saveCheckout" | "reserveUpgrade" | "applyPeriod" | "syncSubscription" | "reverseSubscription">;
@@ -20,7 +48,7 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
   async function paid(paymentId: string, subscriptionId: string, renewed: boolean) {
     const payment = await dodo.payments.retrieve(paymentId);
     if (payment.payment_id !== paymentId || payment.subscription_id !== subscriptionId ||
-        payment.status !== "succeeded" || payment.currency !== "USD" || payment.includes_usage ||
+        payment.status !== "succeeded" || payment.includes_usage ||
         !["new", "renewal", "plan_change"].includes(payment.charge_type ?? "")) return "mismatch";
     if (renewed && payment.charge_type !== "renewal") return "mismatch";
     if (payment.charge_type === "new" && !payment.checkout_session_id) return "mismatch";
@@ -30,17 +58,20 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
         !Number.isFinite(Date.parse(period.starts_at)) || !Number.isFinite(Date.parse(period.ends_at))) return "mismatch";
     if (Date.parse(period.ends_at) <= Date.now()) return "stale";
     const sub = await dodo.subscriptions.retrieve(subscriptionId);
-    const ids = products();
-    const plan = PLAN_IDS.find(key => ids[key] === sub.product_id);
-    if (!plan || sub.subscription_id !== subscriptionId || sub.customer.customer_id !== payment.customer.customer_id ||
-        sub.currency !== "USD" || sub.quantity !== 1 || sub.payment_frequency_interval !== "Month" ||
-        sub.payment_frequency_count !== 1 || sub.recurring_pre_tax_amount !== PLANS[plan].usd * 100 ||
+    const product = productPlan(sub.product_id);
+    if (!product) return "mismatch";
+    const { plan, currency } = product;
+    // Rupees only from India: billed to an Indian address, and with a card issued there (UPI and net banking are).
+    if (currency === "INR" && (payment.billing?.country !== "IN" || (payment.card_issuing_country ?? "IN") !== "IN")) return "mismatch";
+    if (sub.subscription_id !== subscriptionId || sub.customer.customer_id !== payment.customer.customer_id ||
+        payment.currency !== currency || sub.currency !== currency || sub.quantity !== 1 || sub.payment_frequency_interval !== "Month" ||
+        sub.payment_frequency_count !== 1 || sub.recurring_pre_tax_amount !== PRICES[currency][plan].amount ||
         sub.tax_inclusive || sub.trial_period_days || sub.on_demand || !Number.isSafeInteger(payment.total_amount) ||
         !Number.isSafeInteger(payment.tax ?? 0) || (payment.tax ?? 0) < 0) return "mismatch";
     if (sub.status === "pending") throw new Error("Awaiting activation");
     if (sub.status !== "active") return "inactive";
     const result = await store.applyPeriod({
-      plan, customerId: sub.customer.customer_id, subscriptionId, paymentId,
+      plan, currency, customerId: sub.customer.customer_id, subscriptionId, paymentId,
       isUpgrade: payment.charge_type === "plan_change",
       session: payment.charge_type === "new" ? payment.checkout_session_id ?? null : null,
       totalCents: payment.total_amount, netCents: payment.total_amount - (payment.tax ?? 0),
@@ -54,20 +85,28 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
   }
 
   return {
-    async checkout(user: User, plan: Plan, returnUrl: string) {
-      if (!subscriptionsEnabled() || !isPlan(plan)) throw new Error("Subscriptions unavailable");
+    async checkout(user: User, plan: Plan, currency: Currency, returnUrl: string) {
+      const productId = products()[currency]?.[plan];
+      if (!subscriptionsEnabled() || !isPlan(plan) || !productId) throw new Error("Subscriptions unavailable");
+      const india = currency === "INR";
       const session = await dodo.checkoutSessions.create({
-        product_cart: [{ product_id: products()[plan], quantity: 1 }],
-        customer: { email: user.email }, billing_currency: "USD", return_url: returnUrl,
-        feature_flags: { allow_discount_code: false, allow_currency_selection: false, allow_customer_editing_email: false },
+        product_cart: [{ product_id: productId, quantity: 1 }],
+        customer: { email: user.email }, billing_currency: currency, return_url: returnUrl,
+        ...(india && { billing_address: { country: "IN" } }),
+        feature_flags: {
+          allow_discount_code: false, allow_currency_selection: false, allow_customer_editing_email: false,
+          ...(india && { allow_customer_editing_country: false }),
+        },
       });
       if (!session.checkout_url) throw new Error("No subscription checkout URL");
-      return store.saveCheckout(user.id, session.session_id, plan, session.checkout_url);
+      return store.saveCheckout(user.id, session.session_id, plan, session.checkout_url, currency);
     },
     async upgrade(current: Subscription, target: Plan) {
+      const currency = current.currency ?? "USD";
       if (!subscriptionsEnabled() || current.status !== "active" || current.cancelling || current.until <= Date.now() ||
-          PLANS[target].usd <= PLANS[current.plan].usd) throw new Error("Cannot upgrade this subscription");
-      const ids = products();
+          PRICES[currency][target].amount <= PRICES[currency][current.plan].amount) throw new Error("Cannot upgrade this subscription");
+      const ids = products()[currency];
+      if (!ids) throw new Error("Subscriptions unavailable");
       const live = await dodo.subscriptions.retrieve(current.subscriptionId);
       if (live.product_id !== ids[current.plan] || live.customer.customer_id !== current.customerId ||
           live.status !== "active" || live.cancel_at_next_billing_date) throw new Error("Subscription changed");

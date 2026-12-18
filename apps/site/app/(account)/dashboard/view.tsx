@@ -1,4 +1,4 @@
-import { PLANS, type Subscription } from "@rendr/core/account";
+import { formatPrice, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
 import { Plans } from "../../../components/plans";
 import { audioRates, formatAudioRates, formatUsd, MIN_BALANCE_TO_START_MICROS, type ApiKey, type BalanceEntry, type BalanceKind, type TopUp } from "@rendr/core/account";
 import type { ReactNode } from "react";
@@ -21,6 +21,8 @@ export interface DashboardProps {
   name?: string;
   balanceMicros: number;
   selling: boolean;
+  /** What this visitor would pay a new plan in: rupees in India, dollars elsewhere. */
+  currency: Currency;
   subscription?: Subscription;
   paymentNotice?: string;
   credits: { kind: string; credits: number; at: number }[];
@@ -275,7 +277,7 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
   );
 }
 
-function SubscriptionBilling({ subscription: sub, selling, balanceMicros, credits, paymentNotice }: DashboardProps) {
+function SubscriptionBilling({ subscription: sub, selling, currency, balanceMicros, credits, paymentNotice }: DashboardProps) {
   const expired = sub && sub.until <= Date.now();
   const { canChoose } = planOptions(sub, selling);
   return (
@@ -288,14 +290,14 @@ function SubscriptionBilling({ subscription: sub, selling, balanceMicros, credit
       {sub && <div className="plan-summary">
         <div>
           <h2 className="console-h2">{PLANS[sub.plan].name} · {expired ? "Period ended" : sub.status.replaceAll("_"," ")}</h2>
-          <p>{sub.credits.toLocaleString("en-US", { maximumFractionDigits: 2 })} of {PLANS[sub.plan].credits.toLocaleString("en-US")} credits left</p>
-          <progress aria-label="Credits left" value={sub.credits} max={PLANS[sub.plan].credits} />
+          <p>{sub.credits.toLocaleString("en-US", { maximumFractionDigits: 2 })} of {PRICES[sub.currency ?? "USD"][sub.plan].credits.toLocaleString("en-US")} credits left</p>
+          <progress aria-label="Credits left" value={sub.credits} max={PRICES[sub.currency ?? "USD"][sub.plan].credits} />
           <p>{expired ? "Ended" : sub.cancelling || sub.status !== "active" ? "Paid through" : "Renews"} {date.format(sub.until)}</p>
         </div>
         <form action={manageSubscription}><button className="btn btn-small" name="plan" value="portal">Manage or cancel plan</button></form>
       </div>}
       {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. {sub ? "Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again." : `It pays for GPU time in dollars until you choose a plan. ${AUDIO_PRICES}`}</p>}
-      <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} selling={selling} /></section>
+      <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} selling={selling} currency={currency} /></section>
       {credits.length > 0 && <section className="console-section">
         <h2 className="console-h2">Recent credit activity</h2>
         <div className="price-panel"><table className="price-table console-table">
@@ -459,7 +461,7 @@ export function DashboardView(props: DashboardProps) {
         <Sidebar tab={tab} />
         <main id="main" tabIndex={-1} className="console-main">
           {!monthly && <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />}
-          {monthly && !props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from $19/month</a></Notice>}
+          {monthly && !props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a></Notice>}
           {tab === "home" && <HomePage mcpUrl={props.mcpUrl} name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
           {tab === "billing" && monthly && <SubscriptionBilling {...props} />}
           {tab === "billing" && !monthly && <BillingPage balanceMicros={props.balanceMicros} entries={props.entries} />}

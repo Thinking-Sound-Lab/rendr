@@ -12,7 +12,8 @@ export function Plans({ billing = false, current, selling = true, currency: visi
   currency?: Currency;
 }) {
   const { current: active, canChoose, upgrades } = planOptions(current, selling);
-  const currency = active ? active.currency ?? "USD" : visitor;
+  // A subscription that rules out a new checkout (active, cancelled or on hold) keeps its own currency.
+  const currency = current && !canChoose ? current.currency ?? "USD" : visitor;
   const price = (id: keyof typeof PLANS) => PRICES[currency][id];
   const money = (amount: number) => formatPrice(amount, currency);
   return (

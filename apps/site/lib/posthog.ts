@@ -2,7 +2,8 @@ import { analyticsFromEnv, noAnalytics, type Analytics, type AnalyticsEvent } fr
 
 /*
  * Product analytics from the website's server side (sign-ups, plans, top-ups, agents connected), sent to PostHog with
- * the account's id. Nothing runs in the browser and no cookie is set. Off unless POSTHOG_API_KEY is set.
+ * the account's id. Off unless POSTHOG_API_KEY is set. Website visits, which have no account, come from the browser
+ * instead (components/site-analytics.tsx), cookieless.
  */
 
 let shared: Analytics | undefined;

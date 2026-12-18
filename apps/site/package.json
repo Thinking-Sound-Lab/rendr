@@ -19,9 +19,9 @@
     "@rendr/core": "workspace:*",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
-    "@vercel/analytics": "^2.0.1",
     "dodopayments": "2.63.1",
     "next": "^15.5.6",
+    "posthog-js": "1.457.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

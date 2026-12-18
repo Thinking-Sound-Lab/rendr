@@ -72,9 +72,10 @@ export default function PrivacyPage() {
             and usage records.
           </li>
           <li>
-            <b>Website visits.</b> We use Vercel Web Analytics to count visitors and see which pages they visit. Reports include the page
-            path, referring site, approximate location, browser and device type. We remove query strings and fragments from page URLs
-            before sending them to analytics.
+            <b>Website visits.</b> We use PostHog to count visitors and see which pages they visit, without cookies or anything stored in your
+            browser. Each visit records the page, the referring site, any campaign tags in the link (such as utm_source), approximate location,
+            browser and device type. We remove query strings and fragments from page URLs before sending them. PostHog tells visitors apart
+            with a code made from your IP address and browser that changes every day, so it can&apos;t follow you from one day to the next.
           </li>
           <li>
             <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
@@ -130,11 +131,11 @@ export default function PrivacyPage() {
             sound effects or instrumental music.
           </li>
           <li>
-            <b>Vercel</b> hosts this website and provides cookieless traffic reports.
+            <b>Vercel</b> hosts this website.
           </li>
           <li>
-            <b>PostHog</b> receives the product usage events described above from our servers, in the United States, to show us how
-            rendr is used.
+            <b>PostHog</b> receives the product usage events described above from our servers, and website visits from your browser
+            through our website&apos;s address, in the United States, to show us how rendr is used.
           </li>
           <li>
             <b>Dodo Payments</b>: the merchant of record for top-ups. It handles payment, tax and receipts under its own privacy policy.

@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pageOnly } from "../lib/analytics.ts";
+import type { CaptureResult } from "posthog-js";
+
+import { pageOnly, postHogUpstream } from "../lib/analytics.ts";
 
 const origin = "https://rendr.example";
+
+function pageview(properties: Record<string, unknown>): CaptureResult {
+  return { uuid: "u", event: "$pageview", properties };
+}
 
 for (const [description, input, expected] of [
   ["removes device codes", "/device?code=BCDF-GHJK", "/device"],
@@ -13,9 +19,32 @@ for (const [description, input, expected] of [
   ["preserves plain paths", "/privacy", "/privacy"],
 ] as const) {
   test(`analytics ${description}`, () => {
-    assert.deepEqual(pageOnly({ type: "pageview", url: origin + input }), {
-      type: "pageview",
-      url: origin + expected,
-    });
+    assert.deepEqual(pageOnly(pageview({ $current_url: origin + input, $pathname: "/x" })), pageview({
+      $current_url: origin + expected,
+      $pathname: "/x",
+    }));
   });
 }
+
+test("analytics cleans every address, referrers and person properties included", () => {
+  const event: CaptureResult = {
+    ...pageview({ $referrer: `${origin}/device?code=BCDF-GHJK`, utm_source: "youtube", $browser: "Chrome", n: 3 }),
+    $set_once: { $initial_current_url: `${origin}/dashboard?payment_id=pay_1` },
+  };
+  assert.deepEqual(pageOnly(event), {
+    ...pageview({ $referrer: `${origin}/device`, utm_source: "youtube", $browser: "Chrome", n: 3 }),
+    $set_once: { $initial_current_url: `${origin}/dashboard` },
+  });
+});
+
+test("analytics passes a dropped event on", () => {
+  assert.equal(pageOnly(null), null);
+});
+
+test("analytics forwards to PostHog's region", () => {
+  assert.deepEqual(postHogUpstream(), { ingest: "https://us.i.posthog.com", assets: "https://us-assets.i.posthog.com" });
+  assert.deepEqual(postHogUpstream("https://eu.i.posthog.com/"), {
+    ingest: "https://eu.i.posthog.com",
+    assets: "https://eu-assets.i.posthog.com",
+  });
+});

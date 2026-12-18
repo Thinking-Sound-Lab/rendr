@@ -123,8 +123,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (`/api/me`'s `canStart`, the GPU server's checks). `supabase-store.ts` is the one Supabase store, for the website and
   the GPU server; the money functions are tested against the real migrations in PGlite
   (`test/account/supabase-sql.test.ts`), and `MemoryAccountStore` keeps the same one-step rules.
-- Analytics (`packages/core/src/analytics`, `@rendr/core/analytics`): product events sent to PostHog from rendr's servers
-  only, keyed by the account id (no browser script, no cookie; off without `POSTHOG_API_KEY`). The website sends sign-ups
+- Analytics (`packages/core/src/analytics`, `@rendr/core/analytics`): product events sent to PostHog from rendr's servers,
+  keyed by the account id (off without `POSTHOG_API_KEY`). Website visits are the one browser script
+  (`apps/site/components/site-analytics.tsx`): page views only, through the site's `/ingest` rewrite, in PostHog's
+  cookieless mode (the project's cookieless setting must stay on, or PostHog drops them), addresses cut to origin and path
+  (`lib/analytics.ts`). The website sends sign-ups
   and sign-ins (`app/auth/callback`), `rendr login` approvals, remote MCP connections, checkouts, subscription payments
   and status changes, and top-ups (`lib/posthog.ts`); the GPU server sends `client active` (once an hour per surface
   and agent), machines started and stopped, audio and remote MCP tool calls (`server/src/usage.ts`). Clients name

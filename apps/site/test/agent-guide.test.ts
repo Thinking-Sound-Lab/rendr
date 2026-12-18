@@ -32,6 +32,8 @@ test("subscription guide lists each plan and its GPU credit rates without prepai
       assert.ok(rate?.includes(`${GPU_CREDITS[type]} credits/hour`));
     }
   }
+  assert.ok(text.includes("In India, plans are in rupees before GST: Creator ₹849/month for 300 credits, Pro ₹2,099/month for 800 credits, Studio ₹4,999/month for 2,000 credits."));
+  assert.ok(!text.includes("Prices are in USD"), "the monthly guide doesn't say every price is in dollars");
   assert.doesNotMatch(text, /Prepaid|\$[\d.]+\/hour/);
 });
 

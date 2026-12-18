@@ -1,3 +1,4 @@
+import type { Currency } from "@rendr/core/account";
 import { MACHINES, type Machine } from "@rendr/core/catalog";
 import { BY_PRICE, IDLE_MINUTES } from "./facts";
 import { Plans } from "./plans";
@@ -26,13 +27,13 @@ const NOTES: Record<keyof typeof MACHINES, string> = {
   "g7e.2xlarge": "The most memory",
 };
 
-export function Prices() {
+export function Prices({ currency = "USD" }: { currency?: Currency }) {
   if (monthly) return (
     <section className="section" id="pricing" aria-labelledby="pricing-title">
       <div className="wrap">
         <SectionHead id="pricing-title" sticker="price" title="Monthly plans"
           lede="Use your credits for GPU rendering, voiceover, music and sound effects." />
-        <Plans />
+        <Plans currency={currency} />
       </div>
     </section>
   );

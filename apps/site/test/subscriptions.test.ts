@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PaidPeriod, Subscription } from "@rendr/core/account";
 import type { AnalyticsEvent } from "@rendr/core/analytics";
-import { currencyFor, subscriptions } from "../lib/subscriptions.ts";
+import { subscriptions } from "../lib/subscriptions.ts";
 import { toPaymentEvent } from "../lib/dodo-events.ts";
 
 Object.assign(process.env, {
@@ -145,11 +145,6 @@ test("analytics hears of each paid period and real status change, with the plan,
   assert.equal(tracked[2]!.properties!.cancelling, true);
   assert.deepEqual(tracked[0]!.properties, { plan: "creator", kind: "new", currency: "USD", amount: 19, monthly_credits: 400 });
   assert.equal(tracked[0]!.set!.plan, "creator");
-});
-
-test("only visitors in India are shown rupees", () => {
-  assert.equal(currencyFor("IN"), "INR");
-  for (const country of ["US", "GB", "NP", undefined]) assert.equal(currencyFor(country), "USD");
 });
 
 test("rupee plans are credited only when paid from India, at the rupee price", async () => {

@@ -1,13 +1,23 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
-import { updateSession } from "./lib/supabase/middleware";
+import { homeRoute } from "./lib/currency.ts";
+import { updateSession } from "./lib/supabase/middleware.ts";
 
 // Next.js 15 calls this file middleware.ts (Next.js 16 renames it proxy.ts).
 export async function middleware(request: NextRequest) {
+  // The home page is built once per currency (app/home/[currency]), and each visitor gets theirs at "/". Middleware
+  // runs before Vercel's cache, so both stay cached and no one sees dollars before rupees.
+  const home = homeRoute(request.nextUrl.pathname, request.headers);
+  if (home && "rewrite" in home) {
+    const url = request.nextUrl.clone();
+    url.pathname = home.rewrite;
+    return NextResponse.rewrite(url);
+  }
+  if (home) return NextResponse.redirect(new URL(home.redirect, request.url), 308);
   return updateSession(request);
 }
 
 export const config = {
-  // Only the account pages: the marketing page needs no session, and the API signs in with rendr's keys.
-  matcher: ["/oauth/authorize", "/dashboard/:path*", "/device/:path*", "/login", "/auth/:path*"],
+  // The home page, and the account pages: the API signs in with rendr's keys.
+  matcher: ["/", "/home/:path*", "/oauth/authorize", "/dashboard/:path*", "/device/:path*", "/login", "/auth/:path*"],
 };

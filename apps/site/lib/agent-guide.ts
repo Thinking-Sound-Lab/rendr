@@ -1,4 +1,4 @@
-import { audioRates, formatAudioRates, formatUsd, GPU_CREDITS, MIN_BALANCE_TO_START_MICROS, PLAN_IDS, PLANS } from "@rendr/core/account";
+import { audioRates, formatAudioRates, formatPrice, formatUsd, GPU_CREDITS, MIN_BALANCE_TO_START_MICROS, PLAN_IDS, PLANS, PRICES } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { BLENDER, BY_PRICE, IDLE_MINUTES, MAX_GPUS, MAX_HOURS, atOnce } from "../components/facts.ts";
 
@@ -8,11 +8,14 @@ function monthlyPricing(): string {
     const models = machines.map(type => MACHINES[type].gpu).join(", ");
     return `- ${name} — $${usd}/month, ${credits.toLocaleString("en-US")} credits, ${gpus === 1 ? "1 GPU" : `up to ${gpus} GPUs`} at once. Eligible GPUs — ${models}.`;
   });
+  const rupees = PLAN_IDS.map(id => `${PLANS[id].name} ${formatPrice(PRICES.INR[id].amount, "INR")}/month for ${PRICES.INR[id].credits.toLocaleString("en-US")} credits`);
   const rates = Object.values(MACHINES).map(machine =>
     `- NVIDIA ${machine.gpu} (${machine.instanceType}, ${machine.gpuMemoryGb} GB) — ${GPU_CREDITS[machine.instanceType]} credits/hour.`);
   return `## Monthly subscriptions
 
 ${plans.join("\n")}
+
+In India, plans are in rupees before GST: ${rupees.join(", ")}. Customers elsewhere pay in US dollars before tax.
 
 GPU time and audio share the monthly allowance. Unused credits expire at renewal. There are no top-ups or automatic overages. A GPU needs at least one remaining credit to start.
 
@@ -76,7 +79,7 @@ Run \`rendr check scene.blend\` to inspect the file and \`rendr render scene.ble
 
 ${monthly ? monthlyPricing() : prepaidPricing()}
 
-Prices are in USD before applicable tax. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
+${monthly ? "Prices are before applicable tax: rupees in India, US dollars elsewhere." : "Prices are in USD before applicable tax."} Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
 
 ## Useful links
 

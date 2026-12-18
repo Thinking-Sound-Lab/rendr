@@ -1,9 +1,11 @@
 import { subscriptions } from "../../../../lib/subscriptions.ts";
-import { TopUps } from "@rendr/core/account";
+import { MICROS_PER_USD, TopUps } from "@rendr/core/account";
+import { EVENTS, eventId } from "@rendr/core/analytics";
 
 import { accountStore } from "../../../../lib/accounts";
 import { dodoPayments, verifyWebhook } from "../../../../lib/dodo";
 import { toPaymentEvent } from "../../../../lib/dodo-events";
+import { track } from "../../../../lib/posthog.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +31,16 @@ export async function POST(request: Request) {
       return Response.json({ received: true, outcome: subscription });
     }
     const outcome = await new TopUps({ store, payments: dodoPayments() }).apply(event);
+    if (outcome === "credited" && event.kind === "paid" && event.topUpId) {
+      const topUp = await store.topUp(event.topUpId).catch(() => undefined);
+      if (topUp) {
+        await track({
+          event: EVENTS.toppedUp, userId: topUp.userId, id: eventId(EVENTS.toppedUp, event.paymentId),
+          properties: { usd: topUp.amountMicros / MICROS_PER_USD },
+          set: { prepaid: true },
+        });
+      }
+    }
     if (outcome === "mismatch" && event.kind === "paid") {
       console.error(`rendr: Dodo payment ${event.paymentId} doesn't match top-up ${event.topUpId}; nothing was added. Look at it in Dodo and Supabase.`);
     }

@@ -1,6 +1,8 @@
+import { EVENTS } from "@rendr/core/analytics";
 import { redirect } from "next/navigation";
 import { currentUser } from "../../../../lib/user.ts";
 import { accountStore } from "../../../../lib/accounts.ts";
+import { track } from "../../../../lib/posthog.ts";
 import { authorization } from "../../../../lib/remote-mcp.ts";
 import { AuthShell } from "../../auth-shell.tsx";
 
@@ -18,6 +20,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   const user = await currentUser();
   if (!user) redirect("/login?" + new URLSearchParams({ next: "/oauth/authorize?" + request }));
   const userId = user.id;
+  const client = details.client_name;
 
   async function decide(form: FormData) {
     "use server";
@@ -26,7 +29,17 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
     const approved = form.get("choice") === "allow";
     if (approved) await accountStore().saveAccount(userId, signedIn.email);
     const auth = await authorization();
-    redirect(await auth.decide(new URLSearchParams(request), userId, approved));
+    const target = await auth.decide(new URLSearchParams(request), userId, approved);
+    if (approved) {
+      // An agent (Claude, ChatGPT, Cursor…) connected to rendr's remote MCP server; the name is the one it registered.
+      // Sent only once its grant is saved, so a failed approval isn't counted.
+      await track({
+        event: EVENTS.agentConnected, userId,
+        properties: { client, via: "remote-mcp" },
+        set: { uses_agent: true, last_mcp_client: client },
+      });
+    }
+    redirect(target);
   }
 
   return <AuthShell title="Connect to Rendr?">

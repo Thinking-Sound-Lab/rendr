@@ -1,5 +1,7 @@
 import { isPlan, PLAN_IDS, PRICES, type Currency, type PaymentEvent, type Plan, type Subscription, type SupabaseAccountStore } from "@rendr/core/account";
+import { EVENTS, eventId, type Analytics } from "@rendr/core/analytics";
 import { client } from "./dodo.ts";
+import { siteAnalytics } from "./posthog.ts";
 
 export function subscriptionsEnabled() {
   return process.env.RENDR_SUBSCRIPTIONS === "on";
@@ -20,12 +22,18 @@ function isCurrency(value: unknown): value is Currency {
   return value === "USD" || value === "INR";
 }
 
-type Store = Pick<SupabaseAccountStore, "saveCheckout" | "reserveUpgrade" | "applyPeriod" | "syncSubscription" | "reverseSubscription">;
+type Store = Pick<SupabaseAccountStore, "saveCheckout" | "reserveUpgrade" | "applyPeriod" | "syncSubscription" | "reverseSubscription"> &
+  Partial<Pick<SupabaseAccountStore, "subscriptionOwner">>;
 type User = { id: string; email: string };
 
 /** Site actions get their user and subscription from our authenticated account, never from form fields. */
-export function subscriptions(store: Store, fetchFn?: typeof fetch) {
+export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: Analytics = siteAnalytics()) {
   const dodo = client(fetchFn);
+  /** Product analytics for a subscription's account; nothing if it isn't recorded yet. */
+  async function record(subscriptionId: string, event: Omit<Parameters<Analytics["capture"]>[0], "userId">) {
+    const userId = await store.subscriptionOwner?.(subscriptionId).catch(() => undefined);
+    if (userId) await analytics.capture({ ...event, userId });
+  }
   async function paid(paymentId: string, subscriptionId: string, renewed: boolean) {
     const payment = await dodo.payments.retrieve(paymentId);
     if (payment.payment_id !== paymentId || payment.subscription_id !== subscriptionId ||
@@ -63,6 +71,16 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
     if (result === "unknown" || (result === "mismatch" && payment.charge_type === "plan_change")) {
       throw new Error("Subscription change is not reconciled yet");
     }
+    if (result === "credited") {
+      const kind = payment.charge_type === "new" ? "new" : payment.charge_type === "renewal" ? "renewal" : "upgrade";
+      await record(subscriptionId, {
+        event: EVENTS.subscribed,
+        id: eventId(EVENTS.subscribed, paymentId),
+        // Before tax, in the currency paid: USD, or INR for India.
+        properties: { plan, kind, currency, amount: (payment.total_amount - (payment.tax ?? 0)) / 100, monthly_credits: PRICES[currency][plan].credits },
+        set: { plan, currency, subscription_status: "active", subscription_cancelling: sub.cancel_at_next_billing_date },
+      });
+    }
     return result;
   }
 
@@ -98,13 +116,22 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
     },
     /** Called only after signature verification. Undefined delegates to legacy top-ups. */
     async event(payload: unknown, event: PaymentEvent): Promise<string | undefined> {
-      const { type, data } = payload as { type?: string; data?: { subscription_id?: string; payment_id?: string } };
+      const { type, data, timestamp } = payload as { type?: string; timestamp?: unknown; data?: { subscription_id?: string; payment_id?: string } };
       const id = data?.subscription_id;
       if (id && typeof id === "string" && type?.startsWith("subscription.")) {
         if (type === "subscription.renewed" && data.payment_id) return paid(data.payment_id, id, true);
         // Read current state instead of letting an old cancellation undo a newer renewal.
         const sub = await dodo.subscriptions.retrieve(id);
-        await store.syncSubscription(id, sub.status, sub.cancel_at_next_billing_date);
+        // Only a real change is an event: Dodo sends several webhooks for one (subscription.active and .updated, say).
+        const owner = await store.syncSubscription(id, sub.status, sub.cancel_at_next_billing_date);
+        if (owner) await analytics.capture({
+          userId: owner,
+          event: EVENTS.subscriptionChanged,
+          // A redelivered webhook carries the same timestamp, so PostHog keeps one.
+          ...(typeof timestamp === "string" ? { id: eventId(EVENTS.subscriptionChanged, id, type, timestamp) } : {}),
+          properties: { type, status: sub.status, cancelling: sub.cancel_at_next_billing_date },
+          set: { subscription_status: sub.status, subscription_cancelling: sub.cancel_at_next_billing_date },
+        });
         return "synced";
       }
       if (event.kind === "ignored") return undefined;

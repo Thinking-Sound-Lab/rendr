@@ -8,6 +8,9 @@ export * from "./account/index.ts";
 export { RendrApi, type RendrApiOptions } from "./account/client.ts";
 export { CREDENTIALS_FILE, LOGIN_FILE, RendrAccount, type LoginResult, type RendrAccountDeps } from "./account/sign-in.ts";
 
+// Product analytics, sent from rendr's servers
+export * from "./analytics/index.ts";
+
 // Blender on this computer
 export { LocalBlenderPacker, type ScenePacker } from "./blender/pack.ts";
 export { LocalBlenderScenes, type SceneReader } from "./blender/scenes.ts";

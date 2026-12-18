@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 15, 2026"
+      updated="December 18, 2026"
       contents={contents}
       summary={
         <p>
@@ -72,9 +72,16 @@ export default function PrivacyPage() {
             and usage records.
           </li>
           <li>
-            <b>Website visits.</b> We use Vercel Web Analytics to count visitors and see which pages they visit. Reports include the page
-            path, referring site, approximate location, browser and device type. We remove query strings and fragments from page URLs
-            before sending them to analytics.
+            <b>Website visits.</b> We use PostHog to count visitors and see which pages they visit, without cookies or anything stored in your
+            browser. Each visit records the page, the referring site, any campaign tags in the link (such as utm_source), approximate location,
+            browser and device type. We remove query strings and fragments from page URLs before sending them. PostHog tells visitors apart
+            with a code made from your IP address and browser that changes every day, so it can&apos;t follow you from one day to the next.
+          </li>
+          <li>
+            <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
+            sign in, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
+            don&apos;t record what your scripts, prompts or files contain.
           </li>
           <li>
             <b>Technical information.</b> Like most websites, our servers and hosting providers log requests, including IP addresses and browser
@@ -103,6 +110,7 @@ export default function PrivacyPage() {
             To keep rendr and its customers safe: for example, a one-click sign-in approval works only from the network the sign-in came from,
             and we limit how many sign-ins one network can start.
           </li>
+          <li>To understand how rendr is used, such as how many people sign up, which plans they choose and which agents they use, and to improve it.</li>
           <li>To notify you of important changes to your account or the service. We don&apos;t send marketing email.</li>
           <li>To meet our legal, tax and accounting obligations.</li>
         </ul>
@@ -123,7 +131,11 @@ export default function PrivacyPage() {
             sound effects or instrumental music.
           </li>
           <li>
-            <b>Vercel</b> hosts this website and provides cookieless traffic reports.
+            <b>Vercel</b> hosts this website.
+          </li>
+          <li>
+            <b>PostHog</b> receives the product usage events described above from our servers, and website visits from your browser
+            through our website&apos;s address, in the United States, to show us how rendr is used.
           </li>
           <li>
             <b>Dodo Payments</b>: the merchant of record for top-ups. It handles payment, tax and receipts under its own privacy policy.

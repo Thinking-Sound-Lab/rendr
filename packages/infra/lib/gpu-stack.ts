@@ -73,6 +73,10 @@ export interface GpuStackProps extends StackProps {
   publicSubnetIds?: string[];
   /** The release being deployed (the vX.Y.Z tag without the v), which the server reports. Each one starts new tasks. */
   version?: string;
+  /** PostHog's project API key (phc_…), for usage analytics. It can only send events, so it isn't kept as a secret. */
+  posthogApiKey?: string;
+  /** PostHog's ingestion address; the server's default is its US region. */
+  posthogHost?: string;
 }
 
 export class GpuStack extends Stack {
@@ -210,6 +214,8 @@ export class GpuStack extends Stack {
         SUPABASE_URL: props.supabaseUrl,
         PORT: String(PORT),
         ...(props.version ? { RENDR_VERSION: props.version } : {}),
+        ...(props.posthogApiKey ? { POSTHOG_API_KEY: props.posthogApiKey } : {}),
+        ...(props.posthogHost ? { POSTHOG_HOST: props.posthogHost } : {}),
       },
       secrets: {
         SUPABASE_SECRET_KEY: ContainerSecret.fromSecretsManager(supabaseSecret),

@@ -293,6 +293,24 @@ async function creatorPeriod(db: PGlite) {
   return payment;
 }
 
+test("sync_subscription reports a status change once, apart from the status payments set", async () => {
+  const db = await database();
+  await creatorPeriod(db);
+  const sync = async (status: string, cancelling = false) =>
+    (await db.query<{ owner: string | null }>("select public.sync_subscription('sub',$1,$2) as owner", [status, cancelling])).rows[0]!.owner;
+  assert.equal(await sync("active"), null, "a new subscription's first active is no change");
+  assert.equal(await sync("active", true), MIA, "cancelling at the period's end is one");
+  assert.equal(await sync("active", true), null, "a second webhook for it isn't");
+  assert.equal(await sync("on_hold", true), MIA);
+  assert.equal(await call(db, "(select status from public.subscriptions)", []), "on_hold", "the status is stored either way");
+  // A renewal payment brings it back before Dodo's status webhook arrives.
+  await db.exec("update public.subscriptions set status='active', cancelling=false");
+  assert.equal(await sync("active"), MIA, "the recovery is still reported");
+  assert.equal(await sync("active"), null);
+  assert.equal(await call(db, "public.sync_subscription('other','active',false)", []), null, "an unknown subscription has no account");
+  assert.equal(await call(db, "has_function_privilege('anon','public.sync_subscription(text,text,boolean)','execute')", []), false);
+});
+
 test("an audio refund cannot reopen spending after a payment reversal", async () => {
   const db = await database();
   try {
@@ -455,6 +473,8 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
       },
     });
     const identity = (token: string, audience = resource) => call(db, "public.mcp_identity($1,$2)", [sha256(token),audience]);
+    const connection = async (token: string) => (await db.query<{ user_id: string; client_name: string }>(
+      "select * from public.mcp_connection($1,$2)", [sha256(token), resource])).rows;
     assert.equal(mcpResource(issuer).resource, resource);
     assert.deepEqual(mcpMetadata(issuer).code_challenge_methods_supported, ["S256"]);
     for (const uri of ["https://example.net/callback", "http://localhost.evil/callback", "http://localhost:3333/callback?redirect=x", "http://localhost:9000/other"]) {
@@ -488,6 +508,8 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
     const pair = await (await exchange(code)).json();
     assert.equal((await exchange(code)).status, 400);
     assert.equal(await identity(pair.access_token), MIA);
+    assert.deepEqual(await connection(pair.access_token), [{ user_id: MIA, client_name: "Codex" }], "names the agent that registered");
+    assert.deepEqual(await connection(pair.refresh_token), []);
     assert.equal(await identity(pair.access_token, issuer), null);
     assert.equal(await identity(pair.refresh_token), null);
     await db.exec("update public.mcp_grants set access_until=now()-interval '1 minute'");
@@ -500,11 +522,13 @@ test("remote MCP binds consent, redirects and PKCE, rotates refresh tokens and r
     assert.equal(await identity(other.access_token), MIA);
     await db.exec("update public.api_keys set revoked_at=now()");
     assert.equal(await identity(other.access_token), null);
+    assert.deepEqual(await connection(other.access_token), [], "a revoked connection isn't named");
     assert.equal((await refresh(other.refresh_token)).status, 400);
     const stale = await authorize();
     await db.exec("update public.mcp_grants set code_until=now()-interval '1 minute'");
     assert.equal((await exchange(stale)).status, 400);
     assert.equal(await call(db, "has_function_privilege('anon','public.mcp_identity(text,text)','execute')", []), false);
+    assert.equal(await call(db, "has_function_privilege('anon','public.mcp_connection(text,text)','execute')", []), false);
 
     const expired = await (await exchange(await authorize())).json();
     const expiring = await (await refresh(expired.refresh_token)).json();

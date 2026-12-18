@@ -45,7 +45,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
       <body>
         {children}
-        <SiteAnalytics />
+        {/* PostHog's project key (phc_…) only sends events, so the browser may have it. */}
+        <SiteAnalytics apiKey={process.env.POSTHOG_API_KEY || undefined} />
       </body>
     </html>
   );

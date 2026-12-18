@@ -54,32 +54,34 @@ Machines stay in us-east-1. Mumbai costs about 20% more (g6.xlarge $0.9664 again
 
 ## Only India pays in rupees
 
-1. **What the visitor sees.** The Billing page shows rupee prices only when Vercel places the request in India
-   (`x-vercel-ip-country`, which Vercel sets itself; `visitorCountry` in `apps/site/lib/site.ts`). Everyone else sees
-   dollars. Starting a checkout checks again, and refuses a page shown in another currency.
-2. **The checkout.** Each plan is one Dodo product: priced in dollars, with a localized price for India in rupees
-   (pricing mode `by_country`). Dodo charges the localized price when the checkout's billing country is India. A rupee
-   checkout fixes the billing country to India and the currency to INR; the buyer can't change either. A dollar
-   checkout fixes the currency to USD.
-3. **The payment.** A rupee payment is credited only when it was paid in INR, billed to an Indian address and, if by
-   card, with a card issued in India (UPI and net banking are Indian anyway). Anything else isn't credited and is logged
-   ("check subscription payment") so it can be refunded in Dodo. This also covers a buyer elsewhere who changes a dollar
-   checkout's billing country to India: they'd need an Indian card or UPI to be credited.
-4. **Afterwards.** A subscription keeps its checkout's currency: renewals and upgrades are paid in it, and the database
-   refuses a payment in any other. Moving between rupees and dollars means cancelling and choosing a plan again.
+Dodo does the deciding. Each plan is one Dodo product, priced in dollars, with a localized price for India in rupees
+(pricing mode `by_country`). Dodo charges the India price to a checkout whose billing address is in India, and the
+dollar price to every other. Adaptive Currency is off in rendr's Dodo account, so nobody is charged a converted price.
+
+rendr adds three small things:
+
+1. **What the Billing page shows.** Rupee prices if Vercel places the visitor in India (`x-vercel-ip-country`,
+   `visitorCountry` in `apps/site/lib/site.ts`), dollars otherwise. It's only for showing: the checkout charges by
+   billing address, so an Indian customer on a VPN still pays in rupees.
+2. **The payment check.** Credits depend on what was paid (400 credits for $19, 300 for ₹849), so the webhook credits
+   only a price rendr sells: dollars at the dollar price, or rupees at the rupee price. A billing address is whatever
+   the buyer types, so a rupee payment also needs an Indian billing address and, if by card, a card issued in India
+   (UPI and net banking are Indian anyway). Anything else isn't credited and is logged ("check subscription payment")
+   so it can be refunded in Dodo.
+3. **One currency per subscription.** Renewals and upgrades are in the first payment's currency; the database refuses
+   any other. Moving between rupees and dollars means cancelling and choosing a plan again.
 
 All three rupee plans are under ₹15,000 a charge, the RBI limit for automatic card and UPI AutoPay renewals without
 asking the customer again.
 
 ## Turning it on
 
-1. Apply the migration: it happens in the next release, which also deploys the website.
-2. Give the three plan products their price for India: `pnpm --filter @rendr/site dodo:india` says what it would change,
-   and `--yes` changes it (pricing mode `by_country`, and India at ₹849, ₹2,099 and ₹4,999, from `PRICES`). It uses
-   the Dodo settings in `apps/site/.env.local`. Run it again whenever `PRICES` changes; it refuses localized prices for
-   other countries, since rendr credits only dollars and India's rupees.
-3. Set `RENDR_RUPEES=on` on Vercel. Until then, everyone is offered dollars. Turning it off stops new rupee checkouts
-   only: rupee plans already sold keep renewing and upgrading.
+1. Merge: the release applies the migration and deploys the website. Until step 2, Indian customers keep paying dollars.
+2. Right after the release, give the three plan products their price for India: `pnpm --filter @rendr/site dodo:india`
+   says what it would change, and `--yes` changes it (pricing mode `by_country`, and India at ₹849, ₹2,099 and ₹4,999,
+   from `PRICES`). It uses the Dodo settings in `apps/site/.env.local`. Don't run it before the release: today's website
+   credits only dollars. Run it again whenever `PRICES` changes. It refuses localized prices for other countries, since
+   rendr credits only dollars and India's rupees.
 
 ## Before launch, confirm
 

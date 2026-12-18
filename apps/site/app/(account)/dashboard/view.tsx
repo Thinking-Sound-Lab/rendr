@@ -21,7 +21,7 @@ export interface DashboardProps {
   name?: string;
   balanceMicros: number;
   selling: boolean;
-  /** What this visitor would pay a new plan in: rupees in India, dollars elsewhere. */
+  /** The prices to show this visitor: rupees in India, dollars elsewhere. Dodo charges by billing address. */
   currency: Currency;
   subscription?: Subscription;
   paymentNotice?: string;

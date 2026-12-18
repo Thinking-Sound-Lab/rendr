@@ -8,7 +8,6 @@ Object.assign(process.env, {
   DODO_PAYMENTS_API_KEY: "test", DODO_PAYMENTS_WEBHOOK_KEY: "test", DODO_PAYMENTS_ENVIRONMENT: "test_mode",
   RENDR_SUBSCRIPTIONS: "on", DODO_CREATOR_PRODUCT_ID: "creator_sku",
   DODO_PRO_PRODUCT_ID: "pro_sku", DODO_STUDIO_PRODUCT_ID: "studio_sku",
-  RENDR_RUPEES: "on",
 });
 
 function fixture() {
@@ -59,12 +58,13 @@ function fixture() {
 
 test("checkout binds the signed-in account to one fixed-price product and grants nothing", async () => {
   const { service, sessions, requests, grants } = fixture();
-  await service.checkout({ id: "user", email: "a@example.com" }, "creator", "USD", "https://site.example");
-  assert.deepEqual(sessions, [["user", "checkout", "creator", "https://checkout.example", "USD"]]);
+  await service.checkout({ id: "user", email: "a@example.com" }, "creator", "https://site.example");
+  assert.deepEqual(sessions, [["user", "checkout", "creator", "https://checkout.example"]]);
   const body = await requests[0]!.json();
   assert.deepEqual(body.product_cart, [{ product_id: "creator_sku", quantity: 1 }]);
-  assert.equal(body.billing_currency, "USD");
-  assert.equal(body.billing_address, undefined);
+  // Dodo picks the currency from the billing address: rupees for India, dollars elsewhere.
+  assert.equal(body.billing_currency, undefined);
+  assert.equal(body.feature_flags.allow_currency_selection, false);
   assert.equal(body.feature_flags.allow_discount_code, false);
   assert.equal(grants.length, 0);
 });
@@ -116,21 +116,9 @@ test("upgrade charges the price difference and waits for the payment webhook", a
   assert.equal(grants.at(0)?.netCents, 3000);
 });
 
-test("only visitors in India are offered rupees", () => {
+test("only visitors in India are shown rupees", () => {
   assert.equal(currencyFor("IN"), "INR");
   for (const country of ["US", "GB", "NP", undefined]) assert.equal(currencyFor(country), "USD");
-});
-
-test("a rupee checkout sells the plan's product, billed to India in rupees, and the buyer can't change the country", async () => {
-  const { service, sessions, requests } = fixture();
-  await service.checkout({ id: "user", email: "a@example.com" }, "pro", "INR", "https://site.example");
-  assert.deepEqual(sessions, [["user", "checkout", "pro", "https://checkout.example", "INR"]]);
-  const body = await requests[0]!.json();
-  assert.deepEqual(body.product_cart, [{ product_id: "pro_sku", quantity: 1 }]);
-  assert.equal(body.billing_currency, "INR");
-  assert.deepEqual(body.billing_address, { country: "IN" });
-  assert.equal(body.feature_flags.allow_customer_editing_country, false);
-  assert.equal(body.feature_flags.allow_currency_selection, false);
 });
 
 test("rupee plans are credited only when paid from India, at the rupee price", async () => {
@@ -155,7 +143,7 @@ test("rupee plans are credited only when paid from India, at the rupee price", a
   assert.equal(await event("subscription.renewed"), "credited", "UPI has no card country");
 });
 
-test("a localized price in another currency, or for a plan's dollars converted, is never credited", async () => {
+test("a payment in another currency, or at a price rendr doesn't sell, is never credited", async () => {
   const { event, grants, sub, payment } = fixture();
   Object.assign(sub, { currency: "EUR", recurring_pre_tax_amount: 1800 });
   Object.assign(payment, { currency: "EUR" });
@@ -166,15 +154,9 @@ test("a localized price in another currency, or for a plan's dollars converted, 
   assert.equal(grants.length, 0);
 });
 
-test("rupee checkouts stop when rupees are off, but rupee plans still upgrade", async () => {
+test("a rupee plan upgrades with its own product, priced in rupees", async () => {
   const { current, service, requests } = fixture();
-  process.env.RENDR_RUPEES = "off";
-  try {
-    assert.equal(currencyFor("IN"), "USD");
-    await assert.rejects(service.checkout({ id: "user", email: "a@example.com" }, "pro", "INR", "https://site.example"));
-    await service.upgrade({ ...current, currency: "INR" }, "studio");
-    assert.equal((await requests.at(-1)!.json()).product_id, "studio_sku");
-  } finally {
-    process.env.RENDR_RUPEES = "on";
-  }
+  await assert.rejects(service.upgrade({ ...current, currency: "INR", plan: "studio" }, "pro"));
+  await service.upgrade({ ...current, currency: "INR" }, "studio");
+  assert.equal((await requests.at(-1)!.json()).product_id, "studio_sku");
 });

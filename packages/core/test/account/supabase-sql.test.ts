@@ -611,10 +611,9 @@ test("a rupee plan is paid, upgraded and renewed only in rupees, at the rupee pr
       starts: at(-1), ends: at(29), totalCents: 100182, netCents: 84900, cancelling: false, isUpgrade: false,
     };
     const pay = (data: object) => call(db, "public.apply_subscription_payment($1)", [JSON.stringify({ ...first, ...data })]);
-    assert.equal(await call(db, "public.save_subscription_checkout($1,'checkout','creator','url','INR')", [MIA]), "url");
-    assert.equal(await call(db, "public.save_subscription_checkout($1,'other','creator','url2')", [MIA]), null, "the pending rupee checkout isn't swapped for dollars");
-    assert.equal(await pay({ currency: "USD", netCents: 1900 }), "mismatch", "a rupee checkout paid in dollars");
+    assert.equal(await call(db, "public.save_subscription_checkout($1,'checkout','creator','url')", [MIA]), "url");
     assert.equal(await pay({ netCents: 1900 }), "mismatch", "the dollar price in rupees");
+    assert.equal(await pay({ currency: "EUR", netCents: 1800 }), "mismatch", "a currency without prices");
     assert.equal(await pay({}), "credited");
     assert.equal(await call(db, "(select currency from public.subscriptions)", []), "INR");
     assert.equal(await left(), 300);

@@ -326,9 +326,9 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.rpc("prune_mcp_connections"), "prune expired MCP connections");
   }
 
-  async saveCheckout(userId: string, session: string, plan: Plan, url: string, currency: Currency): Promise<string | null> {
+  async saveCheckout(userId: string, session: string, plan: Plan, url: string): Promise<string | null> {
     return check(await this.#db.rpc("save_subscription_checkout", {
-      p_user: userId, p_session: session, p_plan: plan, p_url: url, p_currency: currency,
+      p_user: userId, p_session: session, p_plan: plan, p_url: url,
     }), "bind the subscription checkout");
   }
 

@@ -246,10 +246,10 @@ stay in step.
 - Monthly plans are in US dollars, except in India, where they're in rupees for fewer credits (`PRICES` in
   `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
   Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by
-  `pnpm --filter @rendr/site dodo:india`), on sale when `RENDR_RUPEES` is on. Only visitors Vercel places in India
-  see rupees (`currencyFor`), the checkout's billing country is fixed to India, and a rupee payment is credited only
-  with an Indian billing address and, if by card, an Indian card. A subscription keeps its checkout's currency for
-  renewals and upgrades.
+  `pnpm --filter @rendr/site dodo:india`), and Dodo picks the currency from the checkout's billing address (Adaptive
+  Currency stays off, so nothing is converted). The website only shows rupees to visitors Vercel places in India
+  (`currencyFor`), and credits a payment only at a price it sells: dollars, or rupees with an Indian billing address
+  and, if by card, an Indian card. A subscription keeps its first payment's currency for renewals and upgrades.
 - The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as
   narrow, validated IPC calls in `shared/api.ts`, never by exposing Node to the window.
 

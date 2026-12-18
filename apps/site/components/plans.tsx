@@ -8,7 +8,7 @@ export function Plans({ billing = false, current, selling = true, currency: visi
   billing?: boolean;
   current?: Subscription;
   selling?: boolean;
-  /** What a new plan is paid in. A plan already chosen keeps its own currency, upgrades included. */
+  /** The prices to show for a new plan. Dodo charges by billing address; a plan keeps its currency, upgrades included. */
   currency?: Currency;
 }) {
   const { current: active, canChoose, upgrades } = planOptions(current, selling);
@@ -33,7 +33,6 @@ export function Plans({ billing = false, current, selling = true, currency: visi
                 (canChoose || upgrades.includes(id)) && (
                 <form action={manageSubscription}>
                   <input type="hidden" name="plan" value={id} />
-                  <input type="hidden" name="currency" value={currency} />
                   {active && <>
                     <input type="hidden" name="from" value={active.plan} />
                     <label><input type="checkbox" name="confirm" value="upgrade" required /> Pay {money(plan.amount - price(active.plan).amount)} now plus applicable tax for {plan.credits - price(active.plan).credits} extra credits. Renews at {money(plan.amount)}/month. Your renewal date may move to one month from today.</label>

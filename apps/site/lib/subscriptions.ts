@@ -6,24 +6,17 @@ export function subscriptionsEnabled() {
 }
 
 /**
- * Rupee plans are on sale once RENDR_RUPEES is on, after each plan's Dodo product has its price for India
- * (`pnpm --filter @rendr/site dodo:india`). Renewals and upgrades of rupee plans are credited either way.
- */
-export function rupeesEnabled() {
-  return process.env.RENDR_RUPEES === "on";
-}
-
-/**
- * What a visitor pays in: rupees in India, from the country Vercel saw the request come from, and US dollars
- * everywhere else. Payments check the country again (`paid`), so a visitor elsewhere can't keep a rupee plan.
+ * The prices to show a visitor: rupees if Vercel places them in India, dollars elsewhere. Only for showing: Dodo
+ * decides what a checkout charges, from its billing address.
  */
 export function currencyFor(country: string | undefined): Currency {
-  return country === "IN" && rupeesEnabled() ? "INR" : "USD";
+  return country === "IN" ? "INR" : "USD";
 }
 
 /**
- * Each plan's one Dodo product. It's priced in dollars, with a localized price for India in rupees (pricing mode
- * by_country), which Dodo charges when the checkout's billing country is India.
+ * Each plan's one Dodo product, priced in dollars, with a localized price for India in rupees (pricing mode by_country,
+ * set by `pnpm --filter @rendr/site dodo:india`). Dodo charges rupees to a checkout billed to India, and dollars to
+ * every other: adaptive currency is off in rendr's Dodo account, so nothing is converted.
  */
 export function products() {
   const ids = PLAN_IDS.map(plan => process.env[`DODO_${plan.toUpperCase()}_PRODUCT_ID`]?.trim());
@@ -82,21 +75,15 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
   }
 
   return {
-    async checkout(user: User, plan: Plan, currency: Currency, returnUrl: string) {
-      if (!subscriptionsEnabled() || !isPlan(plan) || (currency === "INR" && !rupeesEnabled())) throw new Error("Subscriptions unavailable");
-      // Dodo charges the product's price for India when the billing country is India, which the buyer can't change.
-      const india = currency === "INR";
+    async checkout(user: User, plan: Plan, returnUrl: string) {
+      if (!subscriptionsEnabled() || !isPlan(plan)) throw new Error("Subscriptions unavailable");
       const session = await dodo.checkoutSessions.create({
         product_cart: [{ product_id: products()[plan], quantity: 1 }],
-        customer: { email: user.email }, billing_currency: currency, return_url: returnUrl,
-        ...(india && { billing_address: { country: "IN" } }),
-        feature_flags: {
-          allow_discount_code: false, allow_currency_selection: false, allow_customer_editing_email: false,
-          ...(india && { allow_customer_editing_country: false }),
-        },
+        customer: { email: user.email }, return_url: returnUrl,
+        feature_flags: { allow_discount_code: false, allow_currency_selection: false, allow_customer_editing_email: false },
       });
       if (!session.checkout_url) throw new Error("No subscription checkout URL");
-      return store.saveCheckout(user.id, session.session_id, plan, session.checkout_url, currency);
+      return store.saveCheckout(user.id, session.session_id, plan, session.checkout_url);
     },
     async upgrade(current: Subscription, target: Plan) {
       const currency = current.currency ?? "USD";

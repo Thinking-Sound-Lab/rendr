@@ -4,7 +4,7 @@
  * --yes it only reads and says what it would change. Uses the site's Dodo settings (apps/site/.env.local):
  *
  *   pnpm --filter @rendr/site dodo:india          # what it would change
- *   pnpm --filter @rendr/site dodo:india --yes    # change it, then set RENDR_RUPEES=on
+ *   pnpm --filter @rendr/site dodo:india --yes    # change it
  */
 import { formatPrice, PLAN_IDS, PRICES } from "@rendr/core/account";
 import { client } from "../lib/dodo.ts";
@@ -56,4 +56,4 @@ for (const plan of PLAN_IDS) {
 }
 
 if (!ready) process.exitCode = 1;
-else console.log(apply ? "Done. Set RENDR_RUPEES=on on Vercel to sell rupee plans in India." : "All three products are ready.");
+else console.log(apply ? "Done. Checkouts billed to India now pay in rupees." : "All three products are ready.");

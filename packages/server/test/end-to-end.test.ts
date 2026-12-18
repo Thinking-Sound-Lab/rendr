@@ -252,8 +252,9 @@ test("post-production generates effects and music, sharing a daily allowance acr
   settings.elevenLabs!.voiceId = "ThirdNarrator";
   assert.deepEqual(await api.call(GPU_PATHS.audio, click), sound);
   assert.deepEqual(attempts, ["/v1/sound-generation", "/v1/music", "/v1/sound-generation"]);
-  assert.deepEqual(events.filter((one) => one.event === "audio generated").map((one) => one.properties!.kind), ["music", "effect"],
-    "only new, paid clips count: not the failed one, nor a saved clip handed back");
+  const made = new Map(events.filter((one) => one.event === "audio generated").map((one) => [`${one.id} ${one.at}`, one.properties!.kind]));
+  assert.deepEqual([...made.values()], ["music", "effect"],
+    "only new, paid clips count, once each in PostHog (one id and time per charge): not the failed one, nor a saved clip handed back");
   assert.deepEqual(store.entries.map((entry) => [entry.kind, entry.amountMicros]), [
     ["audio", -20_000], ["audio-refund", 20_000], ["audio", -120_000], ["audio", -20_000],
   ], "a prepaid customer pays for each clip delivered, once");
@@ -404,7 +405,7 @@ test("a rejected debit leaves the last daily slot and immediate retry available"
 });
 
 test("a replacement server refunds missing audio and confirms only the saved take after a lost acknowledgement", async () => {
-  const { api, gpu, store, cloud, clock, settings } = await world(0, async () => Response.json({
+  const { api, gpu, store, cloud, clock, settings, events } = await world(0, async () => Response.json({
     audio_base64: Buffer.from("ID3voice").toString("base64"),
     alignment: { characters: ["H", "i"], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] },
   }));
@@ -443,7 +444,7 @@ test("a replacement server refunds missing audio and confirms only the saved tak
   const [ref, digest] = [...pending][0]!;
   pending.set("earlier", digest);
   pending.set("interrupted", "0".repeat(64));
-  const replacement = createGpuServer({ store, cloud, clock, settings, log: () => {} });
+  const replacement = createGpuServer({ store, cloud, clock, settings, log: () => {}, analytics: { capture: async (event) => void events.push(event) } });
   online = true;
   await replacement.audio.recover();
   assert.equal(pending.size, 3, "live requests are left alone");
@@ -454,7 +455,15 @@ test("a replacement server refunds missing audio and confirms only the saved tak
   assert.deepEqual(refunded, ["earlier", "interrupted"]);
   const replay = await replacement.audio.generate(MIA, request);
   assert.equal("chargeRef" in replay, false);
+  assert.equal("chargedAt" in replay, false);
   assert.deepEqual(await api.call(GPU_PATHS.audio, request), replay);
+  const made = events.filter((one) => one.event === "audio generated");
+  assert.ok(made.length >= 1, "the clip recovery confirmed is counted");
+  assert.deepEqual(new Set(made.map((one) => `${one.id} ${one.at} ${one.properties!.kind}`)), new Set([`${made[0]!.id} ${started} narration`]),
+    "every report of it is the same event, at the time it was charged");
+  clock.time += 3_600_000;
+  await api.call(GPU_PATHS.audio, request);
+  assert.equal(events.filter((one) => one.event === "audio generated").length, made.length, "a later replay isn't reported");
 });
 
 test("recovery during a slow storage write fences the refunded clip on both delivery and replay", async () => {

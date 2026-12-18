@@ -13,7 +13,15 @@ interface AudioDeps {
   storage: StorageBackend;
   clock: Clock;
   log: (message: string, error?: unknown) => void;
+  /** A clip whose charge recovery confirmed after its request had given up: counted as made at `at`. */
+  recovered?: (uid: string, ref: string, at: number, kind: string) => void;
 }
+
+/** A new clip, as counted in analytics: once per charge (`ref`), always at the time it was charged. */
+export type Generated = (ref: string, at: number) => void;
+
+/** How long a saved clip's charge may still be unconfirmed (recovery settles it after ATTEMPT_MS). */
+const UNCONFIRMED_MS = 10 * 60_000;
 
 const ATTEMPT_MS = 120_000;
 
@@ -50,8 +58,10 @@ export class ManagedAudio {
       try {
         const clip = await storage.readVersioned(`jobs/audio/${userId}/${digest}.json`);
         // A later retry can publish a different take under the same digest.
-        if (clip && JSON.parse(clip.text).chargeRef === ref) await store.completeAudio(userId, ref);
-        else await store.refundAudio(userId, ref);
+        const saved = clip && JSON.parse(clip.text) as { chargeRef?: string; chargedAt?: number; kind?: string };
+        if (saved && saved.chargeRef === ref) {
+          if (await store.completeAudio(userId, ref)) this.#deps.recovered?.(userId, ref, saved.chargedAt ?? clock.now(), saved.kind ?? "unknown");
+        } else await store.refundAudio(userId, ref);
       } catch (error) {
         log("rendr: could not reconcile audio, will retry", error);
       }
@@ -60,14 +70,17 @@ export class ManagedAudio {
 
   // Storage alone never proves a clip is paid. Recovery may have refunded
   // its debit while the write was in flight. This also gates cached replays.
-  async #readClip(uid: string, text: string): Promise<AudioResult | undefined> {
-    const { chargeRef, ...result } = JSON.parse(text) as AudioResult & { chargeRef?: string };
+  async #readClip(uid: string, text: string): Promise<{ clip: AudioResult; ref?: string; chargedAt?: number } | undefined> {
+    const { chargeRef, chargedAt, kind: _kind, ...clip } = JSON.parse(text) as AudioResult & { chargeRef?: string; chargedAt?: number; kind?: string };
     if (chargeRef && !(await this.#deps.store.completeAudio(uid, chargeRef))) return undefined;
-    return result;
+    return { clip, ref: chargeRef, chargedAt };
   }
 
-  /** `generated` hears of a new, paid clip (its charge's ref), not a saved one handed back again. */
-  async generate(uid: string, body: Record<string, unknown>, generated?: (ref: string) => void): Promise<AudioResult> {
+  /**
+   * `generated` hears of a new, paid clip, not a saved one handed back again. A saved clip whose first request couldn't
+   * confirm its charge is reported again by whichever request or recovery confirms it, with the same ref and time.
+   */
+  async generate(uid: string, body: Record<string, unknown>, generated?: Generated): Promise<AudioResult> {
     const { storage, store, clock, dailyLimit } = this.#deps;
     const request = audioRequest(body);
     const config = this.#config();
@@ -85,8 +98,11 @@ export class ManagedAudio {
     const file = root + digest + ".json";
     const cached = await storage.readVersioned(file);
     if (cached) {
-      const clip = await this.#readClip(uid, cached.text);
-      if (clip) return label(clip);
+      const saved = await this.#readClip(uid, cached.text);
+      if (saved) {
+        if (saved.ref && saved.chargedAt !== undefined && clock.now() - saved.chargedAt < UNCONFIRMED_MS) generated?.(saved.ref, saved.chargedAt);
+        return label(saved.clip);
+      }
     }
 
     const account = await store.account(uid);
@@ -127,7 +143,7 @@ export class ManagedAudio {
       }
       if (clock.now() - now >= ATTEMPT_MS) throw new CloudError("scene-not-ready", "Audio reservation expired. Retry this clip.");
       const result = await new ElevenLabs({ apiKey: config.apiKey, voiceId }, this.#deps.fetch).generate({ ...content, voice });
-      const entry = { ...result, chargeRef: ref };
+      const entry = { ...result, chargeRef: ref, chargedAt: now, kind: request.kind };
       // Replace only a known refunded take. Never overwrite a concurrent winner.
       if (await storage.writeIf(file, JSON.stringify(entry), cached?.version)) saved = result;
     } catch (error) {
@@ -140,7 +156,7 @@ export class ManagedAudio {
       if (!(await store.completeAudio(uid, ref))) {
         throw new CloudError("scene-not-ready", "This audio reservation was refunded. Retry this clip.");
       }
-      generated?.(ref);
+      generated?.(ref, now);
       return label(saved);
     }
     // A concurrent request published the same take. Only its winner is billable.
@@ -148,6 +164,6 @@ export class ManagedAudio {
     const winner = await storage.readVersioned(file);
     const clip = winner && await this.#readClip(uid, winner.text);
     if (!clip) throw new CloudError("unreachable", "Check for an existing take before retrying.");
-    return label(clip);
+    return label(clip.clip);
   }
 }

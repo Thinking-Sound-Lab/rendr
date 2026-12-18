@@ -99,13 +99,14 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
   const keys = new ApiKeys({ store, clock });
   const instances = new InstanceSnapshot(() => cloud.instances(), clock);
   const storage = new CustomerStorage({ backend: cloud.storage, store, clock, limits: settings });
+  const usage = new Usage({ analytics: deps.analytics, clock });
   const audio = new ManagedAudio({
     config: settings.elevenLabs, dailyLimit: settings.audioDailyLimit ?? 10, fetch: deps.audioFetch ?? fetch,
     store, storage: cloud.storage, clock, log,
+    recovered: (uid, ref, at, kind) => usage.audio(uid, { kind }, { surface: "unknown", agent: "unknown" }, ref, at),
   });
   const machines = new CustomerMachines({ cloud, store, instances, clock, settings });
   const credentials = new MachineCredentialService({ cloud, store, instances, clock, settings });
-  const usage = new Usage({ analytics: deps.analytics, clock });
   const meter = new Meter({
     cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log,
     ended: (row, reason, at) => usage.machineStopped(row, reason, at),
@@ -162,7 +163,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
       case GPU_PATHS.voices:
         return audio.voices();
       case GPU_PATHS.audio: {
-        return audio.generate(uid, body, ref => usage.audio(uid, body, client, ref));
+        return audio.generate(uid, body, (ref, at) => usage.audio(uid, body, client, ref, at));
       }
       case GPU_PATHS.prepare:
         return storage.prepare(uid);
@@ -247,7 +248,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
         idleStopMinutes: settings.idleStopMinutes, maxRunHours: settings.maxRunHours,
       }, { account: { withKey: call => call("internal") }, fetch: local }),
       audio: async input => {
-        return audio.generate(uid, input, ref => usage.audio(uid, input, client, ref));
+        return audio.generate(uid, input, (ref, at) => usage.audio(uid, input, client, ref, at));
       },
       voices: () => audio.voices(),
       save: (key, bytes) => storage.writeBytes(uid, key, bytes),

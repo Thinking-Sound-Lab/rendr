@@ -104,11 +104,14 @@ export class Usage {
     });
   }
 
-  /** A new clip, once per charge (`ref`): a saved clip handed back again isn't counted. */
-  audio(uid: string, body: Record<string, unknown>, client: ClientInfo, ref: string): void {
+  /**
+   * A new clip, once per charge (`ref`): a saved clip handed back again isn't counted. Each report of one charge has
+   * the same id and time (`at`, when it was charged), so PostHog keeps one.
+   */
+  audio(uid: string, body: Record<string, unknown>, client: ClientInfo, ref: string, at: number): void {
     const kind = typeof body.kind === "string" && AUDIO_KINDS.has(body.kind) ? body.kind : "unknown";
     this.#send({
-      event: EVENTS.audioGenerated, userId: uid, id: eventId(EVENTS.audioGenerated, ref),
+      event: EVENTS.audioGenerated, userId: uid, id: eventId(EVENTS.audioGenerated, ref), at,
       properties: { kind, surface: client.surface, agent: client.agent },
     });
   }

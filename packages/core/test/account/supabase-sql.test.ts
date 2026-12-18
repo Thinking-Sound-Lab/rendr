@@ -293,6 +293,24 @@ async function creatorPeriod(db: PGlite) {
   return payment;
 }
 
+test("sync_subscription reports a status change once, apart from the status payments set", async () => {
+  const db = await database();
+  await creatorPeriod(db);
+  const sync = async (status: string, cancelling = false) =>
+    (await db.query<{ owner: string | null }>("select public.sync_subscription('sub',$1,$2) as owner", [status, cancelling])).rows[0]!.owner;
+  assert.equal(await sync("active"), null, "a new subscription's first active is no change");
+  assert.equal(await sync("active", true), MIA, "cancelling at the period's end is one");
+  assert.equal(await sync("active", true), null, "a second webhook for it isn't");
+  assert.equal(await sync("on_hold", true), MIA);
+  assert.equal(await call(db, "(select status from public.subscriptions)", []), "on_hold", "the status is stored either way");
+  // A renewal payment brings it back before Dodo's status webhook arrives.
+  await db.exec("update public.subscriptions set status='active', cancelling=false");
+  assert.equal(await sync("active"), MIA, "the recovery is still reported");
+  assert.equal(await sync("active"), null);
+  assert.equal(await call(db, "public.sync_subscription('other','active',false)", []), null, "an unknown subscription has no account");
+  assert.equal(await call(db, "has_function_privilege('anon','public.sync_subscription(text,text,boolean)','execute')", []), false);
+});
+
 test("an audio refund cannot reopen spending after a payment reversal", async () => {
   const db = await database();
   try {

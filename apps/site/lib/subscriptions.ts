@@ -130,8 +130,10 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: A
         if (type === "subscription.renewed" && data.payment_id) return paid(data.payment_id, id, true);
         // Read current state instead of letting an old cancellation undo a newer renewal.
         const sub = await dodo.subscriptions.retrieve(id);
-        await store.syncSubscription(id, sub.status, sub.cancel_at_next_billing_date);
-        await record(id, {
+        // Only a real change is an event: Dodo sends several webhooks for one (subscription.active and .updated, say).
+        const owner = await store.syncSubscription(id, sub.status, sub.cancel_at_next_billing_date);
+        if (owner) await analytics.capture({
+          userId: owner,
           event: EVENTS.subscriptionChanged,
           // A redelivered webhook carries the same timestamp, so PostHog keeps one.
           ...(typeof timestamp === "string" ? { id: eventId(EVENTS.subscriptionChanged, id, type, timestamp) } : {}),

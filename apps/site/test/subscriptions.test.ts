@@ -31,6 +31,8 @@ function fixture() {
   const statuses: unknown[] = [];
   const sessions: unknown[] = [];
   const tracked: AnalyticsEvent[] = [];
+  /** What rendr's subscriptions table holds: the first payment made it active. */
+  const stored = { status: "active", cancelling: false };
   let pending = false;
   const service = subscriptions({
     async reserveUpgrade() {
@@ -40,7 +42,13 @@ function fixture() {
     },
     async applyPeriod(period) { grants.push(period); return "credited"; },
     async saveCheckout(...args) { sessions.push(args); return args[3]; },
-    async syncSubscription(...args) { statuses.push(args); },
+    async syncSubscription(...args) {
+      statuses.push(args);
+      const [id, status, cancelling] = args;
+      if (id !== "sub_1" || (stored.status === status && stored.cancelling === cancelling)) return undefined;
+      Object.assign(stored, { status, cancelling });
+      return "user-1";
+    },
     async reverseSubscription() { return "applied"; },
     async subscriptionOwner(id) { return id === "sub_1" ? "user-1" : undefined; },
   }, async (input, init) => {
@@ -119,19 +127,24 @@ test("upgrade charges the price difference and waits for the payment webhook", a
   assert.equal(grants.at(0)?.netCents, 3000);
 });
 
-test("analytics hears of each paid period and status change, with the plan, kind and price before tax", async () => {
-  const { event, payment, tracked } = fixture();
+test("analytics hears of each paid period and real status change, with the plan, kind and price before tax", async () => {
+  const { event, payment, sub, tracked } = fixture();
   await event("subscription.active");
   await event("payment.succeeded");
+  await event("subscription.updated");
   payment.charge_type = "renewal";
   await event("subscription.renewed");
+  sub.cancel_at_next_billing_date = true;
+  await event("subscription.updated");
+  await event("subscription.updated");
   assert.deepEqual(tracked.map((one) => [one.event, one.userId, one.properties?.kind ?? one.properties?.status]), [
-    ["subscription status changed", "user-1", "active"],
     ["subscription paid", "user-1", "new"],
     ["subscription paid", "user-1", "renewal"],
-  ]);
-  assert.deepEqual(tracked[1]!.properties, { plan: "creator", kind: "new", currency: "USD", amount: 19, monthly_credits: 400 });
-  assert.equal(tracked[1]!.set!.plan, "creator");
+    ["subscription status changed", "user-1", "active"],
+  ], "webhooks that change nothing aren't events");
+  assert.equal(tracked[2]!.properties!.cancelling, true);
+  assert.deepEqual(tracked[0]!.properties, { plan: "creator", kind: "new", currency: "USD", amount: 19, monthly_credits: 400 });
+  assert.equal(tracked[0]!.set!.plan, "creator");
 });
 
 test("only visitors in India are shown rupees", () => {

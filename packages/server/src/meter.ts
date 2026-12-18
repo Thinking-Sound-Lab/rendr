@@ -43,6 +43,7 @@ export class Meter {
   #clock: Clock;
   #maxRunHours: number;
   #log: (message: string, error?: unknown) => void;
+  #ended: (row: MachineRecord, reason: "gone" | "balance" | "max-hours", at: number) => void;
 
   constructor(deps: {
     cloud: ServerCloud;
@@ -51,6 +52,8 @@ export class Meter {
     clock: Clock;
     maxRunHours: number;
     log?: (message: string, error?: unknown) => void;
+    /** Told of each machine the meter ends, once its end is recorded (for usage analytics). */
+    ended?: (row: MachineRecord, reason: "gone" | "balance" | "max-hours", at: number) => void;
   }) {
     this.#cloud = deps.cloud;
     this.#store = deps.store;
@@ -58,6 +61,7 @@ export class Meter {
     this.#clock = deps.clock;
     this.#maxRunHours = deps.maxRunHours;
     this.#log = deps.log ?? (() => {});
+    this.#ended = deps.ended ?? (() => {});
   }
 
   async once(): Promise<MeterReport> {
@@ -134,6 +138,7 @@ export class Meter {
           const until = instance?.endedAt ?? Math.min(now, (row.lastSeenAt ?? row.launchedAt ?? now) + METER_MS);
           await this.#store.chargeMachine(row.launchId, until);
           await this.#store.endMachine(row.launchId, "gone", until);
+          this.#ended(row, "gone", until);
           report.charged++;
           report.ended++;
           return;
@@ -172,6 +177,7 @@ export class Meter {
   async #end(row: MachineRecord, reason: "balance" | "max-hours", now: number): Promise<void> {
     await this.#switchOff(row.instanceId!);
     await this.#store.endMachine(row.launchId, reason, now);
+    this.#ended(row, reason, now);
     this.#log(`rendr: switched off ${row.instanceId} (${reason === "balance" ? "its customer's balance ran out" : "it passed rendr's max hours"})`);
   }
 

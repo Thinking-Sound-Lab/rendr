@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 15, 2026"
+      updated="December 18, 2026"
       contents={contents}
       summary={
         <p>
@@ -77,6 +77,12 @@ export default function PrivacyPage() {
             before sending them to analytics.
           </li>
           <li>
+            <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
+            sign in, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
+            don&apos;t record what your scripts, prompts or files contain.
+          </li>
+          <li>
             <b>Technical information.</b> Like most websites, our servers and hosting providers log requests, including IP addresses and browser
             or command versions. Our sign-in provider keeps records of sign-ins.
           </li>
@@ -103,6 +109,7 @@ export default function PrivacyPage() {
             To keep rendr and its customers safe: for example, a one-click sign-in approval works only from the network the sign-in came from,
             and we limit how many sign-ins one network can start.
           </li>
+          <li>To understand how rendr is used, such as how many people sign up, which plans they choose and which agents they use, and to improve it.</li>
           <li>To notify you of important changes to your account or the service. We don&apos;t send marketing email.</li>
           <li>To meet our legal, tax and accounting obligations.</li>
         </ul>
@@ -124,6 +131,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Vercel</b> hosts this website and provides cookieless traffic reports.
+          </li>
+          <li>
+            <b>PostHog</b> receives the product usage events described above from our servers, in the United States, to show us how
+            rendr is used.
           </li>
           <li>
             <b>Dodo Payments</b>: the merchant of record for top-ups. It handles payment, tax and receipts under its own privacy policy.

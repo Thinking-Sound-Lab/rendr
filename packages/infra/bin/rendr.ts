@@ -21,6 +21,7 @@ import { GpuStack } from "../lib/gpu-stack.ts";
  *   -c vpcId=vpc-...   the default VPC, otherwise looked up; with availabilityZones and
  *   -c publicSubnetIds=subnet-1,subnet-2 (one per zone, in order) too, nothing is looked up
  *   -c version=0.1.2   the release, which the server reports (/health)
+ *   -c posthogApiKey=phc_... [-c posthogHost=https://eu.i.posthog.com]   usage analytics to PostHog (or posthogApiKey in production.json)
  *   -c githubRepository=owner/name -c githubEnvironment=production [-c githubOidcProviderArn=...]
  *     [-c githubSubjectPrefix=repo:owner@id/name@id]   adds RendrCi (the prefix for a repository on immutable subjects)
  */
@@ -68,6 +69,8 @@ new GpuStack(app, "RendrGpu", {
   availabilityZones: list("availabilityZones"),
   publicSubnetIds: list("publicSubnetIds"),
   version: context("version"),
+  posthogApiKey: context("posthogApiKey"),
+  posthogHost: context("posthogHost"),
 });
 
 const repository = context("githubRepository");

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { createClient } from "@supabase/supabase-js";
-import { setCoreDir, SupabaseAccountStore, systemClock } from "@rendr/core";
+import { analyticsFromEnv, setCoreDir, SupabaseAccountStore, systemClock } from "@rendr/core";
 
 import { awsCloud } from "./aws-cloud.ts";
 import { METER_MS } from "./meter.ts";
@@ -23,7 +23,9 @@ const settings = loadSettings();
 const db = createClient(settings.supabaseUrl, settings.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 const cloud = awsCloud(settings);
 const store = new SupabaseAccountStore(db);
-const server = createGpuServer({ store, cloud, clock: systemClock, settings });
+// PostHog, when POSTHOG_API_KEY is set (POSTHOG_HOST for its EU region); otherwise no usage events are sent.
+const analytics = analyticsFromEnv({ POSTHOG_API_KEY: settings.posthogApiKey, POSTHOG_HOST: settings.posthogHost });
+const server = createGpuServer({ store, cloud, clock: systemClock, settings, analytics });
 
 /** Node's request as a fetch Request, body capped (the routes take JSON only). */
 async function toRequest(incoming: IncomingMessage): Promise<Request> {

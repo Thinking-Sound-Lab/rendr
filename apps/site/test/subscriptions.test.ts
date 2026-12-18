@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PaidPeriod, Subscription } from "@rendr/core/account";
+import type { AnalyticsEvent } from "@rendr/core/analytics";
 import { subscriptions } from "../lib/subscriptions.ts";
 import { toPaymentEvent } from "../lib/dodo-events.ts";
 
@@ -29,6 +30,7 @@ function fixture() {
   const grants: PaidPeriod[] = [];
   const statuses: unknown[] = [];
   const sessions: unknown[] = [];
+  const tracked: AnalyticsEvent[] = [];
   let pending = false;
   const service = subscriptions({
     async reserveUpgrade() {
@@ -40,6 +42,7 @@ function fixture() {
     async saveCheckout(...args) { sessions.push(args); return args[3]; },
     async syncSubscription(...args) { statuses.push(args); },
     async reverseSubscription() { return "applied"; },
+    async subscriptionOwner(id) { return id === "sub_1" ? "user-1" : undefined; },
   }, async (input, init) => {
     const r = new Request(input, init);
     requests.push(r);
@@ -48,12 +51,12 @@ function fixture() {
     if (r.url.endsWith("/checkouts")) return Response.json({ session_id: "checkout", checkout_url: "https://checkout.example" });
     if (r.url.includes("change-plan")) return new Response(null, { status: 204 });
     return new Response(null, { status: 404 });
-  });
+  }, { capture: async (one) => void tracked.push(one) });
   const event = (type: string) => {
     const body = { type, data: { payment_id: "pay_1", subscription_id: "sub_1" } };
     return service.event(body, toPaymentEvent(body));
   };
-  return { current, service, requests, grants, sessions, sub, payment, statuses, event };
+  return { current, service, requests, grants, sessions, sub, payment, statuses, event, tracked };
 }
 
 test("checkout binds the signed-in account to one fixed-price product and grants nothing", async () => {
@@ -112,4 +115,19 @@ test("upgrade charges the price difference and waits for the payment webhook", a
   assert.equal(grants.at(0)?.isUpgrade, true);
   assert.equal(grants.at(0)?.ends, end);
   assert.equal(grants.at(0)?.netCents, 3000);
+});
+
+test("analytics hears of each paid period and status change, with the plan, kind and price before tax", async () => {
+  const { event, payment, tracked } = fixture();
+  await event("subscription.active");
+  await event("payment.succeeded");
+  payment.charge_type = "renewal";
+  await event("subscription.renewed");
+  assert.deepEqual(tracked.map((one) => [one.event, one.userId, one.properties?.kind ?? one.properties?.status]), [
+    ["subscription status changed", "user-1", "active"],
+    ["subscription paid", "user-1", "new"],
+    ["subscription paid", "user-1", "renewal"],
+  ]);
+  assert.deepEqual(tracked[1]!.properties, { plan: "creator", kind: "new", usd: 19, monthly_credits: 400 });
+  assert.equal(tracked[1]!.set!.plan, "creator");
 });

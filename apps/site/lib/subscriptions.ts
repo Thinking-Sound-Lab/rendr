@@ -1,5 +1,7 @@
 import { isPlan, PLAN_IDS, PLANS, type PaymentEvent, type Plan, type Subscription, type SupabaseAccountStore } from "@rendr/core/account";
+import { EVENTS, eventId, type Analytics } from "@rendr/core/analytics";
 import { client } from "./dodo.ts";
+import { siteAnalytics } from "./posthog.ts";
 
 export function subscriptionsEnabled() {
   return process.env.RENDR_SUBSCRIPTIONS === "on";
@@ -11,12 +13,18 @@ function products() {
   return Object.fromEntries(PLAN_IDS.map((plan, index) => [plan, ids[index]])) as Record<Plan, string>;
 }
 
-type Store = Pick<SupabaseAccountStore, "saveCheckout" | "reserveUpgrade" | "applyPeriod" | "syncSubscription" | "reverseSubscription">;
+type Store = Pick<SupabaseAccountStore, "saveCheckout" | "reserveUpgrade" | "applyPeriod" | "syncSubscription" | "reverseSubscription"> &
+  Partial<Pick<SupabaseAccountStore, "subscriptionOwner">>;
 type User = { id: string; email: string };
 
 /** Site actions get their user and subscription from our authenticated account, never from form fields. */
-export function subscriptions(store: Store, fetchFn?: typeof fetch) {
+export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: Analytics = siteAnalytics()) {
   const dodo = client(fetchFn);
+  /** Product analytics for a subscription's account; nothing if it isn't recorded yet. */
+  async function record(subscriptionId: string, event: Omit<Parameters<Analytics["capture"]>[0], "userId">) {
+    const userId = await store.subscriptionOwner?.(subscriptionId).catch(() => undefined);
+    if (userId) await analytics.capture({ ...event, userId });
+  }
   async function paid(paymentId: string, subscriptionId: string, renewed: boolean) {
     const payment = await dodo.payments.retrieve(paymentId);
     if (payment.payment_id !== paymentId || payment.subscription_id !== subscriptionId ||
@@ -49,6 +57,15 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
     // A plan change can race the new product becoming visible or the initial checkout webhook.
     if (result === "unknown" || (result === "mismatch" && payment.charge_type === "plan_change")) {
       throw new Error("Subscription change is not reconciled yet");
+    }
+    if (result === "credited") {
+      const kind = payment.charge_type === "new" ? "new" : payment.charge_type === "renewal" ? "renewal" : "upgrade";
+      await record(subscriptionId, {
+        event: EVENTS.subscribed,
+        id: eventId(EVENTS.subscribed, paymentId),
+        properties: { plan, kind, usd: (payment.total_amount - (payment.tax ?? 0)) / 100, monthly_credits: PLANS[plan].credits },
+        set: { plan, subscription_status: "active", subscription_cancelling: sub.cancel_at_next_billing_date },
+      });
     }
     return result;
   }
@@ -91,6 +108,11 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
         // Read current state instead of letting an old cancellation undo a newer renewal.
         const sub = await dodo.subscriptions.retrieve(id);
         await store.syncSubscription(id, sub.status, sub.cancel_at_next_billing_date);
+        await record(id, {
+          event: EVENTS.subscriptionChanged,
+          properties: { type, status: sub.status, cancelling: sub.cancel_at_next_billing_date },
+          set: { subscription_status: sub.status, subscription_cancelling: sub.cancel_at_next_billing_date },
+        });
         return "synced";
       }
       if (event.kind === "ignored") return undefined;

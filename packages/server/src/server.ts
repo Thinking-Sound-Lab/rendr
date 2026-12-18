@@ -6,11 +6,17 @@ import {
   DEFAULT_CONFIG,
   CloudError,
   checkClientVersion,
+  CLIENT_HEADER,
+  cleanName,
   GPU_PATHS,
+  machineSpec,
+  parseClient,
   MACHINE_CREDENTIALS_PATH,
   VERSION_HEADER,
   type AccountStore,
+  type Analytics,
   type ApiKey,
+  type ClientInfo,
   type Clock,
   type LaunchRequest,
   type MachineStore,
@@ -25,6 +31,7 @@ import { GPUS_UPDATING, Refusal } from "./messages.ts";
 import { Meter } from "./meter.ts";
 import type { ServerSettings } from "./settings.ts";
 import { CustomerStorage } from "./storage.ts";
+import { Usage } from "./usage.ts";
 
 /*
  * rendr's GPU server: the one place customers' GPU work touches AWS. The rendr command, the MCP server and the app call
@@ -72,6 +79,8 @@ export interface GpuServerDeps {
   settings: GpuServerSettings;
   /** Problems a person at rendr should see. */
   log?: (message: string, error?: unknown) => void;
+  /** Where usage events go (PostHog); none by default. */
+  analytics?: Analytics;
 }
 
 export interface GpuServer {
@@ -94,7 +103,13 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
   });
   const machines = new CustomerMachines({ cloud, store, instances, clock, settings });
   const credentials = new MachineCredentialService({ cloud, store, instances, clock, settings });
-  const meter = new Meter({ cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log });
+  const usage = new Usage({ analytics: deps.analytics, clock });
+  const meter = new Meter({
+    cloud, store, instances, clock, maxRunHours: settings.maxRunHours, log,
+    ended: (row, reason, at) => usage.machineStopped(row, reason, at),
+  });
+  /** The agent each remote MCP customer last connected with, from its MCP handshake. */
+  const mcpAgents = new Map<string, string>();
   const authenticated = new Map<string, { key: ApiKey; at: number }>();
   /** Each key's request allowance: tokens left, refilled at REQUESTS_PER_SECOND up to REQUEST_BURST. */
   const allowance = new Map<string, { tokens: number; at: number }>();
@@ -133,16 +148,22 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     if (path === MACHINE_CREDENTIALS_PATH) return credentials.issue(request.headers.get("authorization"));
     const refusal = checkClientVersion(request.headers.get(VERSION_HEADER));
     if (refusal) throw new CloudError("outdated", (refusal.body as { error: string }).error);
-    return customerRoute(await customer(request.headers.get("authorization")), path, body);
+    const uid = await customer(request.headers.get("authorization"));
+    const client = parseClient(request.headers.get(CLIENT_HEADER));
+    usage.active(uid, client, request.headers.get(VERSION_HEADER));
+    return customerRoute(uid, path, body, client);
   }
 
-  async function customerRoute(uid: string, path: string, body: Record<string, unknown>): Promise<unknown> {
+  async function customerRoute(uid: string, path: string, body: Record<string, unknown>, client: ClientInfo): Promise<unknown> {
     const key = () => text(body, "key");
     switch (path) {
       case GPU_PATHS.voices:
         return audio.voices();
-      case GPU_PATHS.audio:
-        return audio.generate(uid, body);
+      case GPU_PATHS.audio: {
+        const clip = await audio.generate(uid, body);
+        usage.audio(uid, body, client);
+        return clip;
+      }
       case GPU_PATHS.prepare:
         return storage.prepare(uid);
       case GPU_PATHS.read:
@@ -172,8 +193,12 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
         return storage.download(uid, key(), typeof body.offset === "number" ? body.offset : 0);
       case GPU_PATHS.machines:
         return { machines: await machines.list(uid, kind(body), optionalText(body, "jobId")) };
-      case GPU_PATHS.launch:
-        return machines.launch(uid, { ...(body as unknown as LaunchRequest), kind: kind(body) });
+      case GPU_PATHS.launch: {
+        const started = await machines.launch(uid, { ...(body as unknown as LaunchRequest), kind: kind(body) });
+        const type = String(body.machineType);
+        usage.machineStarted(uid, String(body.launchId), machineSpec(type)?.instanceType ?? type, kind(body), client);
+        return started;
+      }
       case GPU_PATHS.terminate:
         await machines.remove(uid, kind(body), text(body, "id"));
         return {};
@@ -199,6 +224,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
     if (!uid) return mcpChallenge(issuer);
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
     limit("mcp:" + uid);
+    const client = await mcpClient(uid, request);
     // Reuse the normal customer routes for all machine and storage decisions.
     // The identity is a closure, never a header, JSON argument or shared CLI key.
     const local: typeof fetch = async (input, init) => {
@@ -206,7 +232,7 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
       const url = new URL(call.url);
       if (url.origin !== "https://internal.invalid" || !url.pathname.startsWith("/v1/")) throw new Error("Unexpected GPU route");
       try {
-        return Response.json((await customerRoute(uid, url.pathname, await readBody(call))) ?? {});
+        return Response.json((await customerRoute(uid, url.pathname, await readBody(call), client)) ?? {});
       } catch (error) {
         return failure(error, log);
       }
@@ -218,7 +244,11 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
         ...DEFAULT_CONFIG, gpuUrl: "https://internal.invalid", machine,
         idleStopMinutes: settings.idleStopMinutes, maxRunHours: settings.maxRunHours,
       }, { account: { withKey: call => call("internal") }, fetch: local }),
-      audio: input => audio.generate(uid, input),
+      audio: async input => {
+        const clip = await audio.generate(uid, input);
+        usage.audio(uid, input, client);
+        return clip;
+      },
       voices: () => audio.voices(),
       save: (key, bytes) => storage.writeBytes(uid, key, bytes),
       download: async key => {
@@ -227,6 +257,36 @@ export function createGpuServer(deps: GpuServerDeps): GpuServer {
         return result.request.url;
       },
     });
+  }
+
+  /**
+   * Who is on the other end of a remote MCP request: the agent named in the connection's handshake (clientInfo), kept
+   * for the requests after it. Counts the customer active and records tools called. Never refuses a request.
+   */
+  async function mcpClient(uid: string, request: Request): Promise<ClientInfo> {
+    let messages: unknown[] = [];
+    try {
+      const parsed: unknown = JSON.parse(await request.clone().text());
+      messages = Array.isArray(parsed) ? parsed : [parsed];
+    } catch {
+      // Not JSON: the MCP transport answers it.
+    }
+    const calls: string[] = [];
+    for (const message of messages) {
+      const { method, params } = (message ?? {}) as { method?: unknown; params?: { name?: unknown; clientInfo?: { name?: unknown } } };
+      if (method === "initialize") {
+        const name = cleanName(typeof params?.clientInfo?.name === "string" ? params.clientInfo.name : undefined);
+        if (name) {
+          if (mcpAgents.size > 10_000) mcpAgents.clear();
+          mcpAgents.set(uid, name);
+        }
+      }
+      if (method === "tools/call" && typeof params?.name === "string") calls.push(cleanName(params.name) ?? "unknown");
+    }
+    const client: ClientInfo = { surface: "remote-mcp", agent: mcpAgents.get(uid) ?? "unknown" };
+    usage.active(uid, client, settings.version);
+    for (const tool of calls) usage.mcpTool(uid, tool, client);
+    return client;
   }
 
   async function handle(request: Request): Promise<Response> {

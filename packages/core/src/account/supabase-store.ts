@@ -341,6 +341,15 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return check(await this.#db.rpc("apply_subscription_payment", { p: payment }), "apply a subscription payment");
   }
 
+  /** The account a subscription belongs to, once its first payment is applied. */
+  async subscriptionOwner(subscriptionId: string): Promise<string | undefined> {
+    const row = check(
+      await this.#db.from("subscriptions").select("user_id").eq("subscription_id", subscriptionId).maybeSingle<{ user_id: string }>(),
+      "find a subscription's account",
+    );
+    return row?.user_id;
+  }
+
   async syncSubscription(id: string, status: string, cancelling: boolean) {
     check(await this.#db.from("subscriptions").update({ status, cancelling }).eq("subscription_id", id), "sync subscription status");
   }

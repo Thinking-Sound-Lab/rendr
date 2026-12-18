@@ -3,7 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { z } from "zod";
 import { failure, text } from "./tools/result.ts";
-import { ANIMATION_RESOURCES, createGpu, loadConfig, readGuide, RendrAccount, SPECIALISTS } from "@rendr/core";
+import { ANIMATION_RESOURCES, cleanName, createGpu, loadConfig, readGuide, RendrAccount, SPECIALISTS } from "@rendr/core";
 
 import { registerAudioTool } from "./tools/audio.ts";
 import { registerAccountTools } from "./tools/account.ts";
@@ -23,6 +23,10 @@ if (process.argv.includes("--help")) {
   process.stdout.write(USAGE);
   process.exit(0);
 }
+
+// The GPU server counts usage by surface and agent (rendr-client header): this is the MCP server, unless the desktop
+// app that started it said so, and the agent is whichever client connects.
+process.env.RENDR_SURFACE ??= "mcp";
 
 const server = new McpServer({ name: "rendr", version: process.env.RENDR_VERSION ?? "0.0.0" }, {
   instructions: "Call rendr_guide with animation for a complete video, or gpu for a Blender asset, scene or render. Act as director. Reuse one specialist per department in order, art, animation, post-production. Ask before paid compute.",
@@ -51,5 +55,10 @@ registerAccountTools(server, () => new RendrAccount({ apiUrl: loadConfig().apiUr
 registerGpuTools(server, (machine) => createGpu(machine ? { ...loadConfig(), machine } : loadConfig()).service, { allowStart });
 registerProjectTools(server, () => createGpu().projects, { allowStart });
 registerTaskTools(server, () => createGpu().tasks, { allowStart });
+
+server.server.oninitialized = () => {
+  const agent = cleanName(server.server.getClientVersion()?.name);
+  if (agent && !process.env.RENDR_AGENT) process.env.RENDR_AGENT = agent;
+};
 
 await server.connect(new StdioServerTransport());

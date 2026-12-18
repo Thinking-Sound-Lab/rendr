@@ -123,6 +123,16 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (`/api/me`'s `canStart`, the GPU server's checks). `supabase-store.ts` is the one Supabase store, for the website and
   the GPU server; the money functions are tested against the real migrations in PGlite
   (`test/account/supabase-sql.test.ts`), and `MemoryAccountStore` keeps the same one-step rules.
+- Analytics (`packages/core/src/analytics`, `@rendr/core/analytics`): product events sent to PostHog from rendr's servers
+  only, keyed by the account id (no browser script, no cookie; off without `POSTHOG_API_KEY`). The website sends sign-ups
+  and sign-ins (`app/auth/callback`), `rendr login` approvals, remote MCP connections, checkouts, subscription payments
+  and status changes, and top-ups (`lib/posthog.ts`); the GPU server sends `client active` (once an hour per surface
+  and agent), machines started and stopped, audio and remote MCP tool calls (`server/src/usage.ts`). Clients name
+  themselves in the `rendr-client` header (`<surface>; agent=<agent>`, `analytics/agent.ts`): the agent comes from the
+  MCP handshake's client name or the environment agents set (`CLAUDECODE`, `CODEX_*`). Event names are `EVENTS`; keep
+  them stable, since PostHog's insights use them, and keep the privacy page's list in step. Events that could repeat
+  (a retried start, a redelivered webhook) carry `eventId(...)`, so PostHog keeps one. Sending never throws. `.mcp.json`
+  connects agents in this repo to PostHog's MCP server to read the numbers.
 - `packages/server`: rendr's GPU server (ECS Fargate, `packages/infra`), the one place customers' GPU work touches
   AWS. `createGpuServer` is a `(Request) => Response` handler, so tests drive it in-process
   (`test/end-to-end.test.ts` runs core's real services through it). It authenticates rendr keys (cached 30 s), limits

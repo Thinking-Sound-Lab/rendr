@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { safeNext } from "../next-path";
-import { supabasePublic } from "./env";
+import { safeNext } from "../next-path.ts";
+import { supabasePublic } from "./env.ts";
 
 /** Pages that need a signed-in person. */
 const PROTECTED = ["/dashboard", "/device"];

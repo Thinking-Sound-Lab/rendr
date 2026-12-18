@@ -11,7 +11,7 @@ import { HowItWorks } from "../../../components/how-it-works";
 import { Prices, usd } from "../../../components/prices";
 import { questions, Questions } from "../../../components/questions";
 import { siteOrigin } from "../../../lib/site";
-import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency";
+import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
 
 const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
 const TITLE = "3D Animation for YouTube Shorts & Blender Rendering | Rendr";

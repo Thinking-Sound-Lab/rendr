@@ -79,7 +79,7 @@ Run \`rendr check scene.blend\` to inspect the file and \`rendr render scene.ble
 
 ${monthly ? monthlyPricing() : prepaidPricing()}
 
-Prices are in USD before applicable tax. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
+${monthly ? "Prices are before applicable tax: rupees in India, US dollars elsewhere." : "Prices are in USD before applicable tax."} Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
 
 ## Useful links
 

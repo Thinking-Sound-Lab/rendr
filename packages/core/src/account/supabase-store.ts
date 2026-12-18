@@ -359,8 +359,17 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return row?.user_id;
   }
 
-  async syncSubscription(id: string, status: string, cancelling: boolean) {
-    check(await this.#db.from("subscriptions").update({ status, cancelling }).eq("subscription_id", id), "sync subscription status");
+  /**
+   * Stores a subscription's status from Dodo. Answers its account only when the status or cancelling actually changed,
+   * in the same update, so the several webhooks Dodo sends for one change (or a redelivery) report it once.
+   */
+  async syncSubscription(id: string, status: string, cancelling: boolean): Promise<string | undefined> {
+    const update = this.#db.from("subscriptions").update({ status, cancelling }).eq("subscription_id", id);
+    // Dodo's statuses are plain words; anything else is stored, but not compared in a filter or reported.
+    if (!/^[a-z_]+$/.test(status)) return void check(await update, "sync subscription status");
+    return rows(await this.#db.from("subscriptions").update({ status, cancelling }).eq("subscription_id", id)
+      .or(`status.neq.${status},cancelling.neq.${cancelling}`).select("user_id").returns<{ user_id: string }[]>(),
+    "sync subscription status")[0]?.user_id;
   }
 
   async reverseSubscription(paymentId: string, kind: string, eventId: string, cents?: number): Promise<string> {

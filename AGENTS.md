@@ -245,9 +245,11 @@ stay in step.
   idle included. Top-ups are $10 to $1,000, through Dodo (merchant of record), with tax added at checkout.
 - Monthly plans are in US dollars, except in India, where they're in rupees for fewer credits (`PRICES` in
   `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
-  Only visitors Vercel places in India see rupees (`currencyFor`), the checkout's billing country is fixed to India,
-  and a rupee payment is credited only with an Indian billing address and, if by card, an Indian card. A subscription
-  keeps its checkout's currency for renewals and upgrades.
+  Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by
+  `pnpm --filter @rendr/site dodo:india`), on sale when `RENDR_RUPEES` is on. Only visitors Vercel places in India
+  see rupees (`currencyFor`), the checkout's billing country is fixed to India, and a rupee payment is credited only
+  with an Indian billing address and, if by card, an Indian card. A subscription keeps its checkout's currency for
+  renewals and upgrades.
 - The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as
   narrow, validated IPC calls in `shared/api.ts`, never by exposing Node to the window.
 

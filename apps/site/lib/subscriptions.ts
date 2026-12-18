@@ -5,13 +5,12 @@ export function subscriptionsEnabled() {
   return process.env.RENDR_SUBSCRIPTIONS === "on";
 }
 
-function productIds(currency: Currency) {
-  return PLAN_IDS.map(plan => process.env[`DODO_${plan.toUpperCase()}${currency === "INR" ? "_INR" : ""}_PRODUCT_ID`]?.trim());
-}
-
-/** Rupee plans are on sale once their three Dodo products (priced in INR) are set. */
+/**
+ * Rupee plans are on sale once RENDR_RUPEES is on, after each plan's Dodo product has its price for India
+ * (`pnpm --filter @rendr/site dodo:india`). Renewals and upgrades of rupee plans are credited either way.
+ */
 export function rupeesEnabled() {
-  return productIds("INR").every(Boolean);
+  return process.env.RENDR_RUPEES === "on";
 }
 
 /**
@@ -22,21 +21,18 @@ export function currencyFor(country: string | undefined): Currency {
   return country === "IN" && rupeesEnabled() ? "INR" : "USD";
 }
 
-function products() {
-  const usd = productIds("USD");
-  const inr = rupeesEnabled() ? productIds("INR") : [];
-  const ids = [...usd, ...inr];
-  if (usd.some(id => !id) || new Set(ids).size !== ids.length) throw new Error("Configure three distinct Dodo monthly products.");
-  const table = (list: (string | undefined)[]) => Object.fromEntries(PLAN_IDS.map((plan, index) => [plan, list[index]])) as Record<Plan, string>;
-  return { USD: table(usd), ...(inr.length && { INR: table(inr) }) } as Partial<Record<Currency, Record<Plan, string>>>;
+/**
+ * Each plan's one Dodo product. It's priced in dollars, with a localized price for India in rupees (pricing mode
+ * by_country), which Dodo charges when the checkout's billing country is India.
+ */
+export function products() {
+  const ids = PLAN_IDS.map(plan => process.env[`DODO_${plan.toUpperCase()}_PRODUCT_ID`]?.trim());
+  if (ids.some(id => !id) || new Set(ids).size !== ids.length) throw new Error("Configure three distinct Dodo monthly products.");
+  return Object.fromEntries(PLAN_IDS.map((plan, index) => [plan, ids[index]])) as Record<Plan, string>;
 }
 
-/** The plan and currency a Dodo product sells. */
-function productPlan(productId: string): { plan: Plan; currency: Currency } | undefined {
-  for (const [currency, ids] of Object.entries(products()) as [Currency, Record<Plan, string>][]) {
-    const plan = PLAN_IDS.find(key => ids[key] === productId);
-    if (plan) return { plan, currency };
-  }
+function isCurrency(value: unknown): value is Currency {
+  return value === "USD" || value === "INR";
 }
 
 type Store = Pick<SupabaseAccountStore, "saveCheckout" | "reserveUpgrade" | "applyPeriod" | "syncSubscription" | "reverseSubscription">;
@@ -58,9 +54,10 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
         !Number.isFinite(Date.parse(period.starts_at)) || !Number.isFinite(Date.parse(period.ends_at))) return "mismatch";
     if (Date.parse(period.ends_at) <= Date.now()) return "stale";
     const sub = await dodo.subscriptions.retrieve(subscriptionId);
-    const product = productPlan(sub.product_id);
-    if (!product) return "mismatch";
-    const { plan, currency } = product;
+    const ids = products();
+    const plan = PLAN_IDS.find(key => ids[key] === sub.product_id);
+    const currency = sub.currency;
+    if (!plan || !isCurrency(currency)) return "mismatch";
     // Rupees only from India: billed to an Indian address, and with a card issued there (UPI and net banking are).
     if (currency === "INR" && (payment.billing?.country !== "IN" || (payment.card_issuing_country ?? "IN") !== "IN")) return "mismatch";
     if (sub.subscription_id !== subscriptionId || sub.customer.customer_id !== payment.customer.customer_id ||
@@ -86,11 +83,11 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
 
   return {
     async checkout(user: User, plan: Plan, currency: Currency, returnUrl: string) {
-      const productId = products()[currency]?.[plan];
-      if (!subscriptionsEnabled() || !isPlan(plan) || !productId) throw new Error("Subscriptions unavailable");
+      if (!subscriptionsEnabled() || !isPlan(plan) || (currency === "INR" && !rupeesEnabled())) throw new Error("Subscriptions unavailable");
+      // Dodo charges the product's price for India when the billing country is India, which the buyer can't change.
       const india = currency === "INR";
       const session = await dodo.checkoutSessions.create({
-        product_cart: [{ product_id: productId, quantity: 1 }],
+        product_cart: [{ product_id: products()[plan], quantity: 1 }],
         customer: { email: user.email }, billing_currency: currency, return_url: returnUrl,
         ...(india && { billing_address: { country: "IN" } }),
         feature_flags: {
@@ -105,8 +102,7 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch) {
       const currency = current.currency ?? "USD";
       if (!subscriptionsEnabled() || current.status !== "active" || current.cancelling || current.until <= Date.now() ||
           PRICES[currency][target].amount <= PRICES[currency][current.plan].amount) throw new Error("Cannot upgrade this subscription");
-      const ids = products()[currency];
-      if (!ids) throw new Error("Subscriptions unavailable");
+      const ids = products();
       const live = await dodo.subscriptions.retrieve(current.subscriptionId);
       if (live.product_id !== ids[current.plan] || live.customer.customer_id !== current.customerId ||
           live.status !== "active" || live.cancel_at_next_billing_date) throw new Error("Subscription changed");

@@ -57,11 +57,14 @@ Machines stay in us-east-1. Mumbai costs about 20% more (g6.xlarge $0.9664 again
 1. **What the visitor sees.** The Billing page shows rupee prices only when Vercel places the request in India
    (`x-vercel-ip-country`, which Vercel sets itself; `visitorCountry` in `apps/site/lib/site.ts`). Everyone else sees
    dollars. Starting a checkout checks again, and refuses a page shown in another currency.
-2. **The checkout.** A rupee checkout sells the INR product with `billing_currency: "INR"` and a billing address fixed to
-   India: the buyer can't change the country or the currency.
+2. **The checkout.** Each plan is one Dodo product: priced in dollars, with a localized price for India in rupees
+   (pricing mode `by_country`). Dodo charges the localized price when the checkout's billing country is India. A rupee
+   checkout fixes the billing country to India and the currency to INR; the buyer can't change either. A dollar
+   checkout fixes the currency to USD.
 3. **The payment.** A rupee payment is credited only when it was paid in INR, billed to an Indian address and, if by
    card, with a card issued in India (UPI and net banking are Indian anyway). Anything else isn't credited and is logged
-   ("check subscription payment") so it can be refunded in Dodo.
+   ("check subscription payment") so it can be refunded in Dodo. This also covers a buyer elsewhere who changes a dollar
+   checkout's billing country to India: they'd need an Indian card or UPI to be credited.
 4. **Afterwards.** A subscription keeps its checkout's currency: renewals and upgrades are paid in it, and the database
    refuses a payment in any other. Moving between rupees and dollars means cancelling and choosing a plan again.
 
@@ -71,13 +74,23 @@ asking the customer again.
 ## Turning it on
 
 1. Apply the migration: it happens in the next release, which also deploys the website.
-2. In Dodo, make three monthly subscription products priced in **INR**, excluding tax: Creator ₹849, Pro ₹2,099,
-   Studio ₹4,999.
-3. Set `DODO_CREATOR_INR_PRODUCT_ID`, `DODO_PRO_INR_PRODUCT_ID` and `DODO_STUDIO_INR_PRODUCT_ID` on Vercel. Rupee plans
-   are on sale once all three are set, and not before. Once any rupee plan is sold, keep them set, or its renewals
-   aren't credited.
+2. Give the three plan products their price for India: `pnpm --filter @rendr/site dodo:india` says what it would change,
+   and `--yes` changes it (pricing mode `by_country`, and India at ₹849, ₹2,099 and ₹4,999, from `PRICES`). It uses
+   the Dodo settings in `apps/site/.env.local`. Run it again whenever `PRICES` changes; it refuses localized prices for
+   other countries, since rendr credits only dollars and India's rupees.
+3. Set `RENDR_RUPEES=on` on Vercel. Until then, everyone is offered dollars. Turning it off stops new rupee checkouts
+   only: rupee plans already sold keep renewing and upgrading.
 
 ## Before launch, confirm
+
+In Dodo's test mode, with a subscription billed to India:
+
+- It's charged ₹849, and the subscription reports `currency: "INR"` and `recurring_pre_tax_amount: 84900`, which is
+  what the webhook checks.
+- Its renewal is in rupees, and upgrading it (`change-plan`) charges the rupee difference (₹1,250 to Pro).
+- A dollar checkout billed to another country is charged the dollar price, not a converted one.
+
+Also:
 
 - Dodo's actual fee on INR cards and UPI for rendr, and whether the 1.5% international fee applies: it's the difference
   between about 44% and 48% margin.

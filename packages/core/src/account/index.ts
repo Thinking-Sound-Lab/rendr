@@ -16,6 +16,7 @@ export {
 export { API_KEY_PREFIX, ApiKeys, newSecret, sha256 } from "./api-keys.ts";
 export { DEVICE_LOGIN_MS, DeviceLogins, networkOf, normalizeUserCode, POLL_SECONDS, SIGN_INS_PER_ADDRESS, type ApproveResult, type DeviceLoginStart, type DeviceLoginView, type PollResult } from "./device-login.ts";
 export { formatUsd, MICROS_PER_USD } from "./money.ts";
+export { HEARD_FROM, isHeardFrom, type HeardFrom } from "./onboarding.ts";
 export { describeMe, describeVersions, pollDeviceLogin, revokeOwnKey, startDeviceLogin, type AccountServices, type RouteResult } from "./routes.ts";
 export { SupabaseAccountStore } from "./supabase-store.ts";
 export { CLI_TARGETS, type CliTarget } from "./targets.ts";

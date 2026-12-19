@@ -49,7 +49,8 @@ export default function PrivacyPage() {
       <Section id="collect" title="2. What we collect">
         <ul>
           <li>
-            <b>Your account.</b> Your email address and the name Google shares with us when you sign in.
+            <b>Your account.</b> Your email address, the name Google shares with us when you sign in, and where you told us you heard
+            about rendr.
           </li>
           <li>
             <b>Signed-in devices.</b> For each rendr command you sign in: the name it gives itself, when it signed in and was last used, and the
@@ -79,7 +80,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
-            sign in, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            sign in, tell us where you heard about rendr, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
             (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
             don&apos;t record what your scripts, prompts or files contain.
           </li>

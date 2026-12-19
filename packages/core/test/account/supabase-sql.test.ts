@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { McpOAuth, mcpMetadata, mcpResource } from "../../src/account/mcp-oauth.ts";
+import { HEARD_FROM } from "../../src/account/onboarding.ts";
 import { newSecret, sha256 } from "../../src/account/api-keys.ts";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -60,6 +61,18 @@ test("the migrations load into Postgres", async () => {
     tables.rows.map((row) => row.table_name),
     ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "mcp_grants", "mcp_used_refresh", "pending_audio", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
   );
+});
+
+test("accounts.heard_from takes exactly the choices the website offers, and starts empty", async () => {
+  const db = await database();
+  const heardFrom = async () =>
+    (await db.query<{ heard_from: string | null }>("select heard_from from public.accounts where user_id = $1", [MIA])).rows[0]!.heard_from;
+  assert.equal(await heardFrom(), null);
+  for (const source of Object.keys(HEARD_FROM)) {
+    await db.query("update public.accounts set heard_from = $2 where user_id = $1", [MIA, source]);
+    assert.equal(await heardFrom(), source);
+  }
+  await assert.rejects(db.query("update public.accounts set heard_from = 'friend' where user_id = $1", [MIA]), /heard_from/);
 });
 
 test("credit_top_up adds a top-up once", async () => {

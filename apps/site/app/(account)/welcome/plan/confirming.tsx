@@ -1,0 +1,37 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+const EVERY_MS = 3_000;
+const FOR_MS = 120_000;
+
+/**
+ * Back from Dodo's checkout, before its webhook has added the plan: asks the server again every few seconds, and the page
+ * moves on to the dashboard once the plan is there. Stops after two minutes and says so.
+ */
+export function Confirming() {
+  const router = useRouter();
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - started < FOR_MS) return router.refresh();
+      clearInterval(timer);
+      setGaveUp(true);
+    }, EVERY_MS);
+    return () => clearInterval(timer);
+  }, [router]);
+
+  return gaveUp ? (
+    <p className="paywall-wait" role="status">
+      Your payment is taking longer than usual to confirm. <a href="/welcome/plan?subscription=pending">Check again</a>, or look for
+      Dodo&apos;s email receipt before paying twice.
+    </p>
+  ) : (
+    <p className="paywall-wait" role="status">
+      <span className="spinner" aria-hidden="true" />
+      Confirming your payment. Your dashboard opens as soon as it&apos;s done.
+    </p>
+  );
+}

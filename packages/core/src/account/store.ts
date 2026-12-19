@@ -1,3 +1,4 @@
+import type { HeardFrom } from "./onboarding.ts";
 import type { Subscription } from "./subscriptions.ts";
 
 /**
@@ -53,6 +54,8 @@ export interface Account {
   /** In millionths of a US dollar (see money.ts). */
   balanceMicros: number;
   subscription?: Subscription;
+  /** Where the person said they heard of rendr; undefined until they answer. */
+  heardFrom?: HeardFrom;
 }
 
 export interface AccountStore {
@@ -86,6 +89,8 @@ export interface AccountStore {
 
   /** Creates the user's account with nothing in it, or updates its email. Never changes the balance. */
   saveAccount(userId: string, email: string): Promise<void>;
+  /** Records where the person heard of rendr, creating their account if it's new. Never changes the balance. */
+  saveHeardFrom(userId: string, email: string, heardFrom: HeardFrom): Promise<void>;
   account(userId: string): Promise<Account | undefined>;
   /**
    * Takes a clip's price before it's generated: `credits` from a plan, or `priceMicros` from the prepaid balance of an

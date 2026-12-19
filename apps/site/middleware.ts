@@ -19,5 +19,5 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // The home page, and the account pages: the API signs in with rendr's keys.
-  matcher: ["/", "/home/:path*", "/oauth/authorize", "/dashboard/:path*", "/device/:path*", "/login", "/auth/:path*"],
+  matcher: ["/", "/home/:path*", "/oauth/authorize", "/dashboard/:path*", "/welcome/:path*", "/device/:path*", "/login", "/auth/:path*"],
 };

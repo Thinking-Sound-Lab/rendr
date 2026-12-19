@@ -6,7 +6,7 @@
 .plan-heading h3 { font-size:2rem; line-height:1.15; margin:0; }
 .plan-heading span { font:700 12px var(--mono); background:var(--ink); color:var(--paper); border-radius:4px; padding:5px 8px; }
 .plan-card p { font-size:14px; line-height:1.45; margin:0; }
-.plan-card ul { list-style:none; margin:4px 0 16px; padding:12px 0 0; border-top:1px solid; font-size:13px; line-height:1.7; }
+.plan-card > p:last-of-type { margin-bottom:16px; }
 .plan-card form,.plan-card > .btn { margin-top:auto; }
 .plan-card label { display:block; margin-bottom:12px; font-size:13px; line-height:1.5; }
 .plan-card .btn { width:100%; }

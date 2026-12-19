@@ -1,6 +1,6 @@
 import { formatPrice, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
 import { Plans } from "../../../components/plans";
-import { audioRates, formatAudioRates, formatUsd, MIN_BALANCE_TO_START_MICROS, type ApiKey, type BalanceEntry, type BalanceKind, type TopUp } from "@rendr/core/account";
+import { audioRates, formatAudioRates, formatUsd, type ApiKey } from "@rendr/core/account";
 import type { ReactNode } from "react";
 
 import { CopyButton } from "../../../components/copy-button";
@@ -9,7 +9,7 @@ import { SHORTS, STILLS } from "../../../components/renders";
 import { SectionHead } from "../../../components/section-head";
 import { planOptions } from "../../../lib/plan-options.ts";
 import { previewPrompt, shortPrompt } from "../../../lib/prompt.ts";
-import { manageSubscription, revokeDevice, signOut, startTopUp } from "./actions";
+import { manageSubscription, revokeDevice, signOut } from "./actions";
 import { Notice } from "./notice";
 import "./dashboard.css";
 
@@ -20,7 +20,6 @@ export interface DashboardProps {
   email: string;
   name?: string;
   balanceMicros: number;
-  selling: boolean;
   /** The prices to show this visitor: rupees in India, dollars elsewhere. Dodo charges by billing address. */
   currency: Currency;
   subscription?: Subscription;
@@ -30,11 +29,7 @@ export interface DashboardProps {
   mcpUrl: string;
   prompt: string;
   installCommand: string;
-  entries: BalanceEntry[];
   devices: Pick<ApiKey, "id" | "name" | "createdAt" | "lastUsedAt">[];
-  /** The top-up whose checkout just sent the person back here. */
-  topUp?: TopUp;
-  topUpError?: string;
 }
 
 /** The dashboard's pages. The sidebar is the only place they're listed. */
@@ -50,21 +45,6 @@ const HELP = [
   ["/terms", "Terms"],
   ["/privacy", "Privacy"],
 ] as const;
-
-const ADD_FUNDS = "/dashboard?tab=billing#add-funds";
-
-const PRESETS = [10, 25, 50, 100];
-
-const KINDS: Record<BalanceKind, string> = {
-  "top-up": "Top-up",
-  refund: "Refund",
-  dispute: "Disputed payment",
-  "dispute-restore": "Dispute closed",
-  usage: "GPU time",
-  adjustment: "Adjustment",
-  audio: "Audio",
-  "audio-refund": "Audio refund",
-};
 
 /** What audio costs without a plan. */
 const AUDIO_PRICES = formatAudioRates(audioRates({}));
@@ -93,51 +73,8 @@ const IDEAS: { title: string; art: string; text: ReactNode; prompt: string }[] =
   },
 ];
 
-/** Like "+$25.00" or "−$0.08". */
-function signed(micros: number): string {
-  return micros < 0 ? `−${formatUsd(-micros)}` : `+${formatUsd(micros)}`;
-}
-
-function Notices({ balanceMicros, topUp, topUpError }: Pick<DashboardProps, "balanceMicros" | "topUp" | "topUpError">) {
-  const notices: ReactNode[] = [];
-  if (topUp?.status === "paid") {
-    notices.push(
-      <Notice key="top-up" tone="good" title="Funds added">
-        {formatUsd(topUp.amountMicros)} added. Thank you.
-      </Notice>,
-    );
-  } else if (topUp?.status === "mismatch") {
-    notices.push(
-      <Notice key="top-up" tone="bad" title="Payment not added yet">
-        Something about this payment didn&apos;t match, so it hasn&apos;t been added yet. Reply to Dodo&apos;s receipt and we&apos;ll sort it out.
-      </Notice>,
-    );
-  } else if (topUp) {
-    notices.push(
-      <Notice key="top-up" tone="info" title="Waiting for Dodo">
-        Waiting for Dodo to confirm your payment of {formatUsd(topUp.amountMicros)}. Refresh in a moment.
-      </Notice>,
-    );
-  }
-  if (topUpError) {
-    notices.push(
-      <Notice key="error" tone="bad" title="The top-up didn't start">
-        {topUpError}
-      </Notice>,
-    );
-  }
-  if (balanceMicros < MIN_BALANCE_TO_START_MICROS && !topUp) {
-    notices.push(
-      <Notice key="low" tone="info" title="Low balance">
-        Your balance is {formatUsd(balanceMicros)}. rendr starts a GPU machine at {formatUsd(MIN_BALANCE_TO_START_MICROS)} or more. <a href={ADD_FUNDS}>Add funds</a>
-      </Notice>,
-    );
-  }
-  return notices.length > 0 ? <div className="notices">{notices}</div> : null;
-}
-
-function PlanLink({ subscription, selling }: Pick<DashboardProps, "subscription" | "selling">) {
-  const { current, upgrades } = planOptions(subscription, selling);
+function PlanLink({ subscription }: Pick<DashboardProps, "subscription">) {
+  const { current, upgrades } = planOptions(subscription);
   if (!current) return null;
   const billing = "/dashboard?tab=billing";
   return (
@@ -153,7 +90,7 @@ function PlanLink({ subscription, selling }: Pick<DashboardProps, "subscription"
   );
 }
 
-function TopBar({ email, name, balanceMicros, selling, subscription }: DashboardProps) {
+function TopBar({ email, name, subscription }: DashboardProps) {
   const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase() || "?";
   return (
     <header className="site-header console-top">
@@ -163,15 +100,7 @@ function TopBar({ email, name, balanceMicros, selling, subscription }: Dashboard
           rendr
         </a>
         <div className="console-top-right">
-          {selling || subscription ? <PlanLink subscription={subscription} selling={selling} /> : (
-            <>
-              <a className="console-balance" href={ADD_FUNDS}>
-                <span>Balance</span>
-                <b>{formatUsd(balanceMicros)}</b>
-              </a>
-              <a className="btn btn-small btn-light console-add" href={ADD_FUNDS}>Add funds</a>
-            </>
-          )}
+          <PlanLink subscription={subscription} />
           <details className="console-menu">
             <summary aria-label="Account">{initial}</summary>
             <div className="console-menu-sheet">
@@ -277,9 +206,9 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
   );
 }
 
-function SubscriptionBilling({ subscription: sub, selling, currency, balanceMicros, credits, paymentNotice }: DashboardProps) {
+function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credits, paymentNotice }: DashboardProps) {
   const expired = sub && sub.until <= Date.now();
-  const { canChoose } = planOptions(sub, selling);
+  const { canChoose } = planOptions(sub);
   return (
     <>
       <SectionHead level={1} id="page-title" sticker="price" title="Billing"
@@ -297,7 +226,7 @@ function SubscriptionBilling({ subscription: sub, selling, currency, balanceMicr
         <form action={manageSubscription}><button className="btn btn-small" name="plan" value="portal">Manage or cancel plan</button></form>
       </div>}
       {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. {sub ? "Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again." : `It pays for GPU time in dollars until you choose a plan. ${AUDIO_PRICES}`}</p>}
-      <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} selling={selling} currency={currency} /></section>
+      <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} currency={currency} /></section>
       {credits.length > 0 && <section className="console-section">
         <h2 className="console-h2">Recent credit activity</h2>
         <div className="price-panel"><table className="price-table console-table">
@@ -308,89 +237,6 @@ function SubscriptionBilling({ subscription: sub, selling, currency, balanceMicr
           </tr>)}</tbody>
         </table></div>
       </section>}
-    </>
-  );
-}
-
-function BillingPage({ balanceMicros, entries }: Pick<DashboardProps, "balanceMicros" | "entries">) {
-  const ready = balanceMicros >= MIN_BALANCE_TO_START_MICROS;
-  return (
-    <>
-      <SectionHead
-        level={1}
-        id="page-title"
-        sticker="price"
-        title="Billing"
-        lede={`GPU time comes out of your balance by the second, from the moment a machine starts until it switches off. ${AUDIO_PRICES}`}
-      />
-      <div className="panel-row console-money">
-        <article className="panel">
-          <div className="panel-inner">
-            <div className="panel-body">
-              <p className="console-kicker">Your balance</p>
-              <p className="console-figure">{formatUsd(balanceMicros)}</p>
-              <p className={ready ? "console-state is-ready" : "console-state"}>
-                {ready ? "Enough to start a GPU" : `A GPU starts at ${formatUsd(MIN_BALANCE_TO_START_MICROS)} or more`}
-              </p>
-            </div>
-          </div>
-        </article>
-        <article className="panel" id="add-funds" aria-labelledby="add-funds-title">
-          <div className="panel-inner">
-            <div className="panel-body">
-              <h2 className="console-kicker" id="add-funds-title">
-                Add funds
-              </h2>
-              <form action={startTopUp} className="console-presets">
-                {PRESETS.map((dollars) => (
-                  <button key={dollars} type="submit" name="amount" value={dollars} className="btn btn-small">
-                    ${dollars}
-                  </button>
-                ))}
-              </form>
-              <form action={startTopUp} className="console-amount">
-                <label>
-                  Another amount, in whole dollars
-                  <input type="number" name="amount" min={10} max={1000} step={1} required inputMode="numeric" placeholder="10 to 1,000" />
-                </label>
-                <button type="submit" className="btn btn-ink btn-small">
-                  Add funds
-                </button>
-              </form>
-              <p className="console-fine">Paid through Dodo Payments, in US dollars. Tax is added at checkout where it applies.</p>
-            </div>
-          </div>
-        </article>
-      </div>
-      <section className="console-section" aria-labelledby="activity-title">
-        <h2 className="console-h2" id="activity-title">
-          Recent activity
-        </h2>
-        {entries.length === 0 ? (
-          <p className="console-empty">Nothing yet. Top-ups, GPU time and audio show up here.</p>
-        ) : (
-          <div className="price-panel">
-            <table className="price-table console-table">
-              <thead>
-                <tr>
-                  <th scope="col">What</th>
-                  <th scope="col">When</th>
-                  <th scope="col">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry) => (
-                  <tr key={entry.ref}>
-                    <th scope="row">{KINDS[entry.kind]}</th>
-                    <td>{date.format(entry.createdAt)}</td>
-                    <td className={entry.amountMicros > 0 ? "console-amount-cell is-plus" : "console-amount-cell"}>{signed(entry.amountMicros)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
     </>
   );
 }
@@ -450,7 +296,6 @@ function DevicesPage({ devices }: Pick<DashboardProps, "devices">) {
  */
 export function DashboardView(props: DashboardProps) {
   const { tab } = props;
-  const monthly = props.selling || !!props.subscription;
   return (
     <div className="console">
       <a className="skip" href="#main">
@@ -460,11 +305,9 @@ export function DashboardView(props: DashboardProps) {
       <div className="console-body">
         <Sidebar tab={tab} />
         <main id="main" tabIndex={-1} className="console-main">
-          {!monthly && <Notices balanceMicros={props.balanceMicros} topUp={props.topUp} topUpError={props.topUpError} />}
-          {monthly && !props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a></Notice>}
+          {!props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a></Notice>}
           {tab === "home" && <HomePage mcpUrl={props.mcpUrl} name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
-          {tab === "billing" && monthly && <SubscriptionBilling {...props} />}
-          {tab === "billing" && !monthly && <BillingPage balanceMicros={props.balanceMicros} entries={props.entries} />}
+          {tab === "billing" && <SubscriptionBilling {...props} />}
           {tab === "devices" && <DevicesPage devices={props.devices} />}
         </main>
       </div>

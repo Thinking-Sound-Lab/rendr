@@ -2,18 +2,16 @@ import { formatPrice, PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core
 import type { Metadata } from "next";
 
 import { Close } from "../../../components/close";
-import { BY_PRICE, CHEAPEST } from "../../../components/facts";
 import { Features } from "../../../components/features";
 import { Footer } from "../../../components/footer";
 import { Header } from "../../../components/header";
 import { Hero } from "../../../components/hero";
 import { HowItWorks } from "../../../components/how-it-works";
-import { Prices, usd } from "../../../components/prices";
+import { Prices } from "../../../components/prices";
 import { questions, Questions } from "../../../components/questions";
 import { siteOrigin } from "../../../lib/site";
 import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
 
-const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
 const TITLE = "3D Animation for YouTube Shorts & Blender Rendering | Rendr";
 
 /** Built once per currency, served at "/" by `middleware.ts`: rupees to visitors in India, dollars to everyone else. */
@@ -25,7 +23,7 @@ export function generateStaticParams() {
 type Props = { params: Promise<{ currency: string }> };
 
 function description(currency: Currency): string {
-  return `Create 3D Shorts with Claude or Codex, or render Blender scenes on cloud GPUs. ${monthly ? `Plans start at ${formatPrice(PRICES[currency].creator.amount, currency)}/month and include audio.` : `GPU rates start at ${usd(CHEAPEST.usdPerHour)}/hour, billed by the second.`}`;
+  return `Create 3D Shorts with Claude or Codex, or render Blender scenes on cloud GPUs. Plans start at ${formatPrice(PRICES[currency].creator.amount, currency)}/month and include audio.`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -64,13 +62,7 @@ function structuredData(origin: string, currency: Currency): string {
         description: description(currency),
         provider: { "@id": `${origin}/#org` },
         areaServed: "Worldwide",
-        offers: monthly ? PLAN_OFFERS : BY_PRICE.map((machine) => ({
-          "@type": "Offer",
-          name: `NVIDIA ${machine.gpu}, ${machine.gpuMemoryGb} GB`,
-          priceCurrency: "USD",
-          price: machine.usdPerHour.toFixed(2),
-          priceSpecification: { "@type": "UnitPriceSpecification", price: machine.usdPerHour.toFixed(2), priceCurrency: "USD", unitCode: "HUR", unitText: "hour" },
-        })),
+        offers: PLAN_OFFERS,
       },
       {
         "@type": "FAQPage",

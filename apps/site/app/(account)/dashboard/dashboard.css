@@ -232,97 +232,6 @@
   margin-top: 16px;
 }
 
-/* Billing */
-
-.console-kicker {
-  font-family: var(--display);
-  font-size: 26px;
-  font-weight: 400;
-  line-height: 1;
-  color: var(--muted);
-}
-
-.console-figure {
-  margin-top: 8px;
-  font-family: var(--display);
-  font-size: 96px;
-  line-height: 0.85;
-}
-
-.console-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 5px 11px 4px;
-  border: 1.5px solid var(--ink);
-  border-radius: 999px;
-  font-size: 12.5px;
-}
-
-.console-state::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--spot);
-}
-
-.console-state.is-ready::before {
-  background: #2f9e57;
-}
-
-/* Forms read left to right, so the slanted row's last panel keeps its words on the left here. */
-.console-money .panel-body {
-  text-align: left !important;
-}
-
-.console-presets {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.console-amount {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.console-amount label {
-  display: flex;
-  flex: 1 1 180px;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-
-.console-amount input {
-  height: 36px;
-  padding: 0 10px;
-  border: var(--line) solid var(--ink);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-}
-
-.console-amount input:focus {
-  outline: 2px solid var(--spot);
-  outline-offset: 1px;
-}
-
-.console-fine {
-  margin-top: 14px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
 /* Tables (activity, devices): the home page's price table. */
 
 .console-table tbody th {
@@ -334,16 +243,6 @@
   text-align: right;
 }
 
-.console-amount-cell {
-  font-family: var(--display);
-  font-size: 24px;
-  white-space: nowrap;
-}
-
-.console-amount-cell.is-plus {
-  color: #1f7a42;
-}
-
 .console-empty {
   padding: 28px;
   border: var(--line) dashed var(--ink);
@@ -353,17 +252,6 @@
 }
 
 /* Notices: comic caption boxes in the top right. */
-
-.notices {
-  position: fixed;
-  top: 84px;
-  right: 24px;
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(380px, calc(100vw - 32px));
-}
 
 .notice {
   display: grid;
@@ -451,12 +339,6 @@
   .console-main {
     padding: 32px 16px 96px;
   }
-
-  .notices {
-    position: static;
-    width: auto;
-    margin-bottom: 24px;
-  }
 }
 
 @media (max-width: 640px) {
@@ -467,14 +349,6 @@
 
   .console-add {
     display: none;
-  }
-
-  .console-presets {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .console-figure {
-    font-size: 72px;
   }
 
   .console-table thead th:nth-child(2),

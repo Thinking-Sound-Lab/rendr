@@ -1,4 +1,5 @@
 import type { McpGrant, McpExchange } from "./mcp-oauth.ts";
+import { isHeardFrom, type HeardFrom } from "./onboarding.ts";
 import type { Currency, PaidPeriod, Plan } from "./subscriptions.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -47,6 +48,7 @@ interface AccountRow {
   user_id: string;
   email: string;
   balance_micros: number;
+  heard_from?: string | null;
   subscriptions?: {
     subscription_id: string;
     customer_id: string;
@@ -292,9 +294,17 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     check(await this.#db.from("accounts").upsert({ user_id: userId, email }, { onConflict: "user_id" }), "save an account");
   }
 
+  async saveHeardFrom(userId: string, email: string, heardFrom: HeardFrom): Promise<void> {
+    // As saveAccount: only these columns change on conflict, never the balance.
+    check(
+      await this.#db.from("accounts").upsert({ user_id: userId, email, heard_from: heardFrom }, { onConflict: "user_id" }),
+      "record where a person heard of rendr",
+    );
+  }
+
   async account(userId: string): Promise<Account | undefined> {
     const row = check(
-      await this.#db.from("accounts").select("user_id, email, balance_micros, subscriptions(subscription_id,customer_id,plan,currency,status,cancelling,remaining,ends_at)").eq("user_id", userId).maybeSingle<AccountRow>(),
+      await this.#db.from("accounts").select("user_id, email, balance_micros, heard_from, subscriptions(subscription_id,customer_id,plan,currency,status,cancelling,remaining,ends_at)").eq("user_id", userId).maybeSingle<AccountRow>(),
       "read an account",
     );
     if (!row) return undefined;
@@ -302,6 +312,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     const until = sub ? time(sub.ends_at) : 0;
     return {
       userId: row.user_id, email: row.email, balanceMicros: Number(row.balance_micros),
+      ...(isHeardFrom(row.heard_from) && { heardFrom: row.heard_from }),
       ...(sub && !(until <= Date.now() && ["cancelled", "expired", "failed"].includes(sub.status)) && { subscription: {
         subscriptionId: sub.subscription_id, customerId: sub.customer_id,
         plan: sub.plan, currency: sub.currency, status: sub.status, cancelling: sub.cancelling, until,

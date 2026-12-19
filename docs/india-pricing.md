@@ -105,5 +105,5 @@ Also:
 
 ## Left out for now
 
-- **Rupee top-ups** (prepaid dollars bought in rupees). Plans are what's sold while `RENDR_SUBSCRIPTIONS` is on.
+- **Rupee top-ups** (prepaid dollars bought in rupees). Plans are all rendr sells.
 - **A ₹499 plan.** The fixed part of the payment fee eats a small plan; try it later as an annual plan.

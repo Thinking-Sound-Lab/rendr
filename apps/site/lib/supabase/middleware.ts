@@ -5,7 +5,7 @@ import { safeNext } from "../next-path.ts";
 import { supabasePublic } from "./env.ts";
 
 /** Pages that need a signed-in person. */
-const PROTECTED = ["/dashboard", "/device"];
+const PROTECTED = ["/dashboard", "/device", "/welcome"];
 
 /**
  * Refreshes the person's Supabase session on each page view (the one place it's refreshed: refreshing in

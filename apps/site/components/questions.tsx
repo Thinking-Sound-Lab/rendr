@@ -1,8 +1,6 @@
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "./facts";
 import { SectionHead } from "./section-head";
 
-const monthly = process.env.RENDR_SUBSCRIPTIONS === "on";
-
 // Keep the visible answers and the homepage FAQ schema in sync.
 export const questions = [
   {
@@ -19,7 +17,7 @@ export const questions = [
   },
   {
     q: "Do I need an ElevenLabs account?",
-    a: monthly ? "No. Rendr provides ElevenLabs narration, music and effects using your monthly credits." : "No. Rendr provides ElevenLabs narration, music and effects, charged to your balance per clip.",
+    a: "No. Rendr provides ElevenLabs narration, music and effects using your monthly credits.",
   },
   {
     q: "How do I control rendering costs?",

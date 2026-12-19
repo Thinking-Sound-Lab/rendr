@@ -34,6 +34,7 @@ export const noAnalytics: Analytics = { capture: async () => {} };
 export const EVENTS = {
   signedUp: "user signed up",
   signedIn: "user signed in",
+  heardFrom: "heard from answered",
   cliSignedIn: "cli signed in",
   agentConnected: "agent connected",
   clientActive: "client active",

@@ -1,6 +1,6 @@
-import { audioRates, formatAudioRates, formatPrice, formatUsd, GPU_CREDITS, MIN_BALANCE_TO_START_MICROS, PLAN_IDS, PLANS, PRICES } from "@rendr/core/account";
+import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
-import { BLENDER, BY_PRICE, IDLE_MINUTES, MAX_GPUS, MAX_HOURS, atOnce } from "../components/facts.ts";
+import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../components/facts.ts";
 
 function monthlyPricing(): string {
   const plans = PLAN_IDS.map(id => {
@@ -24,20 +24,8 @@ ${rates.join("\n")}
 Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 6 per 30 seconds. Each clip rounds up. A 30-second Short with audio on an L4 is estimated at 100 credits. Scene complexity, extra takes and idle time change the total.`;
 }
 
-function prepaidPricing(): string {
-  const rates = BY_PRICE.map(machine =>
-    `- NVIDIA ${machine.gpu} (${machine.instanceType}, ${machine.gpuMemoryGb} GB) — $${machine.usdPerHour.toFixed(2)}/hour per GPU, up to ${atOnce(machine)} at once.`);
-  return `## Prepaid GPU pricing
-
-Fund the account in Billing. Starting a GPU requires a balance of at least ${formatUsd(MIN_BALANCE_TO_START_MICROS)}. A local render job can split frames across up to ${MAX_GPUS} GPUs, subject to the account limit and available capacity.
-
-${rates.join("\n")}
-
-${formatAudioRates(audioRates({}))} Each clip rounds up and comes out of the same balance. Reusing a cached clip is free.`;
-}
-
-/** The public guide describes the deployment's billing mode, independent of the reader's account. */
-export function agentGuide(origin: string, monthly: boolean): string {
+/** The public guide: rendr sells monthly plans, whatever the reader's own account pays with. */
+export function agentGuide(origin: string): string {
   return `# Rendr
 
 > Rendr lets creators use Claude or Codex to make 3D animated Shorts from a story idea or render an existing Blender scene on cloud NVIDIA GPUs. Cloud projects run Blender ${BLENDER}.
@@ -77,9 +65,9 @@ Example prompt — “Use Rendr to check scene.blend for missing textures, estim
 
 Run \`rendr check scene.blend\` to inspect the file and \`rendr render scene.blend\` for an estimate. Only after spending approval, use \`rendr render scene.blend --yes\` to upload, render and download the results.
 
-${monthly ? monthlyPricing() : prepaidPricing()}
+${monthlyPricing()}
 
-${monthly ? "Prices are before applicable tax: rupees in India, US dollars elsewhere." : "Prices are in USD before applicable tax."} Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
+Prices are before applicable tax: rupees in India, US dollars elsewhere. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
 
 ## Useful links
 

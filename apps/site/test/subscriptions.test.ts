@@ -7,7 +7,7 @@ import { toPaymentEvent } from "../lib/dodo-events.ts";
 
 Object.assign(process.env, {
   DODO_PAYMENTS_API_KEY: "test", DODO_PAYMENTS_WEBHOOK_KEY: "test", DODO_PAYMENTS_ENVIRONMENT: "test_mode",
-  RENDR_SUBSCRIPTIONS: "on", DODO_CREATOR_PRODUCT_ID: "creator_sku",
+  DODO_CREATOR_PRODUCT_ID: "creator_sku",
   DODO_PRO_PRODUCT_ID: "pro_sku", DODO_STUDIO_PRODUCT_ID: "studio_sku",
 });
 

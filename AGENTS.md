@@ -128,8 +128,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (`apps/site/components/site-analytics.tsx`): page views only, through the site's `/ingest` rewrite, in PostHog's
   cookieless mode (the project's cookieless setting must stay on, or PostHog drops them), addresses cut to origin and path
   (`lib/analytics.ts`). The website sends sign-ups
-  and sign-ins (`app/auth/callback`), `rendr login` approvals, remote MCP connections, checkouts, subscription payments
-  and status changes, and top-ups (`lib/posthog.ts`); the GPU server sends `client active` (once an hour per surface
+  and sign-ins (`app/auth/callback`), where people heard of rendr (`welcome/actions.ts`), `rendr login` approvals,
+  remote MCP connections, checkouts, subscription payments and status changes, and top-ups (`lib/posthog.ts`); the GPU server sends `client active` (once an hour per surface
   and agent), machines started and stopped, audio and remote MCP tool calls (`server/src/usage.ts`). Clients name
   themselves in the `rendr-client` header (`<surface>; agent=<agent>`, `analytics/agent.ts`): the agent comes from the
   MCP handshake's client name or the environment agents set (`CLAUDECODE`, `CODEX_*`). Event names are `EVENTS`; keep
@@ -166,20 +166,26 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   two secrets. See its README; deploying costs money, so ask first.
 - `apps/site`: rendr's website (Next.js on Vercel), which is also the API the command calls (`app/api/`, thin
   wrappers over `core/src/account/routes.ts`). People sign in or create an account with Google through Supabase Auth.
-  `middleware.ts` refreshes the session and guards `/dashboard` and `/device`. The home
+  `middleware.ts` refreshes the session and guards `/dashboard`, `/welcome` and `/device`. Before the dashboard, a
+  person is onboarded (`lib/onboarding.ts`, which the dashboard redirects by): `/welcome` asks where they heard of rendr
+  (one chip of core's `HEARD_FROM`, kept in `accounts.heard_from`), then `/welcome/plan` is the paywall, skipped by an
+  account with a plan or a prepaid balance from before plans. Monthly plans are all rendr sells: top-ups aren't sold any
+  more, though the webhook still settles old ones' refunds and disputes. Dodo's checkout sends people back there to wait for
+  the webhook that adds the plan, then on to the dashboard. `/device` and `/oauth/authorize` don't wait for onboarding,
+  so a sign-in for the command or an agent isn't held up. The home
   page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
   Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
   approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
   cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The
-  dashboard (`dashboard/view.tsx`, `dashboard.css`) is laid out like a cloud console: the black strip with the balance,
+  dashboard (`dashboard/view.tsx`, `dashboard.css`) is laid out like a cloud console: the black strip with the plan,
   its pages in a sidebar (Home, Billing, Devices; `?tab=`), and each page's content once. Home holds the prompt to paste
   into an agent (`lib/prompt.ts`), which installs the command (`/install`, which downloads a build from
   `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
-  `safeNext` keeps people on the site. Top-ups: the dashboard starts a Dodo checkout (`lib/dodo.ts`, the Pay What You Want product with rendr's amount),
-  and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`). Error codes, never messages, go in
+  `safeNext` keeps people on the site. Plans: the paywall and Billing start a Dodo checkout (`lib/subscriptions.ts`),
+  and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`), old top-ups' included (`lib/dodo.ts`). Error codes, never messages, go in
   the dashboard's address. The home page is built once per currency (`app/home/[currency]`), and `middleware.ts`
   serves each visitor theirs at `/` (`lib/currency.ts`). Its GPU prices are core's catalog `usdPerHour`, the price the server meters with
   (`components/prices.tsx`), and its pictures are renders made on rendr (`public/renders/`, named in

@@ -5,10 +5,10 @@ import { cubeArt } from "./cube-art.ts";
 import { Icon } from "./icons";
 
 /**
- * Sign-in and approving the rendr command: one narrow column on the left, centred, and the ASCII mascot on the right
- * (hidden on phones).
+ * Sign-in, the question after it and approving the rendr command: one narrow column on the left, centred, and the ASCII
+ * mascot on the right (hidden on phones). `above` goes over the title, as onboarding's step does.
  */
-export function AuthShell({ title, children }: { title: string; children: ReactNode }) {
+export function AuthShell({ title, above, children }: { title: string; above?: ReactNode; children: ReactNode }) {
   return (
     <div className="app-root auth">
       <a className="auth-back" href="/" aria-label="Back to rendr's home page">
@@ -19,6 +19,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
           <span className="auth-mark">
             <Mark size={52} tone="dark" />
           </span>
+          {above}
           <h1>{title}</h1>
           {children}
         </div>

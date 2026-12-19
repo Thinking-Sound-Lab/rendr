@@ -247,8 +247,9 @@ for the website. Google credentials belong to Supabase, never the browser.
 
 ## Monthly subscriptions
 
-The site switches new purchases from top-ups to monthly plans when `RENDR_SUBSCRIPTIONS=on`.
-The switch defaults to off. Existing subscriptions keep metering and processing webhooks in either mode.
+Rendr sells monthly plans. A new account answers where it heard of Rendr, then subscribes, before it reaches the
+dashboard (`apps/site/lib/onboarding.ts`). Top-ups are no longer sold. Accounts that still have a prepaid balance keep
+it, can skip the plan step, and their old top-ups' refunds and disputes still go through the webhook.
 
 | Plan | Monthly USD before tax | Credits | Concurrent GPUs | Eligible GPUs |
 | --- | ---: | ---: | ---: | --- |
@@ -281,13 +282,12 @@ An upgrade charges the full price difference and adds the credit difference for 
    Use matching test credentials and a separate test database. Configure signed delivery to `/api/dodo/webhook` for
    `payment.succeeded`, subscription lifecycle events including `subscription.renewed`, `refund.succeeded` and dispute events.
    Keep the managed ElevenLabs key on the GPU server. Never put provider keys into the CLI or MCP.
-4. Build and run the test site with `RENDR_SUBSCRIPTIONS=on`. Complete a Creator checkout, replay the signed payment,
+4. Build and run the test site. Sign up as a new account, answer the question and complete a Creator checkout, replay the signed payment,
    upgrade to Pro, renew, cancel, and test failed payments, partial refunds and disputes. Verify one grant per payment
    in `subscription_payments` and metering in `credit_entries`. A browser redirect alone must never issue credits.
    Inspect any logged mismatch or conflicting second subscription against Dodo before resolving or refunding it.
-5. Only after test-mode verification, configure matching live products, keys and webhook secret and enable the flag
-   at build and runtime. To pause sales, switch it off and rebuild. Keep product mappings and webhooks active for
-   existing accounts. Reconcile active subscriptions before retiring the meter or reverting migrations.
+5. Only after test-mode verification, configure matching live products, keys and webhook secret. Keep product mappings
+   and webhooks active for existing accounts. Reconcile active subscriptions before retiring the meter or reverting migrations.
 
 See the [Dodo subscription guide](https://docs.dodopayments.com/developer-resources/subscription-integration-guide)
 and [plan changes](https://docs.dodopayments.com/developer-resources/subscription-upgrade-downgrade).

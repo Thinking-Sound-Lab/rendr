@@ -3,10 +3,6 @@ import { EVENTS, eventId, type Analytics } from "@rendr/core/analytics";
 import { client } from "./dodo.ts";
 import { siteAnalytics } from "./posthog.ts";
 
-export function subscriptionsEnabled() {
-  return process.env.RENDR_SUBSCRIPTIONS === "on";
-}
-
 /**
  * Each plan's one Dodo product, priced in dollars, with a localized price for India in rupees (pricing mode by_country,
  * set by `pnpm --filter @rendr/site dodo:india`). Dodo charges rupees to a checkout billed to India, and dollars to
@@ -86,7 +82,7 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: A
 
   return {
     async checkout(user: User, plan: Plan, returnUrl: string) {
-      if (!subscriptionsEnabled() || !isPlan(plan)) throw new Error("Subscriptions unavailable");
+      if (!isPlan(plan)) throw new Error("No such plan");
       const session = await dodo.checkoutSessions.create({
         product_cart: [{ product_id: products()[plan], quantity: 1 }],
         customer: { email: user.email }, return_url: returnUrl,
@@ -97,7 +93,7 @@ export function subscriptions(store: Store, fetchFn?: typeof fetch, analytics: A
     },
     async upgrade(current: Subscription, target: Plan) {
       const currency = current.currency ?? "USD";
-      if (!subscriptionsEnabled() || current.status !== "active" || current.cancelling || current.until <= Date.now() ||
+      if (current.status !== "active" || current.cancelling || current.until <= Date.now() ||
           PRICES[currency][target].amount <= PRICES[currency][current.plan].amount) throw new Error("Cannot upgrade this subscription");
       const ids = products();
       const live = await dodo.subscriptions.retrieve(current.subscriptionId);

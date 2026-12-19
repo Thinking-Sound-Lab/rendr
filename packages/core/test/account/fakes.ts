@@ -23,6 +23,7 @@ import {
   type Clock,
   type DeviceLogin,
   type DeviceLoginStatus,
+  type HeardFrom,
   type MachineEndReason,
   type MachineRecord,
   type MachineStore,
@@ -118,6 +119,11 @@ export class MemoryAccountStore implements AccountStore, BalanceStore, MachineSt
     const account = this.accounts.get(userId);
     if (account) account.email = email;
     else this.accounts.set(userId, { userId, email, balanceMicros: 0 });
+  }
+
+  async saveHeardFrom(userId: string, email: string, heardFrom: HeardFrom): Promise<void> {
+    await this.saveAccount(userId, email);
+    this.accounts.get(userId)!.heardFrom = heardFrom;
   }
 
   async account(userId: string): Promise<Account | undefined> {

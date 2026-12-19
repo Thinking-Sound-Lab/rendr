@@ -201,7 +201,12 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`components/prices.tsx`); the Terms say the
   home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr, or made from one
   (`public/renders/`, named in `components/renders.ts`; `public/art/`, `public/blog/`), and videos stay still for people
-  who ask for less motion. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
+  who ask for less motion. `/game` is a library of browser games, not in `lib/pages.ts`, so the menus and sitemap leave it
+  out. A new game is an entry in `app/game/page.tsx` plus a folder of its own; the library must load none of a game's code or
+  textures. `redline-run/` is a motorcycle race drawn with Three.js on the player's device: `race.ts` is the simulation
+  (fixed 90 Hz steps, no rendering), `pose.ts` the rider's joints, which both the drawing (`view.ts`, `rider.ts`) and the hits
+  (`contact.ts`) use, so a strike lands when the glove or boot is seen to touch. `test/game.test.ts` covers them, and `assets.md`
+  says where the textures come from. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
   root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
   app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release

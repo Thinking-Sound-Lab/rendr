@@ -29,6 +29,11 @@ main {
   text-wrap: balance;
 }
 
+/* The home page's title is longer, and keeps to two lines. */
+.hero .page-hero h1 {
+  max-width: 22ch;
+}
+
 .page-hero-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -34,7 +34,7 @@ const questions = [
 export default function Page() {
   return (
     <ProductPage page="product" sticker="board" title="A 3D animation studio your agent runs"
-      lede="Rendr gives Claude or Codex Blender, a narrator, music and GPUs to render on. You bring a topic for your channel, and it brings back a finished video."
+      lede="Rendr gives Claude or Codex Blender, a narrator, music and GPUs to render on. You bring a topic for your channel, and it brings back a finished 3D video."
       actions={<><a className="btn btn-ink" href="/dashboard">Get started</a><a className="btn" href={PAGES.pricing.path}>See pricing</a></>}
       service="Rendr, an AI 3D animation studio" questions={questions}
       close={{ title: "Put your agent to work", text: "Copy the MCP URL into Claude or Codex, sign in, and ask it to plan your first video. Planning starts no GPU." }}>
@@ -43,8 +43,8 @@ export default function Page() {
         <div className="panels">
           <PanelRow>
             <Panel art={<Still tall src={SHORTS[2].poster} alt="A coin at the slot of a red vending machine, from The Coin Test" ink="/art/burst.svg" />} title={PAGES.faceless.name}
-              href={PAGES.faceless.path} link="Make faceless videos with AI">
-              From a topic to a finished MP4 with narration, music and captions.
+              href={PAGES.faceless.path} link="Make faceless videos in 3D">
+              From a topic to a finished 3D video with narration, music and captions.
             </Panel>
             <Panel art={<Still src={GPU_RENDERS[0].poster} alt="A canyon megastructure rendered in Blender" ink="/art/canyon.webp" />} title={PAGES.rendering.name}
               href={PAGES.rendering.path} link="Render Blender scenes in the cloud">

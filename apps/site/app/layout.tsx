@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(await siteOrigin()),
     // Device approval links can contain a sign-in code. Keep it out of referrers.
     referrer: "strict-origin",
-    title: "Rendr · Run a faceless YouTube channel with AI",
+    title: "Rendr · Run a faceless YouTube channel in 3D with AI",
     description: "Give Claude or Codex a topic and get a narrated 3D video for your faceless YouTube channel.",
     // Google Search Console's ownership check: <meta name="google-site-verification" content="…">.
     verification: { google: "f7sQfI1jwQae2bBIVaZn9AhEmKfjKB1u36m4-INOWHQ" },

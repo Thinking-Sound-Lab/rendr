@@ -189,7 +189,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `safeNext` keeps people on the site. Plans: the paywall and Billing start a Dodo checkout (`lib/subscriptions.ts`),
   and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`), old top-ups' included (`lib/dodo.ts`). Error codes, never messages, go in
   the dashboard's address. The public pages are the home page, `/product` with a page per use
-  (`faceless-videos`, `blender-cloud-rendering`, `blender-mcp`), `/pricing` and `/blog`, each aimed at one search (the home page at
+  (`faceless-videos`, `blender-cloud-rendering`, `blender-mcp`), `/game`, `/pricing` and `/blog`, each but `/game` aimed at one search (the home page at
   "faceless YouTube channel", `faceless-videos` at "faceless videos"). `lib/pages.ts`
   lists them all but the home page, and the menus, sitemap, `/llms.txt`, metadata and share images (`app/og/[name]`) read
   it, so a new page is an entry there plus its `page.tsx`; `lib/seo.ts` makes their metadata and JSON-LD, which must say only what the
@@ -201,7 +201,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`components/prices.tsx`); the Terms say the
   home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr, or made from one
   (`public/renders/`, named in `components/renders.ts`; `public/art/`, `public/blog/`), and videos stay still for people
-  who ask for less motion. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
+  who ask for less motion. `/game` (Game in the menus) is a library of browser games. A new game is an entry in `app/game/page.tsx` plus a folder of its own; the library must load none of a game's code or
+  textures. `redline-run/` is a motorcycle race drawn with Three.js on the player's device: `race.ts` is the simulation
+  (fixed 90 Hz steps, no rendering), `pose.ts` the rider's joints, which both the drawing (`view.ts`, `rider.ts`) and the hits
+  (`contact.ts`) use, so a strike lands when the glove or boot is seen to touch. `test/game.test.ts` covers them, and `assets.md`
+  says where the textures come from. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
   root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
   app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release
@@ -263,8 +267,8 @@ stay in step.
 
 ## Product rules
 
-- rendr is a paid product, positioned first as a way to run a faceless YouTube channel with Claude or Codex, and second as
-  cloud rendering for AI agents. The home page, menus, pricing and blog lead with the channel; Blender rendering has its own
+- rendr is a paid product, positioned first as a way to run a faceless YouTube channel in 3D with Claude or Codex, and second as
+  cloud rendering for AI agents. The home page, menus, pricing and blog lead with the channel, and always say that it's 3D; Blender rendering has its own
   page. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
   Blender), so every mention of it says "coming soon" until it does. Customers bring their own Claude and Codex accounts;
   rendr never stores their credentials.

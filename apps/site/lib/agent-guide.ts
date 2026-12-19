@@ -33,7 +33,7 @@ Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 
 export function agentGuide(origin: string, posts: readonly Pick<Post, "title" | "path" | "description">[] = []): string {
   return `# Rendr
 
-> Rendr makes videos for faceless YouTube channels with an AI agent. Give Claude or Codex a topic, and it writes, animates and narrates a 3D video in Blender on cloud NVIDIA GPUs. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
+> Rendr makes 3D videos for faceless YouTube channels with an AI agent. Give Claude or Codex a topic, and it writes, animates and narrates each one in Blender on cloud NVIDIA GPUs. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
 
 Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU infrastructure and managed ElevenLabs narration, music and sound effects. Customers do not need AWS credentials or an ElevenLabs key.
 

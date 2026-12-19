@@ -13,7 +13,7 @@ const posts = allPosts(fileURLToPath(at("content/blog")));
 const pages = Object.values(PAGES);
 
 /** Public addresses: the pages, the posts, and what else the site serves. */
-const addresses = new Set(["/", "/login", "/dashboard", "/terms", "/privacy", "/llms.txt", "/feed.xml", ...pages.map(page => page.path), ...posts.map(post => post.path)]);
+const addresses = new Set(["/", "/login", "/dashboard", "/terms", "/privacy", "/llms.txt", "/feed.xml", "/game/redline-run", ...pages.map(page => page.path), ...posts.map(post => post.path)]);
 
 test("every page and post has its own title and description, short enough for search results", () => {
   const all = [...pages, ...posts.map(post => ({ path: post.path, title: `${post.title} | Rendr`, description: post.description }))];
@@ -61,7 +61,7 @@ test("links in the site's own pages lead somewhere", () => {
     for (const file of readdirSync(at(folder), { recursive: true, encoding: "utf8" })) {
       if (!file.endsWith(".tsx")) continue;
       const source = readFileSync(at(`${folder}/${file}`), "utf8");
-      for (const [, href] of source.matchAll(/["'](\/(?:product|pricing|blog)(?:\/[a-z0-9-]+)*)["']/g)) assert.ok(addresses.has(href!), `${file} links to ${href}`);
+      for (const [, href] of source.matchAll(/["'](\/(?:product|game|pricing|blog)(?:\/[a-z0-9-]+)*)["']/g)) assert.ok(addresses.has(href!), `${file} links to ${href}`);
     }
   }
 });

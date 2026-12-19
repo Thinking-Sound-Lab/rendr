@@ -1,17 +1,6 @@
-.bar,
 .library {
   width: min(calc(100% - 48px), var(--wrap));
   margin-inline: auto;
-}
-
-.bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  height: 64px;
-  font-size: 13px;
-  text-align: right;
 }
 
 .library {
@@ -181,15 +170,8 @@
 }
 
 @media (max-width: 600px) {
-  .bar,
   .library {
     width: calc(100% - 36px);
-  }
-
-  .bar span {
-    text-wrap: balance;
-    max-width: 23ch;
-    font: 500 13px/1.35 var(--sans);
   }
 
   .library {

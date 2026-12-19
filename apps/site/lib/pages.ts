@@ -39,6 +39,14 @@ export const PAGES = {
     blurb: "Connect Claude or Codex by URL",
     share: ["A BLENDER MCP SERVER", "IN THE CLOUD"],
   },
+  game: {
+    path: "/game",
+    name: "Game",
+    title: "Browser Games: 3D Motorcycle Racing | Rendr",
+    description: "Play 3D games in your browser, with nothing to install. Race seven rivals through a desert canyon in Redline Run, by keyboard or touch.",
+    blurb: "3D games to play in your browser",
+    share: ["3D GAMES", "IN YOUR BROWSER"],
+  },
   pricing: {
     path: "/pricing",
     name: "Pricing",

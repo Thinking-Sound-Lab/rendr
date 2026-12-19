@@ -2,7 +2,7 @@
 
 The rider, motorcycle, car and roadside geometry is built at runtime using Three.js. Web Audio synthesizes engine, wind and impact sounds. Barlow Condensed is served through Fontsource under the SIL Open Font License.
 
-The library cover `redline-run.webp` is a cropped, color-adjusted frame from the game with the HUD hidden.
+The library cover `redline-run.webp` is a cropped, color-adjusted frame from the game with the HUD hidden, and so is `share.jpg`, which is behind the words when someone shares the library.
 
 The WebP maps in the site's public game directory use [Poly Haven's CC0 assets](https://polyhaven.com/license).
 

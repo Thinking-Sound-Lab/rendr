@@ -6,7 +6,7 @@ import { PAGES, PRODUCT_PAGES } from "../lib/pages.ts";
 import { Mark } from "./mark";
 
 /** The parts of the site the menu names, for marking the one a page is in. */
-export type Section = "product" | "pricing" | "blog";
+export type Section = "product" | "game" | "pricing" | "blog";
 
 export function Header({ current }: { current?: Section }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -38,7 +38,7 @@ export function Header({ current }: { current?: Section }) {
     };
   }, []);
 
-  const link = (page: (typeof PAGES)["product" | "pricing" | "blog"], section: Section) => (
+  const link = (page: (typeof PAGES)[Section], section: Section) => (
     <a href={page.path} data-current={current === section || undefined}>{page.name}</a>
   );
   return (
@@ -61,6 +61,7 @@ export function Header({ current }: { current?: Section }) {
               ))}
             </div>
           </div>
+          {link(PAGES.game, "game")}
           {link(PAGES.pricing, "pricing")}
           {link(PAGES.blog, "blog")}
         </nav>
@@ -76,6 +77,7 @@ export function Header({ current }: { current?: Section }) {
             <nav className="nav-sheet" aria-label="Menu">
               <a href={PAGES.product.path} onClick={close}>{PAGES.product.name}</a>
               {PRODUCT_PAGES.map(page => <a className="nav-sub" key={page.path} href={page.path} onClick={close}>{page.name}</a>)}
+              <a href={PAGES.game.path} onClick={close}>{PAGES.game.name}</a>
               <a href={PAGES.pricing.path} onClick={close}>{PAGES.pricing.name}</a>
               <a href={PAGES.blog.path} onClick={close}>{PAGES.blog.name}</a>
               <a href="/login" onClick={close}>Sign in</a>

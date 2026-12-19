@@ -1,25 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { controls, Held } from "./controls.ts";
 import { Race, type Action, type Event } from "./race.ts";
 import { engine } from "./sound.ts";
 import { finish } from "./track.ts";
-
-const controls: Record<string, Action> = {
-  KeyW: "gas",
-  ArrowUp: "gas",
-  KeyS: "brake",
-  ArrowDown: "brake",
-  KeyA: "left",
-  ArrowLeft: "left",
-  KeyD: "right",
-  ArrowRight: "right",
-  KeyJ: "punch",
-  KeyK: "kick",
-  ShiftLeft: "boost",
-  ShiftRight: "boost",
-  Space: "boost",
-};
 
 const calls: Record<Event, string> = {
   punch: "Punch!",
@@ -53,7 +38,7 @@ export function Game() {
   const targets = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => new Race());
   const race = useRef(initial);
-  const keys = useRef(new Set<Action>());
+  const held = useRef(new Held());
   const audio = useRef<ReturnType<typeof engine> | null>(null);
   const muted = useRef(false);
   const ready = useRef(false);
@@ -71,6 +56,11 @@ export function Game() {
     }
   }
 
+  // A clicked button keeps the focus, and Space would press it again instead of firing the nitro.
+  function unfocus(event: MouseEvent<HTMLButtonElement>) {
+    if (event.detail) event.currentTarget.blur();
+  }
+
   function mute() {
     muted.current = !muted.current;
     setSilent(muted.current);
@@ -85,14 +75,14 @@ export function Game() {
       else game.start();
     } else if (game.mode === "ready") game.mode = "paused";
     else game.pause();
-    keys.current.clear();
+    held.current.clear();
     setCruise(false);
     audio.current?.update(game, muted.current);
     setHud(readHud(game));
   }
 
   function restart() {
-    keys.current.clear();
+    held.current.clear();
     setCruise(false);
     race.current = new Race();
     setHud(readHud(race.current));
@@ -100,11 +90,11 @@ export function Game() {
     audio.current?.update(race.current, muted.current);
   }
 
-  function press(action: Action) {
+  function press(source: string, action: Action) {
     if (!ready.current) return;
     unlock();
     if (race.current.mode === "ready") race.current.start();
-    if (race.current.mode === "racing") keys.current.add(action);
+    if (race.current.mode === "racing") held.current.press(source, action);
   }
 
   useEffect(() => {
@@ -120,8 +110,9 @@ export function Game() {
       remainder += Math.min(0.1, (now - previous) / 1000);
       previous = now;
       const moving = game.mode === "racing";
+      const actions = held.current.actions;
       while (remainder >= 1 / 90) {
-        game.tick(1 / 90, keys.current);
+        game.tick(1 / 90, actions);
         remainder -= 1 / 90;
       }
       view?.draw(game, game.mode === "racing" ? remainder : 0);
@@ -156,9 +147,13 @@ export function Game() {
         setError(true);
       });
     function key(event: KeyboardEvent) {
-      if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.code === "Enter" && event.target instanceof HTMLAnchorElement) return;
       const down = event.type === "keydown";
+      if (!down) held.current.release(event.code);
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      // Space and Enter press the menu or toolbar button that has the keyboard's focus.
+      if (event.code === "Space" || event.code === "Enter") {
+        if (event.target instanceof Element && event.target.closest(".tools button, .menu button, .menu a")) return;
+      }
       if (down && !event.repeat) {
         if (event.code === "Escape" || event.code === "KeyP") pause();
         if (event.code === "KeyM") mute();
@@ -167,8 +162,7 @@ export function Game() {
       const action = controls[event.code];
       if (!action) return;
       event.preventDefault();
-      if (down && !event.repeat) press(action);
-      if (!down) keys.current.delete(action);
+      if (down && !event.repeat) press(event.code, action);
     }
     function blur() {
       if (race.current.mode === "racing") pause();
@@ -192,22 +186,20 @@ export function Game() {
   function pad(action: Action, label: string) {
     function down(e: PointerEvent<HTMLButtonElement>) {
       if (action === "gas") {
-        if (cruise) keys.current.delete("gas");
-        else press("gas");
+        if (cruise) held.current.release("cruise");
+        else press("cruise", "gas");
         setCruise(!cruise);
         return;
       }
       e.currentTarget.setPointerCapture(e.pointerId);
-      press(action);
+      press(`pointer ${e.pointerId}`, action);
     }
     return (
       <button
         aria-label={action}
         onPointerDown={down}
         aria-pressed={action === "gas" ? cruise : undefined}
-        onLostPointerCapture={() => {
-          if (action !== "gas") keys.current.delete(action);
-        }}
+        onLostPointerCapture={(e) => held.current.release(`pointer ${e.pointerId}`)}
       >
         {action === "gas" && cruise ? "Gas on" : label}
       </button>
@@ -243,7 +235,13 @@ export function Game() {
         </div>
       </div>
       <div className="tools" inert={menu}>
-        <button aria-label={silent ? "Enable sound" : "Mute sound"} onClick={mute}>
+        <button
+          aria-label={silent ? "Enable sound" : "Mute sound"}
+          onClick={(e) => {
+            unfocus(e);
+            mute();
+          }}
+        >
           <svg viewBox="0 0 24 24">
             <path d="M2 9h4l6-5v16l-6-5H2z" />
             <path

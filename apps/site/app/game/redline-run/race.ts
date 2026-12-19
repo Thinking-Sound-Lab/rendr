@@ -123,19 +123,22 @@ export class Race {
     r.cooldown = r.id ? 2.15 + (r.id % 3) * 0.32 : kick ? 0.86 : 0.58;
   }
 
-  private impact(r: Rider, nearby: Rider[]) {
-    if (r.interruptedAt || r.fall > 0 || r.stagger > 0 || r.place) return;
-    let first = Infinity;
-    let target: Rider | undefined;
-    for (const other of nearby) {
-      if (other === r || other.immune > 0 || other.place || (r.id && other.hitGuard > 0)) continue;
-      const time = this.#bodies[r.id]!.firstTouch(this.#bodies[other.id]!);
-      if (time < first) {
-        first = time;
-        target = other;
-      }
-    }
-    if (!target) return;
+  // Every touch in this step, earliest first, so a strike that lands can stop only the ones that hadn't landed yet.
+  // Two that touch at the same instant go in rider order, which favours the player.
+  private contacts(swings: Rider[], nearby: Rider[]) {
+    return swings
+      .flatMap((r) =>
+        nearby
+          .filter((other) => other !== r)
+          .map((other) => ({ r, target: other, time: this.#bodies[r.id]!.firstTouch(this.#bodies[other.id]!) })),
+      )
+      .filter(({ time }) => time !== Infinity)
+      .sort((a, b) => a.time - b.time);
+  }
+
+  private impact(r: Rider, target: Rider) {
+    if (r.landed || r.interruptedAt || r.fall > 0 || r.stagger > 0 || r.place) return;
+    if (target.immune > 0 || target.place || (r.id && target.hitGuard > 0)) return;
     r.landed = true;
     if (target.attack > 0 && !target.interruptedAt) target.interruptedAt = target.attack;
     target.hitBy = r.id;
@@ -271,7 +274,7 @@ export class Race {
       r.s += r.v * dt;
     }
     for (const r of nearby) this.#bodies[r.id]!.sample(r, this.time, false);
-    for (const r of swings) this.impact(r, nearby);
+    for (const { r, target } of this.contacts(swings, nearby)) this.impact(r, target);
     for (const car of this.traffic) car.s += car.v * dt;
     for (const r of this.riders) {
       if (r.place) continue;

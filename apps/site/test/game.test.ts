@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { Vector3 } from "three";
 import { rangeHint, touchTime } from "../app/game/redline-run/contact.ts";
+import { controls, Held } from "../app/game/redline-run/controls.ts";
 import { contact, limbChain, strikeLength, strikePose } from "../app/game/redline-run/pose.ts";
 import { Race, type Action } from "../app/game/redline-run/race.ts";
 import { finish } from "../app/game/redline-run/track.ts";
@@ -165,7 +166,7 @@ test("a rival commits to a side, so a kick can land, be dodged or be interrupted
     game.player.x = 1;
     rival.s = 0.125;
     rival.cooldown = 0;
-    advance(game, 4, "gas");
+    advance(game, 3, "gas");
     assert.equal(rival.targetId, game.player.id);
     assert.equal(rival.side, 1);
     assert.ok(rival.kick);
@@ -178,6 +179,44 @@ test("a rival commits to a side, so a kick can land, be dodged or be interrupted
       assert.equal(strikePose(rival).reach, 0);
     }
   }
+});
+
+test("when two strikes touch in the same step, the earlier one lands and stops the other", () => {
+  const { game, rival } = alongside();
+  game.player.x = 1;
+  rival.s = 0.125;
+  rival.cooldown = 0;
+  // Both touch in the twelfth step: the rival's kick 0.46 of the way through it, the player's punch at 0.52.
+  advance(game, 4, "gas");
+  advance(game, 7, "gas", "punch");
+  assert.equal(game.player.hp, 100);
+  advance(game, 1, "gas", "punch");
+  assert.equal(game.player.hp, 78);
+  assert.equal(rival.hp, 100);
+  assert.ok(game.player.interruptedAt > 0);
+  advance(game, 30, "gas");
+  assert.equal(rival.hp, 100);
+  assert.deepEqual(game.events, ["hit"]);
+});
+
+test("an action lasts until every key, finger and touch cruise asking for it lets go", () => {
+  const held = new Held();
+  const down = (code: string) => held.press(code, controls[code]!);
+  down("KeyW");
+  down("ArrowUp");
+  held.release("ArrowUp");
+  assert.deepEqual([...held.actions], ["gas"]);
+  held.press("cruise", "gas");
+  held.release("KeyW");
+  assert.deepEqual([...held.actions], ["gas"]);
+  held.press("pointer 1", "boost");
+  held.press("pointer 2", "boost");
+  held.release("pointer 1");
+  assert.deepEqual([...held.actions], ["gas", "boost"]);
+  held.release("cruise");
+  assert.deepEqual([...held.actions], ["boost"]);
+  held.clear();
+  assert.equal(held.actions.size, 0);
 });
 
 test("rivals spend their own nitro, stop for traffic and respect the burst cooldown", () => {

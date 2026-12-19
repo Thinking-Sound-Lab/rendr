@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
 import { param } from "../../../lib/next-path.ts";
-import { ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { currentUser } from "../../../lib/user.ts";
 import { AuthShell } from "../auth-shell.tsx";
 import { Icon } from "../icons.tsx";
@@ -12,17 +12,25 @@ import { SignOut, Steps } from "./steps.tsx";
 
 export const dynamic = "force-dynamic";
 
-/** Onboarding's first step, right after the first sign-in: where did you hear about rendr? One chip, then Continue. */
+/**
+ * Onboarding's first step, right after the first sign-in: where did you hear about rendr? One chip, then Continue. A
+ * sign-in being approved (`/device`, `/oauth/authorize`) sends people here first, with its address as `next`.
+ */
 export default async function WelcomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.source}`);
+  const query = await searchParams;
   const step = onboardingStep(await accountStore().account(user.id));
-  if (step !== "source") redirect(onboardingPath(step));
-  const error = param((await searchParams).error);
+  if (step !== "source") redirect(onboardingPath(step, query));
+  const error = param(query.error);
+  const next = param(query.next);
 
   return (
     <AuthShell title="How did you hear about rendr?" above={<Steps at={1} of={2} />}>
-      <p className="auth-lede">Pick one. It helps us find more creators like you.</p>
+      <p className="auth-lede">
+        {endsAtSignIn(next) && "Two quick steps, then you'll approve your sign-in. "}Pick one. It helps us find more creators like
+        you.
+      </p>
       <div className="auth-stack">
         {error === "choose" && (
           <p className="message message-bad" role="alert">
@@ -31,6 +39,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
           </p>
         )}
         <form action={saveHeardFrom}>
+          {next && <input type="hidden" name="next" value={next} />}
           <fieldset className="chips">
             <legend className="visually-hidden">How did you hear about rendr?</legend>
             {Object.entries(HEARD_FROM).map(([id, label]) => (

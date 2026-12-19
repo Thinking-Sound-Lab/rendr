@@ -8,17 +8,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { accountServices, accountStore } from "../../../lib/accounts";
+import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site";
 import { createClient } from "../../../lib/supabase/server";
 import { currentUser } from "../../../lib/user";
 
-/** Revokes one of the person's devices: that rendr command's next request is refused. */
+/** Revokes one of the person's devices: that rendr command's next request is refused. Like Devices, it needs a plan. */
 export async function revokeDevice(form: FormData): Promise<void> {
   const user = await currentUser();
   if (!user) redirect("/login");
+  const { keys, store } = accountServices();
+  const step = onboardingStep(await store.account(user.id));
+  if (step) redirect(onboardingPath(step));
   const id = String(form.get("id") ?? "");
-  if (id) await accountServices().keys.revoke(id, user.id);
+  if (id) await keys.revoke(id, user.id);
   revalidatePath("/dashboard");
 }
 

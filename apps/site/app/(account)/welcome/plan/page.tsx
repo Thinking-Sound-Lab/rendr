@@ -1,12 +1,12 @@
 import { formatPrice, PLAN_IDS, PLANS, PRICES, type Plan } from "@rendr/core/account";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { Mark } from "../../../../components/mark.tsx";
 import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
 import { param } from "../../../../lib/next-path.ts";
-import { ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
+import { CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { Icon } from "../../icons.tsx";
 import { choosePlan } from "../actions.ts";
@@ -19,15 +19,22 @@ export const dynamic = "force-dynamic";
 const FEATURED: Plan = "pro";
 
 /**
- * Onboarding's paywall: after saying where they heard of rendr, a person chooses a plan before the dashboard. Dodo's
- * checkout sends them back here (`?subscription=pending`) to wait for its webhook, then on to the dashboard.
+ * Onboarding's paywall: after saying where they heard of rendr, a person chooses a plan before the dashboard, or before
+ * approving a sign-in (`next`). Dodo's checkout sends them back here (`?subscription=pending`) to wait for its webhook,
+ * then on to the dashboard or `next`.
  */
 export default async function PaywallPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.plan}`);
-  const [account, request, query] = await Promise.all([accountStore().account(user.id), headers(), searchParams]);
+  const [account, request, query, jar] = await Promise.all([accountStore().account(user.id), headers(), searchParams, cookies()]);
   const step = onboardingStep(account);
-  if (step !== "plan") redirect(onboardingPath(step));
+  if (step !== "plan") {
+    // Paid: on to the destination of the checkout chosen last, which a reused checkout's address may not name.
+    const chosen = step ? undefined : jar.get(CHECKOUT_NEXT.name)?.value;
+    redirect(onboardingPath(step, chosen ? { next: chosen } : query));
+  }
+  const next = param(query.next);
+  const signingIn = endsAtSignIn(next);
 
   const notice = param(query.subscription);
   // Dodo adds the checkout's outcome to the address it sends people back to.
@@ -51,14 +58,14 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
           <p className="auth-lede">
             {waiting
               ? "Dodo Payments sent you back to rendr. We're waiting for them to confirm your plan."
-              : "One monthly plan for Blender rendering and complete animations on cloud GPUs. Cancel anytime in Billing."}
+              : `${signingIn ? "Choose a plan, then you'll approve your sign-in. " : ""}One monthly plan for Blender rendering and complete animations on cloud GPUs. Cancel anytime in Billing.`}
           </p>
         </header>
 
         {waiting ? (
           <div className="paywall-pending">
-            <Confirming />
-            <a className="ui-button ui-button-ghost" href={ONBOARDING.plan}>
+            <Confirming again={onboardingPath("plan", { next, subscription: "pending" })} then={signingIn ? "Your sign-in opens" : "Your dashboard opens"} />
+            <a className="ui-button ui-button-ghost" href={onboardingPath("plan", { next })}>
               Choose a different plan
             </a>
           </div>
@@ -105,6 +112,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
                     </ul>
                     <form action={choosePlan}>
                       <input type="hidden" name="plan" value={id} />
+                      {next && <input type="hidden" name="next" value={next} />}
                       <button type="submit" className={`ui-button ui-button-block paywall-choose${featured ? " ui-button-primary" : ""}`}>
                         Choose {plan.name}
                       </button>

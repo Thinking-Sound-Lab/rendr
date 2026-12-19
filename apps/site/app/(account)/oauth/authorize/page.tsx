@@ -2,6 +2,7 @@ import { EVENTS } from "@rendr/core/analytics";
 import { redirect } from "next/navigation";
 import { currentUser } from "../../../../lib/user.ts";
 import { accountStore } from "../../../../lib/accounts.ts";
+import { onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
 import { track } from "../../../../lib/posthog.ts";
 import { authorization } from "../../../../lib/remote-mcp.ts";
 import { AuthShell } from "../../auth-shell.tsx";
@@ -18,7 +19,8 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   if (!details) return <AuthShell title="Invalid connection"><p className="auth-lede">Start again from your agent’s MCP settings.</p></AuthShell>;
   const request = query.toString();
   const user = await currentUser();
-  if (!user) redirect("/login?" + new URLSearchParams({ next: "/oauth/authorize?" + request }));
+  const here = "/oauth/authorize?" + request;
+  if (!user) redirect("/login?" + new URLSearchParams({ next: here }));
   const userId = user.id;
   const client = details.client_name;
 
@@ -27,6 +29,10 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
     const signedIn = await currentUser();
     if (!signedIn || signedIn.id !== userId) redirect("/dashboard");
     const approved = form.get("choice") === "allow";
+    if (approved) {
+      const now = onboardingStep(await accountStore().account(userId));
+      if (now) redirect(onboardingPath(now, { next: here }));
+    }
     if (approved) await accountStore().saveAccount(userId, signedIn.email);
     const auth = await authorization();
     const target = await auth.decide(new URLSearchParams(request), userId, approved);
@@ -40,6 +46,21 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
       });
     }
     redirect(target);
+  }
+
+  // An agent connects only to an account with a plan, as a device signs in (`/device`): onboarding, then back here.
+  // Denying never waits.
+  const step = onboardingStep(await accountStore().account(userId));
+  if (step) {
+    return <AuthShell title="Choose a plan to connect">
+      <p className="auth-lede">A client calling itself <strong>{client}</strong> wants to use <strong>{user.email}</strong>. Connecting an agent needs a monthly plan: choose one, and you’ll come back here to allow it. Deny a connection you didn’t start.</p>
+      <div className="auth-stack">
+        <a className="ui-button ui-button-primary ui-button-block" href={onboardingPath(step, { next: here })}>Choose a plan</a>
+        <form action={decide}>
+          <button className="ui-button ui-button-block" name="choice" value="deny">Deny</button>
+        </form>
+      </div>
+    </AuthShell>;
   }
 
   return <AuthShell title="Connect to Rendr?">

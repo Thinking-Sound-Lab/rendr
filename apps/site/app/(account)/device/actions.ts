@@ -5,6 +5,7 @@ import { EVENTS } from "@rendr/core/analytics";
 import { redirect } from "next/navigation";
 
 import { accountServices } from "../../../lib/accounts";
+import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { clientAddress } from "../../../lib/site";
 import { currentUser } from "../../../lib/user";
@@ -13,7 +14,12 @@ async function decide(form: FormData, approve: boolean): Promise<never> {
   const code = normalizeUserCode(String(form.get("code") ?? "")) ?? "";
   const user = await currentUser();
   if (!user) redirect(`/login?${new URLSearchParams({ next: `/device?code=${code}` })}`);
-  const { logins } = accountServices();
+  const { logins, store } = accountServices();
+  // Only an account with a plan signs a device in (as the page says); denying one never waits.
+  if (approve) {
+    const step = onboardingStep(await store.account(user.id));
+    if (step) redirect(onboardingPath(step, { next: `/device?code=${code}` }));
+  }
   const typed = form.get("typed");
   const result = approve
     ? await logins.approve(code, user, { approverAddress: await clientAddress(), typedCode: typeof typed === "string" ? typed : undefined })

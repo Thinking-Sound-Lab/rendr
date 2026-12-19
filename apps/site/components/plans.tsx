@@ -53,7 +53,6 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
         })}
       </div>
       <div className="plan-details">
-        <p>Estimates assume 100 credits per 30-second Short on an L4 with audio. Extra takes and complex scenes use more.</p>
         <p>{currency === "INR" ? "Rupees before GST, for customers in India." : "USD before tax."} Plans renew monthly. Unused credits expire. No top-ups or automatic overages. Cancel in Billing.</p>
         <details>
           <summary>How Rendr counts credits</summary>

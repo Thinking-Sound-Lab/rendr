@@ -2,6 +2,7 @@ import { EVENTS } from "@rendr/core/analytics";
 import { redirect } from "next/navigation";
 import { currentUser } from "../../../../lib/user.ts";
 import { accountStore } from "../../../../lib/accounts.ts";
+import { onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
 import { track } from "../../../../lib/posthog.ts";
 import { authorization } from "../../../../lib/remote-mcp.ts";
 import { AuthShell } from "../../auth-shell.tsx";
@@ -18,7 +19,11 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   if (!details) return <AuthShell title="Invalid connection"><p className="auth-lede">Start again from your agent’s MCP settings.</p></AuthShell>;
   const request = query.toString();
   const user = await currentUser();
-  if (!user) redirect("/login?" + new URLSearchParams({ next: "/oauth/authorize?" + request }));
+  const here = "/oauth/authorize?" + request;
+  if (!user) redirect("/login?" + new URLSearchParams({ next: here }));
+  // An agent connects only to an account with a plan, as a device signs in (`/device`): onboarding, then back here.
+  const step = onboardingStep(await accountStore().account(user.id));
+  if (step) redirect(onboardingPath(step, { next: here }));
   const userId = user.id;
   const client = details.client_name;
 
@@ -27,6 +32,10 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
     const signedIn = await currentUser();
     if (!signedIn || signedIn.id !== userId) redirect("/dashboard");
     const approved = form.get("choice") === "allow";
+    if (approved) {
+      const now = onboardingStep(await accountStore().account(userId));
+      if (now) redirect(onboardingPath(now, { next: here }));
+    }
     if (approved) await accountStore().saveAccount(userId, signedIn.email);
     const auth = await authorization();
     const target = await auth.decide(new URLSearchParams(request), userId, approved);

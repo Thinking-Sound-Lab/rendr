@@ -24,7 +24,9 @@ rendr whoami    # the account and its balance
 ```
 
 If `rendr login` prints a link instead of opening the browser, or stops waiting, show the user the link and the code
-it prints, and run `rendr login` again once they say they've approved it. It carries on with the same code. Never ask
+it prints, and run `rendr login` again once they say they've approved it. It carries on with the same code. A new
+account chooses a monthly plan on the website before it can approve a sign-in; if the code runs out meanwhile (after
+10 minutes), run `rendr login` again for a new one. Never ask
 the user for a password or key: the sign-in page is the only way in. `rendr logout` signs this computer out.
 
 When rendr says a newer version is out, run `rendr update`, then carry on. If a command says this rendr is too old,

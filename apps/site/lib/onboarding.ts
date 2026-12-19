@@ -1,9 +1,12 @@
 import type { Account } from "@rendr/core/account";
 
-import { param } from "./next-path.ts";
+import { param, safeNext } from "./next-path.ts";
 import { planOptions } from "./plan-options.ts";
 
-/** What a signed-in person does before the dashboard, in order, and the page that asks it. */
+/**
+ * What a signed-in person does before the dashboard, in order, and the page that asks it. Signing a device in or out
+ * waits for it too: `/device`, `/oauth/authorize` and the dashboard's Devices.
+ */
 export const ONBOARDING = {
   source: "/welcome",
   plan: "/welcome/plan",
@@ -27,30 +30,30 @@ export function onboardingStep(
   return undefined;
 }
 
-/** How a checkout started from Billing went, as Billing's address says: the paywall shows the same, if it's shown instead. */
-const CHECKOUT_OUTCOME = ["subscription", "status"] as const;
+type Query = Record<string, string | string[] | undefined>;
 
 /**
- * Where the person goes next: the page of the step they're still to take, or the dashboard. Sent to the paywall from
- * an address that says how a checkout went (`query`), they keep that, so the paywall waits for the payment rather than
- * asking them to choose again.
+ * What an address into onboarding carries from step to step: where the person was going (`next`, a path on this site,
+ * such as the sign-in they were approving) and, for the paywall, how a checkout started from Billing went, so the
+ * paywall waits for that payment rather than asking them to choose again.
  */
-export function onboardingPath(step: OnboardingStep | undefined, query: Record<string, string | string[] | undefined> = {}): string {
-  if (!step) return "/dashboard";
+const CARRIED: Record<OnboardingStep, readonly string[]> = {
+  source: ["next"],
+  plan: ["next", "subscription", "status"],
+};
+
+/** Where the person goes next: the page of the step they're still to take, or, once there's none, `next` or the dashboard. */
+export function onboardingPath(step: OnboardingStep | undefined, query: Query = {}): string {
+  if (!step) return safeNext(param(query.next));
   const carried = new URLSearchParams();
-  if (step === "plan") {
-    for (const key of CHECKOUT_OUTCOME) {
-      const value = param(query[key]);
-      if (value) carried.set(key, value);
-    }
+  for (const key of CARRIED[step]) {
+    const value = param(query[key]);
+    if (value) carried.set(key, value);
   }
   return carried.size ? `${ONBOARDING[step]}?${carried}` : ONBOARDING[step];
 }
 
-/**
- * Whether a dashboard tab waits for onboarding. Devices doesn't: a device can be approved before onboarding (`/device`
- * doesn't wait for it), and one that's lost must be revocable without first choosing a plan.
- */
-export function tabWaitsForOnboarding(tab: string): boolean {
-  return tab !== "devices";
+/** Whether onboarding ends at a sign-in waiting for approval (the rendr command's or an agent's), which its pages mention. */
+export function endsAtSignIn(next: string | undefined): boolean {
+  return /^\/(device|oauth\/authorize)([?#]|$)/.test(next ?? "");
 }

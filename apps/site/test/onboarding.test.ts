@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HEARD_FROM, type Account, type Subscription } from "@rendr/core/account";
-import { onboardingPath, onboardingStep, tabWaitsForOnboarding } from "../lib/onboarding.ts";
+import { endsAtSignIn, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
 
 const NOW = 100;
 const sub: Subscription = {
@@ -50,7 +50,17 @@ test("a checkout started from Billing keeps its outcome when the paywall is show
   assert.equal(onboardingPath(undefined, back), "/dashboard");
 });
 
-test("Devices doesn't wait for onboarding, so a lost device can be revoked without a plan", () => {
-  assert.equal(tabWaitsForOnboarding("devices"), false);
-  for (const tab of ["home", "billing"]) assert.equal(tabWaitsForOnboarding(tab), true, tab);
+test("a sign-in waiting for approval is where onboarding ends, carried through both steps", () => {
+  const next = "/device?code=BCDF-GHJK";
+  assert.equal(onboardingPath("source", { next }), "/welcome?next=%2Fdevice%3Fcode%3DBCDF-GHJK");
+  assert.equal(onboardingPath("plan", { next, subscription: "pending" }), "/welcome/plan?next=%2Fdevice%3Fcode%3DBCDF-GHJK&subscription=pending");
+  assert.equal(onboardingPath(undefined, { next }), next);
+  assert.equal(onboardingPath(undefined, { next: "https://evil.example/device" }), "/dashboard");
+  assert.equal(onboardingPath(undefined, { next: "//evil.example" }), "/dashboard");
+  assert.equal(onboardingPath("source", { subscription: "pending" }), "/welcome");
+});
+
+test("the onboarding pages mention a sign-in only when one waits at the end", () => {
+  for (const next of ["/device", "/device?code=BCDF-GHJK", "/oauth/authorize?client_id=agent"]) assert.equal(endsAtSignIn(next), true, next);
+  for (const next of [undefined, "/dashboard", "/devices", "/oauth/token"]) assert.equal(endsAtSignIn(next), false, String(next));
 });

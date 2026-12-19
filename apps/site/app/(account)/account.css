@@ -449,15 +449,9 @@ form.onboarding-signout {
   color: var(--muted-2);
 }
 
-.onboarding-signout a,
 .onboarding-signout .link-button {
-  color: var(--muted-1);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.onboarding-signout a:hover {
-  color: var(--text);
 }
 
 .paywall-main {

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { accountServices } from "../../../lib/accounts";
 import { param } from "../../../lib/next-path";
+import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { clientAddress } from "../../../lib/site";
 import { currentUser } from "../../../lib/user";
 import { AuthShell } from "../auth-shell";
@@ -29,7 +30,8 @@ function ago(time: number): string {
  * Where `rendr login` sends its person: they approve (or deny) the command's sign-in for their account. One
  * click from the network the sign-in came from; from anywhere else, they type the code their own command shows,
  * and the page says never to type one someone gave them. Someone who sends a person a link knows its code, so
- * this guards against a click, not against a person told what to type (see DeviceLogins).
+ * this guards against a click, not against a person told what to type (see DeviceLogins). Like the dashboard, it waits
+ * for onboarding: an account signs in a device only once it has a plan, then comes back here.
  */
 export default async function DevicePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
@@ -37,7 +39,10 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
   const result = param(query.result);
   const code = typed ? normalizeUserCode(typed) : undefined;
   const user = await currentUser();
-  if (!user) redirect(`/login?${new URLSearchParams({ next: code ? `/device?code=${code}` : "/device" })}`);
+  const here = code ? `/device?code=${code}` : "/device";
+  if (!user) redirect(`/login?${new URLSearchParams({ next: here })}`);
+  const step = onboardingStep(await accountServices().store.account(user.id));
+  if (step) redirect(onboardingPath(step, { next: here }));
 
   if (result === "approved") {
     return (

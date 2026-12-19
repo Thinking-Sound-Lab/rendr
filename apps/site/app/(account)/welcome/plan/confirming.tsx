@@ -8,9 +8,10 @@ const FOR_MS = 120_000;
 
 /**
  * Back from Dodo's checkout, before its webhook has added the plan: asks the server again every few seconds, and the page
- * moves on to the dashboard once the plan is there. Stops after two minutes and says so.
+ * moves on (to the dashboard, or the sign-in being approved: `then` says which) once the plan is there. Stops after two
+ * minutes and says so, with a link to look again (`again`).
  */
-export function Confirming() {
+export function Confirming({ again, then }: { again: string; then: string }) {
   const router = useRouter();
   const [gaveUp, setGaveUp] = useState(false);
   useEffect(() => {
@@ -25,13 +26,13 @@ export function Confirming() {
 
   return gaveUp ? (
     <p className="paywall-wait" role="status">
-      Your payment is taking longer than usual to confirm. <a href="/welcome/plan?subscription=pending">Check again</a>, or look for
+      Your payment is taking longer than usual to confirm. <a href={again}>Check again</a>, or look for
       Dodo&apos;s email receipt before paying twice.
     </p>
   ) : (
     <p className="paywall-wait" role="status">
       <span className="spinner" aria-hidden="true" />
-      Confirming your payment. Your dashboard opens as soon as it&apos;s done.
+      Confirming your payment. {then} as soon as it&apos;s done.
     </p>
   );
 }

@@ -17,7 +17,7 @@ import { PAGES } from "../../../lib/pages.ts";
 import { faqNode, fromPrice, jsonLd, pageMetadata, serviceNode } from "../../../lib/seo.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 
-const TITLE = "Run a Faceless YouTube Channel With AI | Rendr";
+const TITLE = "Run a Faceless YouTube Channel in 3D With AI | Rendr";
 
 /** Built once per currency, served at "/" by `middleware.ts`: rupees to visitors in India, dollars to everyone else. */
 export const dynamicParams = false;
@@ -42,7 +42,7 @@ const steps = [
   ["Connect", "Add Rendr to Claude or Codex with one URL, then sign in."],
   ["Pick a topic", "Ask for a script, and rewrite it until it sounds like you."],
   ["Approve", "Look at the test frames and the estimate before the full render."],
-  ["Upload", "Get a finished vertical MP4, and post it to your channel."],
+  ["Upload", "Get a finished vertical 3D video, and post it to your channel."],
 ] as const;
 
 /** What makes one video into a channel. */
@@ -58,7 +58,7 @@ const list = new Intl.ListFormat("en", { type: "conjunction" });
 function questions(currency: Currency) {
   const shorts = list.format(PLAN_IDS.map(id => `${PRICES[currency][id].credits / 100} on ${PLANS[id].name}`));
   return [
-    { q: "Can I run a faceless YouTube channel with Rendr?", a: "Yes. Your agent writes, animates and narrates each video, so you never have to be on camera. You choose the topics, approve the work and upload the finished MP4 yourself." },
+    { q: "Can I run a faceless YouTube channel with Rendr?", a: "Yes, in 3D. Your agent writes, animates and narrates each video, so you never have to be on camera. You choose the topics, approve the work and upload the finished MP4 yourself." },
     { q: "Do I need to know Blender or animation?", a: "No. You describe the video in plain language, and your agent builds it in Blender in the cloud. There’s nothing to install on your computer." },
     { q: "How many videos can I make in a month?", a: `About ${shorts}, if each is a 30-second Short with audio on an L4 GPU. Heavier scenes and extra takes use more credits, so your agent estimates each video first.` },
     { q: "Will YouTube pay for videos made with AI?", a: "It can. YouTube allows AI tools, but a channel that repeats one template or storyline can’t earn ad money, and YouTube reviews every channel first. Rendr can’t promise approval, views or income." },
@@ -77,12 +77,12 @@ export default async function Page({ params }: Props) {
   const guides = allPosts().filter(post => post.related === PAGES.faceless.path).slice(0, 3);
   return (
     <SitePage jsonLd={jsonLd(origin, [
-      serviceNode(origin, { name: "Rendr for faceless YouTube channels", type: "AI 3D video production", description: description(currency), path: "/", offers: true }),
+      serviceNode(origin, { name: "Rendr for faceless YouTube channels in 3D", type: "AI 3D video production", description: description(currency), path: "/", offers: true }),
       faqNode(asked),
     ])}>
       <section className="hero" aria-labelledby="page-title">
-        <PageHero title="Run a faceless YouTube channel"
-          lede="Give Claude or Codex a topic. It writes the script, animates it in 3D and adds a narrator. You approve each step, and you never go on camera."
+        <PageHero title="Run a faceless YouTube channel in 3D"
+          lede="Give Claude or Codex a topic. It writes the script, animates every scene and adds a narrator. You approve each step, and you never go on camera."
           actions={<><a className="btn btn-ink" href="/dashboard">Get started</a><a className="btn" href={PAGES.pricing.path}>See pricing</a></>} />
         <dl className="wrap runs-on">
           <div><dt>Works with</dt> <dd>Claude</dd> <dd>Codex</dd></div>
@@ -91,8 +91,8 @@ export default async function Page({ params }: Props) {
         <div className="wrap"><Studio estimate="A 30-second Short with audio on an L4 takes about 100 credits." /></div>
       </section>
 
-      <Block id="make" title="What will your channel be about?" sticker="film"
-        lede="Choose something a camera can’t film. These stills are from videos made with Rendr."
+      <Block id="make" title="What will your 3D channel be about?" sticker="film"
+        lede="Choose something a camera can’t film. These stills are from 3D videos made with Rendr."
         action={<a className="btn" href="/blog/faceless-youtube-channel-ideas">See 20 channel ideas</a>}>
         <div className="panels">
           <PanelRow>
@@ -133,7 +133,7 @@ export default async function Page({ params }: Props) {
 
       <Safety />
 
-      <Block id="pricing" title="Plans by the month" sticker="coin" lede="A 30-second Short with narration and music takes about 100 credits. The same credits pay for everything."
+      <Block id="pricing" title="Plans by the month" sticker="coin" lede="A 30-second 3D Short with narration and music takes about 100 credits. The same credits pay for everything."
         action={<a className="btn btn-ink" href={PAGES.pricing.path}>Compare plans</a>}>
         <PriceSummary currency={currency} />
       </Block>
@@ -146,7 +146,7 @@ export default async function Page({ params }: Props) {
 
       <InkStrip />
 
-      <Block id="blog" title="Guides for new channels" sticker="book" action={<a className="btn" href={PAGES.blog.path}>Read the blog</a>}>
+      <Block id="blog" title="Guides for new 3D channels" sticker="book" action={<a className="btn" href={PAGES.blog.path}>Read the blog</a>}>
         <PostGrid posts={guides} />
       </Block>
 

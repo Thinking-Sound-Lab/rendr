@@ -26,7 +26,7 @@ export default async function Page() {
       },
     ])}>
       <PageHero sticker="book" title="Notes from the render room"
-        lede="Practical guides to running a faceless YouTube channel, making 3D videos with AI agents and rendering in Blender."
+        lede="Practical guides to running a faceless YouTube channel in 3D, making videos with AI agents and rendering in Blender."
         actions={<a className="btn" href="/feed.xml">Subscribe by RSS</a>}>
         <Breadcrumbs trail={trail} />
       </PageHero>

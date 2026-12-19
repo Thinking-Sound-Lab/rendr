@@ -40,12 +40,12 @@ const questions = [
 
 export default function Page() {
   return (
-    <ProductPage page="faceless" sticker="film" title="Make faceless videos with AI"
-      lede="Give Claude or Codex a topic. It writes the script, animates it in 3D with Blender, adds a narrator and music, and hands you a finished video. You never go on camera."
+    <ProductPage page="faceless" sticker="film" title="Make faceless videos in 3D with AI"
+      lede="Give Claude or Codex a topic. It writes the script, animates it in Blender, adds a narrator and music, and hands you a finished video. You never go on camera."
       actions={<><a className="btn btn-ink" href="/dashboard">Get started</a><a className="btn" href="#ideas">Copy a prompt</a></>}
       visual={<FilmReel />}
       service="Faceless videos in 3D" nodes={origin => SHORTS.map(film => videoNode(origin, film))} questions={questions}
-      close={{ title: "Make your first faceless video", text: "Start with a 20-second idea and one location. Read the script, approve the estimate, then watch the previews come in." }}>
+      close={{ title: "Make your first faceless 3D video", text: "Start with a 20-second idea and one location. Read the script, approve the estimate, then watch the previews come in." }}>
       <Block id="direct" title="You direct, your agent animates" sticker="board"
         lede="Nothing is hidden behind a single Generate button. You see each step, and you can change it before the next one starts.">
         <div className="panels">

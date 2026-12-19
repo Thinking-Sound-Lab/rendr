@@ -47,7 +47,7 @@ export default async function Page({ params }: { params: Promise<{ currency: str
       serviceNode(origin, { name: "Rendr monthly plans", type: "3D video production and cloud GPU rendering", description: PAGES.pricing.description, path: PAGES.pricing.path, offers: true }),
       faqNode(questions),
     ])}>
-      <PageHero centered sticker="coin" title="Simple monthly pricing" lede="Pick a plan by how many videos you want to make. One set of credits pays for rendering, narration, music and sound effects.">
+      <PageHero centered sticker="coin" title="Simple monthly pricing" lede="Pick a plan by how many 3D videos you want to make. One set of credits pays for rendering, narration, music and sound effects.">
         <Breadcrumbs trail={trail} />
       </PageHero>
       <section className="wrap plans-section" aria-labelledby="plans">

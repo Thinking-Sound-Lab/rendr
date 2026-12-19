@@ -267,8 +267,8 @@ stay in step.
 
 ## Product rules
 
-- rendr is a paid product, positioned first as a way to run a faceless YouTube channel with Claude or Codex, and second as
-  cloud rendering for AI agents. The home page, menus, pricing and blog lead with the channel; Blender rendering has its own
+- rendr is a paid product, positioned first as a way to run a faceless YouTube channel in 3D with Claude or Codex, and second as
+  cloud rendering for AI agents. The home page, menus, pricing and blog lead with the channel, and always say that it's 3D; Blender rendering has its own
   page. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
   Blender), so every mention of it says "coming soon" until it does. Customers bring their own Claude and Codex accounts;
   rendr never stores their credentials.

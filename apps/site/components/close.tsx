@@ -2,7 +2,7 @@ import { CopyButton } from "./copy-button";
 import { STILLS } from "./renders.ts";
 
 /** The end of every public page: the way in, on the last, black page. */
-export function Close({ origin, title = "Start your channel", children }: { origin: string; title?: string; children?: string }) {
+export function Close({ origin, title = "Start your 3D channel", children }: { origin: string; title?: string; children?: string }) {
   return (
     <section className="close" id="start" aria-labelledby="close-title">
       <div className="wrap close-grid">

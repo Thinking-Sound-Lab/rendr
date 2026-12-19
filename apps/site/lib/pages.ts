@@ -25,10 +25,10 @@ export const PAGES = {
   },
   faceless: {
     path: "/product/faceless-videos",
-    name: "Faceless videos",
+    name: "Faceless 3D videos",
     title: "Make Faceless Videos With AI 3D Animation | Rendr",
     description: "Make faceless videos for YouTube with Claude or Codex. Your agent writes, animates and narrates each one in 3D, and you never go on camera.",
-    blurb: "Narrated 3D videos, with no camera",
+    blurb: "From a topic to a narrated video",
     share: ["FACELESS VIDEOS", "IN 3D, WITH AI"],
   },
   mcp: {
@@ -50,17 +50,17 @@ export const PAGES = {
   pricing: {
     path: "/pricing",
     name: "Pricing",
-    title: "Pricing: Plans for Faceless YouTube Videos | Rendr",
-    description: "Monthly plans for making faceless YouTube videos, with narration, music and GPU rendering included. No automatic overages. Cancel anytime.",
+    title: "Pricing: Plans for Faceless 3D YouTube Videos | Rendr",
+    description: "Monthly plans for making faceless 3D YouTube videos, with narration, music and GPU rendering included. No automatic overages. Cancel anytime.",
     blurb: "Plans, credits and GPU rates",
     share: ["SIMPLE MONTHLY", "PRICING"],
   },
   blog: {
     path: "/blog",
     name: "Blog",
-    title: "Blog: Faceless YouTube Channels, Blender & AI Agents | Rendr",
-    description: "Practical guides to starting a faceless YouTube channel, making 3D Shorts with AI, and using Claude or Codex with Blender, by the Rendr team.",
-    blurb: "Guides to faceless YouTube and Blender",
+    title: "Blog: Faceless YouTube Channels in 3D, Blender & AI | Rendr",
+    description: "Practical guides to starting a faceless YouTube channel in 3D, making Shorts with AI, and using Claude or Codex with Blender, by the Rendr team.",
+    blurb: "Guides to faceless 3D YouTube and Blender",
     share: ["NOTES FROM THE", "RENDER ROOM"],
   },
 } as const;

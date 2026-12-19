@@ -42,6 +42,7 @@ export default async function Image() {
         >
           <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>RUN A FACELESS</div>
           <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>YOUTUBE CHANNEL</div>
+          <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>IN 3D</div>
           <div style={{ display: "flex", alignItems: "center", marginTop: 18, fontSize: 36, lineHeight: 1, color: "#3a3833" }}>
             <img src={`data:image/svg+xml;base64,${Buffer.from(markFile({ size: 56 })).toString("base64")}`} width={56} height={56} style={{ marginRight: 14 }} />
             WITH CLAUDE OR CODEX

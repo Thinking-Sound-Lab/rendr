@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { siteOrigin } from "../lib/site";
+import { siteOrigin } from "../lib/site.ts";
 
 /** Search engines may read the public pages; the signed-in pages and the API are for people and the rendr command. */
 export default async function robots(): Promise<MetadataRoute.Robots> {

@@ -5,11 +5,11 @@ import type { ReactNode } from "react";
 
 import { CopyButton } from "../../../components/copy-button";
 import { Mark } from "../../../components/mark";
-import { SHORTS, STILLS } from "../../../components/renders";
+import { SHORTS, STILLS } from "../../../components/renders.ts";
 import { SectionHead } from "../../../components/section-head";
 import { planOptions } from "../../../lib/plan-options.ts";
 import { previewPrompt, shortPrompt } from "../../../lib/prompt.ts";
-import { manageSubscription, revokeDevice, signOut } from "./actions";
+import { manageSubscription, revokeDevice, signOut } from "./actions.ts";
 import { Notice } from "./notice";
 import "./dashboard.css";
 

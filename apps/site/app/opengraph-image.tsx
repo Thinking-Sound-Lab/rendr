@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { ImageResponse } from "next/og";
 
-import { SHORTS } from "../components/renders";
-import { markFile } from "../components/mark-svg";
+import { SHORTS } from "../components/renders.ts";
+import { markFile } from "../components/mark-svg.ts";
 
 export const alt = `3D Shorts made with Rendr. Stills from ${SHORTS[0].title} and ${SHORTS[1].title}.`;
 export const size = { width: 1200, height: 630 };

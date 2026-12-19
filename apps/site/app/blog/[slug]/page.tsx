@@ -10,7 +10,7 @@ import { Breadcrumbs, SitePage } from "../../../components/site-page";
 import { allPosts, AUTHOR, longDate, type Post } from "../../../lib/blog.ts";
 import { PAGES, PRODUCT_PAGES, shareImage } from "../../../lib/pages.ts";
 import { breadcrumbNode, jsonLd, pageMetadata } from "../../../lib/seo.ts";
-import { siteOrigin } from "../../../lib/site";
+import { siteOrigin } from "../../../lib/site.ts";
 
 /** Every post is built with the site; any other address is a 404. */
 export const dynamicParams = false;

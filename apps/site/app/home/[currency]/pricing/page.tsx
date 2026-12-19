@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 
 import { Block, Faq, PageHero, Panel, PanelRow } from "../../../../components/blocks";
 import { Close } from "../../../../components/close";
-import { IDLE_MINUTES, MAX_HOURS } from "../../../../components/facts";
+import { IDLE_MINUTES, MAX_HOURS } from "../../../../components/facts.ts";
 import { Plans } from "../../../../components/plans";
 import { ComparePlans, GpuTable } from "../../../../components/prices";
 import { Breadcrumbs, SitePage } from "../../../../components/site-page";
 import { PAGE_CURRENCIES, pageCurrency } from "../../../../lib/currency.ts";
 import { PAGES } from "../../../../lib/pages.ts";
 import { breadcrumbNode, faqNode, jsonLd, metadataFor, serviceNode } from "../../../../lib/seo.ts";
-import { siteOrigin } from "../../../../lib/site";
+import { siteOrigin } from "../../../../lib/site.ts";
 
 /** Built once per currency, served at "/pricing" by `middleware.ts`, as the home page is at "/". */
 export const dynamicParams = false;

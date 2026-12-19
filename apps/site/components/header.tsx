@@ -10,7 +10,8 @@ export type Section = "product" | "pricing" | "blog";
 
 export function Header({ current }: { current?: Section }) {
   const menu = useRef<HTMLDetailsElement>(null);
-  // Escape puts the Product menu away until the pointer or focus leaves it.
+  const group = useRef<HTMLDivElement>(null);
+  // Escape puts the Product menu away, if it's showing, until the pointer or focus leaves it.
   const [dismissed, dismiss] = useState(false);
   const close = () => {
     if (menu.current) menu.current.open = false;
@@ -20,7 +21,7 @@ export function Header({ current }: { current?: Section }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      dismiss(true);
+      if (group.current?.matches(":hover, :focus-within")) dismiss(true);
       if (menu.current?.open) {
         menu.current.open = false;
         menu.current.querySelector("summary")?.focus();
@@ -48,7 +49,7 @@ export function Header({ current }: { current?: Section }) {
           rendr
         </a>
         <nav className="nav" aria-label="Main">
-          <div className="nav-group" data-dismissed={dismissed || undefined} onPointerLeave={() => dismiss(false)}
+          <div className="nav-group" ref={group} data-dismissed={dismissed || undefined} onPointerLeave={() => dismiss(false)}
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(false); }}>
             {link(PAGES.product, "product")}
             <svg className="nav-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>

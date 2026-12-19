@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { shortPrompt } from "../lib/prompt.ts";
 import { CopyButton } from "./copy-button";
-import { SHORTS } from "./renders";
+import { SHORTS } from "./renders.ts";
 
 /** One Short, muted and playing while it's on screen, for people who haven't asked for less motion or data. */
 export function Player({ film }: { film: (typeof SHORTS)[number] }) {

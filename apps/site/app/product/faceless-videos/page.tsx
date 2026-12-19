@@ -4,7 +4,7 @@ import { Block, Panel, PanelRow, Still, Window } from "../../../components/block
 import { CopyButton } from "../../../components/copy-button";
 import { FilmReel } from "../../../components/film";
 import { ProductPage } from "../../../components/product-page";
-import { SHORTS } from "../../../components/renders";
+import { SHORTS } from "../../../components/renders.ts";
 import { PAGES } from "../../../lib/pages.ts";
 import { shortPrompt } from "../../../lib/prompt.ts";
 import { metadataFor, videoNode } from "../../../lib/seo.ts";

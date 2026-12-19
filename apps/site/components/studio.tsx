@@ -5,7 +5,7 @@ import { useState } from "react";
 import { shortPrompt } from "../lib/prompt.ts";
 import { CopyButton } from "./copy-button";
 import { Player } from "./film";
-import { SHORTS } from "./renders";
+import { SHORTS } from "./renders.ts";
 
 /** What the agent works through on a film, in order (the rendr-animation skill's stages). */
 const STAGES = ["Script and storyboard", "Narration, music and effects", "3D sets and characters in Blender", "Animation, captions and edit"];

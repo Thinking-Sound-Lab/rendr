@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { ImageResponse } from "next/og";
 
-import { markFile } from "../../../components/mark-svg";
+import { markFile } from "../../../components/mark-svg.ts";
 import { allPosts } from "../../../lib/blog.ts";
 import { PAGES, type PageKey } from "../../../lib/pages.ts";
 

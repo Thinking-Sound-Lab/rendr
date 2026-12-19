@@ -1,5 +1,5 @@
 import { CopyButton } from "./copy-button";
-import { STILLS } from "./renders";
+import { STILLS } from "./renders.ts";
 
 /** The end of every public page: the way in, on the last, black page. */
 export function Close({ origin, title = "Start your channel", children }: { origin: string; title?: string; children?: string }) {

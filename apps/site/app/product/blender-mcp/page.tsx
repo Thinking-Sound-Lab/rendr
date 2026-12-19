@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 
 import { Block, Panel, PanelRow, Window } from "../../../components/blocks";
 import { CopyButton } from "../../../components/copy-button";
-import { BLENDER, IDLE_MINUTES } from "../../../components/facts";
+import { BLENDER, IDLE_MINUTES } from "../../../components/facts.ts";
 import { ProductPage } from "../../../components/product-page";
 import { metadataFor } from "../../../lib/seo.ts";
-import { siteOrigin } from "../../../lib/site";
+import { siteOrigin } from "../../../lib/site.ts";
 
 export const metadata: Metadata = metadataFor("mcp");
 

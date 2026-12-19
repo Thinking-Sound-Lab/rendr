@@ -1,4 +1,4 @@
-import { IDLE_MINUTES, MAX_HOURS } from "./facts";
+import { IDLE_MINUTES, MAX_HOURS } from "./facts.ts";
 import { Sticker } from "./stickers";
 
 const points = [

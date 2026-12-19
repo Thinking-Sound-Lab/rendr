@@ -1,7 +1,7 @@
 import { formatPrice, PLAN_IDS, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
 import type { ReactNode } from "react";
 
-import { manageSubscription } from "../app/(account)/dashboard/actions";
+import { manageSubscription } from "../app/(account)/dashboard/actions.ts";
 import { planOptions } from "../lib/plan-options.ts";
 import { GPU_RATES } from "./prices";
 import "./plans.css";

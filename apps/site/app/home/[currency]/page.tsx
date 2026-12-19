@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 
 import { Block, Faq, InkStrip, PageHero, Panel, PanelRow, Still } from "../../../components/blocks";
 import { Close } from "../../../components/close";
-import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../../../components/facts";
+import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../../../components/facts.ts";
 import { PostGrid } from "../../../components/post-card";
 import { PriceSummary } from "../../../components/prices";
 import { RenderPlayer } from "../../../components/render-player";
-import { SHORTS } from "../../../components/renders";
+import { SHORTS } from "../../../components/renders.ts";
 import { Safety } from "../../../components/safety";
 import { SitePage } from "../../../components/site-page";
 import { Studio } from "../../../components/studio";
@@ -15,7 +15,7 @@ import { allPosts } from "../../../lib/blog.ts";
 import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
 import { PAGES } from "../../../lib/pages.ts";
 import { faqNode, fromPrice, jsonLd, pageMetadata, serviceNode } from "../../../lib/seo.ts";
-import { siteOrigin } from "../../../lib/site";
+import { siteOrigin } from "../../../lib/site.ts";
 
 const TITLE = "Run a Faceless YouTube Channel With AI | Rendr";
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { GPU_RENDERS } from "./renders";
+import { GPU_RENDERS } from "./renders.ts";
 
 /** The Blender scenes rendered on rendr's GPUs, one at a time, with sound off until someone plays one. */
 export function RenderPlayer() {

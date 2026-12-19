@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { allPosts } from "../lib/blog.ts";
 import { PAGES, PRODUCT_PAGES, type PageKey } from "../lib/pages.ts";
 import { breadcrumbNode, faqNode, jsonLd, serviceNode, type Question } from "../lib/seo.ts";
-import { siteOrigin } from "../lib/site";
+import { siteOrigin } from "../lib/site.ts";
 import { Block, Faq, PageHero } from "./blocks";
 import { Close } from "./close";
 import { PostGrid } from "./post-card";

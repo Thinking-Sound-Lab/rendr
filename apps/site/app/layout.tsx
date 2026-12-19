@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
 import { SiteAnalytics } from "../components/site-analytics";
-import { siteOrigin } from "../lib/site";
+import { siteOrigin } from "../lib/site.ts";
 import "./globals.css";
 
 /*

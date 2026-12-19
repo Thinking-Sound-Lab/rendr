@@ -1,4 +1,4 @@
-import { markSvg } from "./mark-svg";
+import { markSvg } from "./mark-svg.ts";
 
 const INK = "#0b0b0b";
 const ORANGE = "#f0a14a";

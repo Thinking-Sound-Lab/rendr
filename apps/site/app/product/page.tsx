@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { Block, Panel, PanelRow, Still } from "../../components/blocks";
 import { ProductPage } from "../../components/product-page";
-import { GPU_RENDERS, SHORTS } from "../../components/renders";
+import { GPU_RENDERS, SHORTS } from "../../components/renders.ts";
 import { Safety } from "../../components/safety";
 import { PAGES } from "../../lib/pages.ts";
 import { metadataFor } from "../../lib/seo.ts";

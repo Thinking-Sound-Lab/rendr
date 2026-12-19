@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { Block, Panel, PanelRow, Window } from "../../../components/blocks";
 import { CopyButton } from "../../../components/copy-button";
-import { BLENDER, IDLE_MINUTES, MAX_GPUS } from "../../../components/facts";
+import { BLENDER, IDLE_MINUTES, MAX_GPUS } from "../../../components/facts.ts";
 import { GpuTable } from "../../../components/prices";
 import { ProductPage } from "../../../components/product-page";
 import { RenderPlayer } from "../../../components/render-player";

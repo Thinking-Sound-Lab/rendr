@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
       { key: "Cache-Control", value: "private, no-store" },
     ] }];
   },
+  // skipTrailingSlashRedirect (below) turns Next's own redirect off, so these pages say which of /blog and /blog/ is the
+  // one to index. middleware.ts does it for /pricing/.
+  async redirects() {
+    return [
+      { source: "/:section(product|blog|terms|privacy)/", destination: "/:section", permanent: true },
+      { source: "/:section(product|blog)/:page/", destination: "/:section/:page", permanent: true },
+    ];
+  },
   // Website visits reach PostHog through the site's own address (components/site-analytics.tsx).
   async rewrites() {
     if (!posthog) return [];

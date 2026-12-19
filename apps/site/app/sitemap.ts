@@ -1,13 +1,22 @@
 import type { MetadataRoute } from "next";
 
+import { allPosts } from "../lib/blog.ts";
+import { PAGES } from "../lib/pages.ts";
 import { siteOrigin } from "../lib/site.ts";
 
+/** Every page search engines should know about. Posts say when they last changed, since their files do. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = await siteOrigin();
+  const posts = allPosts();
   return [
-    { url: `${origin}/`, changeFrequency: "weekly", priority: 1 },
-    { url: `${origin}/llms.txt`, changeFrequency: "weekly", priority: 0.6 },
-    { url: `${origin}/terms`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${origin}/privacy`, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${origin}/` },
+    ...Object.values(PAGES).map(page => ({
+      url: origin + page.path,
+      ...(page === PAGES.blog && posts[0] && { lastModified: posts[0].date }),
+    })),
+    ...posts.map(post => ({ url: origin + post.path, lastModified: post.updated, images: [origin + post.cover] })),
+    { url: `${origin}/llms.txt` },
+    { url: `${origin}/terms` },
+    { url: `${origin}/privacy` },
   ];
 }

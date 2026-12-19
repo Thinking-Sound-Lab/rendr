@@ -1,16 +1,19 @@
-.plan-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:18px; margin:24px 0; }
-.plan-card { display:flex; flex-direction:column; gap:9px; padding:22px; background:#fffdf6; border:3px solid var(--ink); box-shadow:5px 5px 0 var(--ink); color:var(--ink); }
-.plan-card[data-featured=true] { background:#ffdc54; }
-.plan-heading { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; }
-.plan-card { scroll-margin-top:64px; }
-.plan-heading h3 { font-size:2rem; line-height:1.15; margin:0; }
-.plan-heading span { font:700 12px var(--mono); background:var(--ink); color:var(--paper); border-radius:4px; padding:5px 8px; }
+/* The plans, on the pricing page and the dashboard's Billing. A featured card (the plan someone has, or the middle one)
+   has its name on a black strip. */
+.plan-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:22px; margin:24px 0; }
+.plan-card { display:flex; flex-direction:column; gap:14px; padding:0 22px 24px; background:var(--paper); border:var(--line) solid var(--ink); box-shadow:5px 5px 0 var(--ink); color:var(--ink); scroll-margin-top:88px; }
+.plan-heading { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; margin:0 -22px; padding:14px 22px 10px; border-bottom:var(--line) solid var(--ink); background:var(--paper-2); }
+.plan-heading h3 { font:400 32px/1 var(--display); text-transform:uppercase; margin:0; }
+.plan-heading span { font:700 12px/1 var(--mono); background:var(--mark); color:var(--ink); border-radius:4px; padding:6px 8px; }
+.plan-card[data-featured=true] .plan-heading { background:var(--ink); color:#fff; }
 .plan-card p { font-size:14px; line-height:1.45; margin:0; }
-.plan-card > p:last-of-type { margin-bottom:16px; }
+.plan-price { padding-top:6px; color:var(--ink-2); }
+.plan-price strong { font:400 60px/.9 var(--display); color:var(--ink); }
+.plan-gives { display:grid; gap:10px; margin:0 0 8px; padding:0; list-style:none; font-size:14px; line-height:1.45; }
+.plan-gives li { display:grid; grid-template-columns:22px minmax(0,1fr); gap:10px; align-items:center; }
 .plan-card form,.plan-card > .btn { margin-top:auto; }
 .plan-card label { display:block; margin-bottom:12px; font-size:13px; line-height:1.5; }
 .plan-card .btn { width:100%; }
-.plan-price strong { font-size:2.4rem; letter-spacing:-.04em; }
 .plan-details summary { cursor:pointer; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
 .plan-details details p { margin-top:8px; max-width:76ch; }
 .plan-details { max-width:100%; line-height:1.6; font-size:14px; }

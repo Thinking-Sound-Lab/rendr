@@ -5,7 +5,8 @@ import { shortPrompt } from "../lib/prompt.ts";
 import { CopyButton } from "./copy-button";
 import { SHORTS } from "./renders";
 
-function Player({ film }: { film: (typeof SHORTS)[number] }) {
+/** One Short, muted and playing while it's on screen, for people who haven't asked for less motion or data. */
+export function Player({ film }: { film: (typeof SHORTS)[number] }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
   useEffect(() => {
@@ -52,12 +53,13 @@ function Player({ film }: { film: (typeof SHORTS)[number] }) {
   );
 }
 
-export function HeroVideo() {
+/** The Shorts as a reel to flick through, with the prompt to make one like it. */
+export function FilmReel() {
   const [index, select] = useState(0);
   const film = SHORTS[index]!;
   const adjacent = (direction: number) => (index + direction + SHORTS.length) % SHORTS.length;
   return (
-    <>
+    <div className="showcase">
       <div className="reel" role="group" aria-label="Shorts made with Rendr">
         <div className="reel-stack">
           {[-1, 1].map(direction => {
@@ -84,6 +86,6 @@ export function HeroVideo() {
         </div>
         <p>{film.prompt}</p>
       </div>
-    </>
+    </div>
   );
 }

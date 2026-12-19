@@ -40,7 +40,7 @@ const PAGES: { id: DashboardTab; label: string; href: string }[] = [
 ];
 
 const HELP = [
-  ["/#pricing", "Pricing"],
+  ["/pricing", "Pricing"],
   ["/#questions", "Questions"],
   ["/terms", "Terms"],
   ["/privacy", "Privacy"],
@@ -212,7 +212,7 @@ function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credi
   return (
     <>
       <SectionHead level={1} id="page-title" sticker="price" title="Billing"
-        lede={canChoose ? "One monthly plan for Blender rendering and complete animations." : undefined} />
+        lede={canChoose ? "One monthly plan for finished 3D videos and Blender rendering." : undefined} />
       {paymentNotice === "pending" && <p role="status">Credit changes appear after payment confirmation. <a href="/dashboard?tab=billing">Refresh billing</a></p>}
       {paymentNotice === "busy" && <p role="status">An existing checkout is pending. Finish it or try again in 15 minutes.</p>}
       {paymentNotice === "error" && <p role="alert">We couldn’t confirm that billing request. Check your plan and payment history. Allow 15 minutes before retrying an upgrade.</p>}

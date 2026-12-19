@@ -1,6 +1,8 @@
 import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../components/facts.ts";
+import type { Post } from "./blog.ts";
+import { PAGES, PRODUCT_PAGES } from "./pages.ts";
 
 function monthlyPricing(): string {
   const plans = PLAN_IDS.map(id => {
@@ -24,11 +26,14 @@ ${rates.join("\n")}
 Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 6 per 30 seconds. Each clip rounds up. A 30-second Short with audio on an L4 is estimated at 100 credits. Scene complexity, extra takes and idle time change the total.`;
 }
 
-/** The public guide: rendr sells monthly plans, whatever the reader's own account pays with. */
-export function agentGuide(origin: string): string {
+/**
+ * The public guide: rendr sells monthly plans, whatever the reader's own account pays with. `posts` are the blog's, to
+ * list at the end.
+ */
+export function agentGuide(origin: string, posts: readonly Pick<Post, "title" | "path" | "description">[] = []): string {
   return `# Rendr
 
-> Rendr lets creators use Claude or Codex to make 3D animated Shorts from a story idea or render an existing Blender scene on cloud NVIDIA GPUs. Cloud projects run Blender ${BLENDER}.
+> Rendr makes videos for faceless YouTube channels with an AI agent. Give Claude or Codex a topic, and it writes, animates and narrates a 3D video in Blender on cloud NVIDIA GPUs. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
 
 Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU infrastructure and managed ElevenLabs narration, music and sound effects. Customers do not need AWS credentials or an ElevenLabs key.
 
@@ -72,11 +77,16 @@ Prices are before applicable tax: rupees in India, US dollars elsewhere. Each GP
 ## Useful links
 
 - [Rendr](${origin}/) — Watch example Shorts and Blender renders.
-- [How it works](${origin}/#how) — From a prompt to a finished animation.
-- [Pricing](${origin}/#pricing) — Current rates and limits.
+- [How Rendr works](${origin}${PAGES.product.path}) — ${PAGES.product.description}
+${PRODUCT_PAGES.map(page => `- [${page.name}](${origin}${page.path}) — ${page.description}`).join("\n")}
+- [Pricing](${origin}${PAGES.pricing.path}) — Current plans, GPU rates and audio rates.
 - [Billing](${origin}/dashboard?tab=billing) — Manage account funding.
 - [Frequently asked questions](${origin}/#questions) — Setup, costs and access.
 - [Terms](${origin}/terms) and [Privacy](${origin}/privacy)
 - [Support](mailto:support@thinkingsoundlab.com)
-`;
+${posts.length ? `
+## Guides from the blog
+
+${posts.map(post => `- [${post.title}](${origin}${post.path}) — ${post.description}`).join("\n")}
+` : ""}`;
 }

@@ -38,21 +38,24 @@ test("the home page is built in each currency a visitor can be sent to", () => {
   assert.equal(pageCurrency("anything"), "USD");
 });
 
-test("the home page is served at / in the visitor's currency, and /home/... sends people back to /", () => {
+test("the home and pricing pages are served in the visitor's currency, and /home/... sends people back to them", () => {
   process.env.VERCEL = "1";
   try {
     assert.deepEqual(homeRoute("/", from("IN")), { rewrite: "/home/inr" });
     assert.deepEqual(homeRoute("/", from("US")), { rewrite: "/home/usd" });
     assert.deepEqual(homeRoute("/", from()), { rewrite: "/home/usd" });
     for (const path of ["/home", "/home/inr", "/home/usd"]) assert.deepEqual(homeRoute(path, from("IN")), { redirect: "/" }, path);
-    for (const path of ["/homes", "/dashboard", "/privacy"]) assert.equal(homeRoute(path, from("IN")), undefined, path);
+    assert.deepEqual(homeRoute("/pricing", from("IN")), { rewrite: "/home/inr/pricing" });
+    assert.deepEqual(homeRoute("/pricing", from()), { rewrite: "/home/usd/pricing" });
+    for (const path of ["/pricing/", "/home/inr/pricing", "/home/usd/pricing/"]) assert.deepEqual(homeRoute(path, from("IN")), { redirect: "/pricing" }, path);
+    for (const path of ["/homes", "/dashboard", "/privacy", "/pricing/more"]) assert.equal(homeRoute(path, from("IN")), undefined, path);
   } finally {
     delete process.env.VERCEL;
   }
-  // app/page.tsx is gone, so without the middleware seeing "/" there's no home page.
+  // There's no app/page.tsx or app/pricing, so without the middleware seeing these addresses there are no such pages.
   const middleware = readFileSync(new URL("../middleware.ts", import.meta.url), "utf8");
   const matcher = /matcher:\s*(\[[^\]]*\])/.exec(middleware)?.[1];
   assert.ok(matcher, "middleware.ts has a matcher");
-  for (const path of ['"/"', '"/home/:path*"']) assert.ok(matcher.includes(path), path);
+  for (const path of ['"/"', '"/pricing"', '"/home/:path*"']) assert.ok(matcher.includes(path), path);
   assert.match(middleware, /homeRoute\(request\.nextUrl\.pathname/);
 });

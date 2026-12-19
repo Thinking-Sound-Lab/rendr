@@ -58,7 +58,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
           <p className="auth-lede">
             {waiting
               ? "Dodo Payments sent you back to rendr. We're waiting for them to confirm your plan."
-              : `${signingIn ? "Choose a plan, then you'll approve your sign-in. " : ""}One monthly plan for Blender rendering and complete animations on cloud GPUs. Cancel anytime in Billing.`}
+              : `${signingIn ? "Choose a plan, then you'll approve your sign-in. " : ""}One monthly plan for finished 3D videos and Blender rendering. Cancel anytime in Billing.`}
           </p>
         </header>
 

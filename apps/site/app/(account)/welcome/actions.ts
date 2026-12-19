@@ -2,10 +2,12 @@
 
 import { isHeardFrom, isPlan } from "@rendr/core/account";
 import { EVENTS, eventId } from "@rendr/core/analytics";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
-import { ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { safeNext } from "../../../lib/next-path.ts";
+import { CHECKOUT_NEXT, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 import { subscriptions } from "../../../lib/subscriptions.ts";
@@ -53,7 +55,13 @@ export async function choosePlan(form: FormData): Promise<void> {
     const checkout = await subscriptions(store).checkout({ id: user.id, email: user.email }, plan, back.href);
     // Another plan's checkout, started in the last 15 minutes, is still open: Dodo can't take two.
     destination = checkout ?? paywall("busy");
-    if (checkout) await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan, from: "onboarding" } });
+    if (checkout) {
+      // The checkout may be one started earlier, returning to that one's address: the paywall goes by this instead.
+      (await cookies()).set(CHECKOUT_NEXT.name, safeNext(next), {
+        path: CHECKOUT_NEXT.path, maxAge: CHECKOUT_NEXT.maxAge, httpOnly: true, sameSite: "lax", secure: true,
+      });
+      await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan, from: "onboarding" } });
+    }
   } catch (error) {
     console.error("rendr: couldn't start a plan's checkout", error);
     redirect(paywall("error"));

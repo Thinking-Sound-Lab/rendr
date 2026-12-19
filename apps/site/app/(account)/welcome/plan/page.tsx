@@ -1,12 +1,12 @@
 import { formatPrice, PLAN_IDS, PLANS, PRICES, type Plan } from "@rendr/core/account";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { Mark } from "../../../../components/mark.tsx";
 import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
 import { param } from "../../../../lib/next-path.ts";
-import { endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
+import { CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { Icon } from "../../icons.tsx";
 import { choosePlan } from "../actions.ts";
@@ -26,9 +26,13 @@ const FEATURED: Plan = "pro";
 export default async function PaywallPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.plan}`);
-  const [account, request, query] = await Promise.all([accountStore().account(user.id), headers(), searchParams]);
+  const [account, request, query, jar] = await Promise.all([accountStore().account(user.id), headers(), searchParams, cookies()]);
   const step = onboardingStep(account);
-  if (step !== "plan") redirect(onboardingPath(step, query));
+  if (step !== "plan") {
+    // Paid: on to the destination of the checkout chosen last, which a reused checkout's address may not name.
+    const chosen = step ? undefined : jar.get(CHECKOUT_NEXT.name)?.value;
+    redirect(onboardingPath(step, chosen ? { next: chosen } : query));
+  }
   const next = param(query.next);
   const signingIn = endsAtSignIn(next);
 

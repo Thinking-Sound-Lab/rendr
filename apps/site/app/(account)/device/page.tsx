@@ -30,8 +30,9 @@ function ago(time: number): string {
  * Where `rendr login` sends its person: they approve (or deny) the command's sign-in for their account. One
  * click from the network the sign-in came from; from anywhere else, they type the code their own command shows,
  * and the page says never to type one someone gave them. Someone who sends a person a link knows its code, so
- * this guards against a click, not against a person told what to type (see DeviceLogins). Like the dashboard, it waits
- * for onboarding: an account signs in a device only once it has a plan, then comes back here.
+ * this guards against a click, not against a person told what to type (see DeviceLogins). Approving waits for
+ * onboarding, as the dashboard does: an account signs in a device only once it has a plan, then comes back here.
+ * Denying never waits.
  */
 export default async function DevicePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
@@ -41,8 +42,6 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
   const user = await currentUser();
   const here = code ? `/device?code=${code}` : "/device";
   if (!user) redirect(`/login?${new URLSearchParams({ next: here })}`);
-  const step = onboardingStep(await accountServices().store.account(user.id));
-  if (step) redirect(onboardingPath(step, { next: here }));
 
   if (result === "approved") {
     return (
@@ -79,7 +78,8 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
     );
   }
 
-  const login = await accountServices().logins.describe(code);
+  const { logins, store } = accountServices();
+  const [login, account] = await Promise.all([logins.describe(code), store.account(user.id)]);
   if (!login) return <Done title="No such code">No sign-in has the code {code}. Run `rendr login` again for a new one.</Done>;
   if (login.status === "expired") return <Done title="Code expired">The code {code} has run out. Run `rendr login` again for a new one.</Done>;
   if (login.status !== "pending") return <Done title="Already decided">The sign-in with the code {code} was already approved or denied.</Done>;
@@ -93,6 +93,26 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
       </button>
     </form>
   );
+
+  const step = onboardingStep(account);
+  if (step) {
+    return (
+      <AuthShell title="Choose a plan to approve">
+        <p className="auth-lede">
+          <strong>{login.client}</strong> asks to use rendr as {user.email}. It was started {ago(login.startedAt)}
+          {login.requestedFrom ? ` from ${login.requestedFrom}` : ""}. Signing in a device needs a monthly plan: choose one,
+          and you&apos;ll come back here to approve it. If you didn&apos;t just run <code>rendr login</code> (or ask your agent to),
+          deny it.
+        </p>
+        <div className="auth-stack">
+          <a className="ui-button ui-button-primary ui-button-block" href={onboardingPath(step, { next: here })}>
+            Choose a plan
+          </a>
+          {deny}
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell title="Approve this sign-in?">

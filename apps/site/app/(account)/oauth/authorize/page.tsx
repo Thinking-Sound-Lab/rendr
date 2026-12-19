@@ -21,9 +21,6 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   const user = await currentUser();
   const here = "/oauth/authorize?" + request;
   if (!user) redirect("/login?" + new URLSearchParams({ next: here }));
-  // An agent connects only to an account with a plan, as a device signs in (`/device`): onboarding, then back here.
-  const step = onboardingStep(await accountStore().account(user.id));
-  if (step) redirect(onboardingPath(step, { next: here }));
   const userId = user.id;
   const client = details.client_name;
 
@@ -49,6 +46,21 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
       });
     }
     redirect(target);
+  }
+
+  // An agent connects only to an account with a plan, as a device signs in (`/device`): onboarding, then back here.
+  // Denying never waits.
+  const step = onboardingStep(await accountStore().account(userId));
+  if (step) {
+    return <AuthShell title="Choose a plan to connect">
+      <p className="auth-lede">A client calling itself <strong>{client}</strong> wants to use <strong>{user.email}</strong>. Connecting an agent needs a monthly plan: choose one, and you’ll come back here to allow it. Deny a connection you didn’t start.</p>
+      <div className="auth-stack">
+        <a className="ui-button ui-button-primary ui-button-block" href={onboardingPath(step, { next: here })}>Choose a plan</a>
+        <form action={decide}>
+          <button className="ui-button ui-button-block" name="choice" value="deny">Deny</button>
+        </form>
+      </div>
+    </AuthShell>;
   }
 
   return <AuthShell title="Connect to Rendr?">

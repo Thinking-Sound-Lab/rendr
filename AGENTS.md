@@ -171,9 +171,10 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   (one chip of core's `HEARD_FROM`, kept in `accounts.heard_from`), then `/welcome/plan` is the paywall, skipped by an
   account with a plan or a prepaid balance from before plans. Monthly plans are all rendr sells: top-ups aren't sold any
   more, though the webhook still settles old ones' refunds and disputes. Dodo's checkout sends people back there to wait for
-  the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: `/device`,
-  `/oauth/authorize` and the dashboard's Devices (and their actions) send an account that isn't onboarded through it,
-  with their address as `next`, which both steps carry and which onboarding ends at. The home
+  the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: approving on
+  `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
+  that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
+  (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). The home
   page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
   Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
   approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default

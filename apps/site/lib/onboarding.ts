@@ -5,7 +5,7 @@ import { planOptions } from "./plan-options.ts";
 
 /**
  * What a signed-in person does before the dashboard, in order, and the page that asks it. Signing a device in or out
- * waits for it too: `/device`, `/oauth/authorize` and the dashboard's Devices.
+ * waits for it too: approving on `/device` or `/oauth/authorize` (denying never waits), and the dashboard's Devices.
  */
 export const ONBOARDING = {
   source: "/welcome",
@@ -57,3 +57,10 @@ export function onboardingPath(step: OnboardingStep | undefined, query: Query = 
 export function endsAtSignIn(next: string | undefined): boolean {
   return /^\/(device|oauth\/authorize)([?#]|$)/.test(next ?? "");
 }
+
+/**
+ * Where a checkout chosen on the paywall goes once it's paid, kept in a cookie as well as in the checkout's address: a
+ * checkout started in the last 15 minutes is handed out again (`save_subscription_checkout`) with the address it was
+ * started with, which may name an older destination. The paywall prefers this, the latest one chosen.
+ */
+export const CHECKOUT_NEXT = { name: "rendr-checkout-next", path: ONBOARDING.plan, maxAge: 60 * 60 } as const;

@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { ImageResponse } from "next/og";
 
-import { SHORTS } from "../components/renders";
-import { markFile } from "../components/mark-svg";
+import { SHORTS } from "../components/renders.ts";
+import { markFile } from "../components/mark-svg.ts";
 
 export const alt = `3D Shorts made with Rendr. Stills from ${SHORTS[0].title} and ${SHORTS[1].title}.`;
 export const size = { width: 1200, height: 630 };
@@ -40,11 +40,11 @@ export default async function Image() {
             color: ink,
           }}
         >
-          <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>TURN AN IDEA</div>
-          <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>INTO A 3D SHORT.</div>
+          <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>RUN A FACELESS</div>
+          <div style={{ display: "flex", fontSize: 92, lineHeight: 0.9 }}>YOUTUBE CHANNEL</div>
           <div style={{ display: "flex", alignItems: "center", marginTop: 18, fontSize: 36, lineHeight: 1, color: "#3a3833" }}>
             <img src={`data:image/svg+xml;base64,${Buffer.from(markFile({ size: 56 })).toString("base64")}`} width={56} height={56} style={{ marginRight: 14 }} />
-            RENDR FOR CLAUDE AND CODEX
+            WITH CLAUDE OR CODEX
           </div>
         </div>
       </div>

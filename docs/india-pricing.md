@@ -61,9 +61,9 @@ dollar price to every other. Adaptive Currency is off in rendr's Dodo account, s
 rendr adds three small things:
 
 1. **What the website shows.** Rupee prices if Vercel places the visitor in India (`x-vercel-ip-country`,
-   `visitorCurrency` in `apps/site/lib/currency.ts`), dollars otherwise, on the home page and the dashboard alike.
-   The home page is built once per currency (`app/home/[currency]`), and `middleware.ts` serves each visitor theirs
-   at `/`, from Vercel's cache, as Vercel's own power-parity-pricing example does. Search engines and `/llms.txt` get
+   `visitorCurrency` in `apps/site/lib/currency.ts`), dollars otherwise, on the home page, `/pricing` and the dashboard alike.
+   The home page and `/pricing` are built once per currency (`app/home/[currency]`), and `middleware.ts` serves each
+   visitor theirs at `/` and `/pricing`, from Vercel's cache, as Vercel's own power-parity-pricing example does. Search engines and `/llms.txt` get
    both currencies. It's only for showing: the checkout charges by billing address, so an Indian customer on a VPN
    still pays in rupees.
 2. **The payment check.** Credits depend on what was paid (400 credits for $19, 300 for ₹849), so the webhook credits

@@ -1,0 +1,69 @@
+/**
+ * The website's public pages, in one list: their titles and descriptions for search results, the menus, the sitemap and
+ * the share images all read it, so a page can't be in one and missing from another. The home page and the legal pages
+ * write their own metadata.
+ *
+ * Google shows about 60 characters of a title and 155 of a description; test/pages.test.ts holds them to that.
+ */
+export const PAGES = {
+  product: {
+    path: "/product",
+    /** In menus and breadcrumbs. */
+    name: "Product",
+    title: "AI 3D Animation Studio for Claude and Codex | Rendr",
+    description: "How Rendr turns a topic into a finished 3D video. Claude or Codex writes, animates and narrates it in Blender, and you approve each step.",
+    blurb: "How Rendr works",
+    share: ["AN ANIMATION STUDIO", "RUN BY YOUR AGENT"],
+  },
+  rendering: {
+    path: "/product/blender-cloud-rendering",
+    name: "Blender cloud rendering",
+    title: "Blender Render Farm & Cloud Rendering for AI Agents | Rendr",
+    description: "Render .blend files on cloud NVIDIA GPUs from Claude, Codex or the command line. Check the scene, see an estimate and time test frames first.",
+    blurb: "Render your .blend files on cloud GPUs",
+    share: ["BLENDER RENDERING", "FOR AI AGENTS"],
+  },
+  faceless: {
+    path: "/product/faceless-videos",
+    name: "Faceless videos",
+    title: "Make Faceless Videos With AI 3D Animation | Rendr",
+    description: "Make faceless videos for YouTube with Claude or Codex. Your agent writes, animates and narrates each one in 3D, and you never go on camera.",
+    blurb: "Narrated 3D videos, with no camera",
+    share: ["FACELESS VIDEOS", "IN 3D, WITH AI"],
+  },
+  mcp: {
+    path: "/product/blender-mcp",
+    name: "Blender MCP server",
+    title: "Blender MCP Server for Claude and Codex | Rendr",
+    description: "A remote Blender MCP server. Connect Claude or Codex by URL to build scenes, preview frames and render on cloud GPUs, with no add-on to install.",
+    blurb: "Connect Claude or Codex by URL",
+    share: ["A BLENDER MCP SERVER", "IN THE CLOUD"],
+  },
+  pricing: {
+    path: "/pricing",
+    name: "Pricing",
+    title: "Pricing: Plans for Faceless YouTube Videos | Rendr",
+    description: "Monthly plans for making faceless YouTube videos, with narration, music and GPU rendering included. No automatic overages. Cancel anytime.",
+    blurb: "Plans, credits and GPU rates",
+    share: ["SIMPLE MONTHLY", "PRICING"],
+  },
+  blog: {
+    path: "/blog",
+    name: "Blog",
+    title: "Blog: Faceless YouTube Channels, Blender & AI Agents | Rendr",
+    description: "Practical guides to starting a faceless YouTube channel, making 3D Shorts with AI, and using Claude or Codex with Blender, by the Rendr team.",
+    blurb: "Guides to faceless YouTube and Blender",
+    share: ["NOTES FROM THE", "RENDER ROOM"],
+  },
+} as const;
+
+export type PageKey = keyof typeof PAGES;
+export type Page = (typeof PAGES)[PageKey];
+
+/** The pages under Product, in the order the menus list them. */
+export const PRODUCT_PAGES = [PAGES.faceless, PAGES.rendering, PAGES.mcp] as const;
+
+/** Where a page's or a blog post's share image is (app/og/[name]). */
+export function shareImage(key: PageKey | `blog-${string}`): string {
+  return `/og/${key}.png`;
+}

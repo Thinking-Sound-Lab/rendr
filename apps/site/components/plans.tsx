@@ -1,17 +1,29 @@
-import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
-import { MACHINES } from "@rendr/core/catalog";
-import { manageSubscription } from "../app/(account)/dashboard/actions";
+import { formatPrice, PLAN_IDS, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
+import type { ReactNode } from "react";
+
+import { manageSubscription } from "../app/(account)/dashboard/actions.ts";
 import { planOptions } from "../lib/plan-options.ts";
+import { GPU_RATES } from "./prices";
 import "./plans.css";
 
-/**
- * Each GPU's rate, cheapest first, like "L4 60, A10G 75, …". The cards say only how many GPUs a plan runs at once; the
- * rates are in the note on how credits are counted, so the home page still shows every GPU's price (the Terms say so).
- */
-const RATES = Object.values(MACHINES)
-  .sort((a, b) => GPU_CREDITS[a.instanceType] - GPU_CREDITS[b.instanceType])
-  .map(machine => `${machine.gpu} ${GPU_CREDITS[machine.instanceType]}`)
-  .join(", ");
+/** Each GPU's rate, cheapest first, like "L4 60, A10G 75, …". The cards say only how many GPUs a plan runs at once. */
+const RATES = GPU_RATES.map(({ machine, credits }) => `${machine.gpu} ${credits}`).join(", ");
+
+/** The line drawings beside what a plan gives. */
+const ICONS = {
+  credits: <><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.6c-.6-1-1.6-1.5-2.8-1.5-2 0-3.3 1.6-3.3 3.9s1.3 3.9 3.3 3.9c1.2 0 2.2-.5 2.8-1.5" /></>,
+  shorts: <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="m10.5 9.5 4 2.5-4 2.5z" /></>,
+  gpus: <><rect x="3.5" y="7" width="17" height="10" rx="1.5" /><circle cx="9" cy="12" r="2.4" /><circle cx="15" cy="12" r="2.4" /></>,
+};
+
+function Gives({ icon, children }: { icon: keyof typeof ICONS; children: ReactNode }) {
+  return (
+    <li>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">{ICONS[icon]}</svg>
+      <span>{children}</span>
+    </li>
+  );
+}
 
 export function Plans({ billing = false, current, currency: visitor = "USD" }: {
   billing?: boolean;
@@ -34,10 +46,12 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
             <article key={id} id={`plan-${id}`} className="plan-card" data-featured={active ? selected : id === "pro"}>
               <div className="plan-heading"><h3>{plan.name}</h3>{selected && <span>Current plan</span>}</div>
               <p className="plan-price"><strong>{money(plan.amount)}</strong> / month</p>
-              <p><b>{plan.credits.toLocaleString("en-US")} credits</b> per month</p>
-              <p>About {plan.credits / 100} finished Shorts per month</p>
-              <p>{plan.gpus === 1 ? "1 GPU at a time" : `Up to ${plan.gpus} GPUs at once`}</p>
-              {!billing ? <a className="btn btn-ink" href={`/dashboard?tab=billing#plan-${id}`}>Start with {plan.name}</a> :
+              <ul className="plan-gives">
+                <Gives icon="credits"><b>{plan.credits.toLocaleString("en-US")} credits</b> per month</Gives>
+                <Gives icon="shorts">About {plan.credits / 100} finished Shorts per month</Gives>
+                <Gives icon="gpus">{plan.gpus === 1 ? "1 GPU at a time" : `Up to ${plan.gpus} GPUs at once`}</Gives>
+              </ul>
+              {!billing ? <a className={id === "pro" ? "btn btn-ink" : "btn"} href={`/dashboard?tab=billing#plan-${id}`}>Start with {plan.name}</a> :
                 (canChoose || upgrades.includes(id)) && (
                 <form action={manageSubscription}>
                   <input type="hidden" name="plan" value={id} />

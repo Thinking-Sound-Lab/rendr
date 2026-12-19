@@ -174,9 +174,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: approving on
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
   that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
-  (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). The home
-  page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
-  Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
+  (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). The public
+  pages are drawn like a comic (`app/globals.css` and `components/site.css`: ink on paper, slanted panels, halftone dots,
+  the mascot holding a prop from `components/stickers.tsx`, Bebas Neue over Geist Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
   approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
   cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The
   dashboard (`dashboard/view.tsx`, `dashboard.css`) is laid out like a cloud console: the black strip with the plan,
@@ -188,11 +188,20 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
   `safeNext` keeps people on the site. Plans: the paywall and Billing start a Dodo checkout (`lib/subscriptions.ts`),
   and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`), old top-ups' included (`lib/dodo.ts`). Error codes, never messages, go in
-  the dashboard's address. The home page is built once per currency (`app/home/[currency]`), and `middleware.ts`
-  serves each visitor theirs at `/` (`lib/currency.ts`). Its GPU prices are core's catalog `usdPerHour`, the price the server meters with
-  (`components/prices.tsx`), and its pictures are renders made on rendr (`public/renders/`, named in
-  `components/renders.ts`): the hero loops a muted train video, which stays still for people who ask for less motion. It sells cloud GPUs, with Blender ready and open-source models "coming soon"
-  (`components/features.tsx`, `questions.tsx`) until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
+  the dashboard's address. The public pages are the home page, `/product` with a page per use
+  (`faceless-videos`, `blender-cloud-rendering`, `blender-mcp`), `/pricing` and `/blog`, each aimed at one search (the home page at
+  "faceless YouTube channel", `faceless-videos` at "faceless videos"). `lib/pages.ts`
+  lists them all but the home page, and the menus, sitemap, `/llms.txt`, metadata and share images (`app/og/[name]`) read
+  it, so a new page is an entry there plus its `page.tsx`; `lib/seo.ts` makes their metadata and JSON-LD, which must say only what the
+  page shows. Give every page `pageMetadata`'s whole `openGraph`: a page that sets its own loses the one it would inherit,
+  image included. They're built from `components/site-page.tsx`, `product-page.tsx` and `blocks.tsx`. A blog post is one Markdown file in
+  `content/blog/`, read while the site is built (`lib/blog.ts` describes its header), which puts it on `/blog`, in the
+  sitemap, `/feed.xml` and `/llms.txt`. `test/pages.test.ts` checks titles, descriptions, links and covers. The home page and `/pricing`, which show prices,
+  are built once per currency (`app/home/[currency]`), and `middleware.ts` serves each visitor theirs at `/` and
+  `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`components/prices.tsx`); the Terms say the
+  home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr, or made from one
+  (`public/renders/`, named in `components/renders.ts`; `public/art/`, `public/blog/`), and videos stay still for people
+  who ask for less motion. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
   root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
   app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release
@@ -254,7 +263,10 @@ stay in step.
 
 ## Product rules
 
-- rendr is a paid product for 3D YouTube creators. Customers bring their own Claude and Codex accounts;
+- rendr is a paid product, positioned first as a way to run a faceless YouTube channel with Claude or Codex, and second as
+  cloud rendering for AI agents. The home page, menus, pricing and blog lead with the channel; Blender rendering has its own
+  page. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
+  Blender), so every mention of it says "coming soon" until it does. Customers bring their own Claude and Codex accounts;
   rendr never stores their credentials.
   - Claude runs through the Agent SDK on the user's existing Claude Code login and settings. This is a
     deliberate product decision: Anthropic's docs say third-party products may not offer claude.ai login
@@ -269,7 +281,7 @@ stay in step.
   `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
   Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by
   `pnpm --filter @rendr/site dodo:india`), and Dodo picks the currency from the checkout's billing address (Adaptive
-  Currency stays off, so nothing is converted). The website shows rupees, on the home page and the dashboard, only to visitors Vercel places
+  Currency stays off, so nothing is converted). The website shows rupees, on the home page, `/pricing` and the dashboard, only to visitors Vercel places
   in India (`visitorCurrency`), and credits a payment only at a price it sells: dollars, or rupees with an Indian billing address
   and, if by card, an Indian card. A subscription keeps its first payment's currency for renewals and upgrades.
 - The window stays sandboxed (`contextIsolation`, `sandbox`, no `nodeIntegration`). Add new abilities as

@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
 import { SiteAnalytics } from "../components/site-analytics";
-import { siteOrigin } from "../lib/site";
+import { siteOrigin } from "../lib/site.ts";
 import "./globals.css";
 
 /*
@@ -33,8 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(await siteOrigin()),
     // Device approval links can contain a sign-in code. Keep it out of referrers.
     referrer: "strict-origin",
-    title: "Rendr · 3D animation and cloud rendering",
-    description: "Make a 3D Short with Claude or Codex, or render your own Blender projects on cloud GPUs.",
+    title: "Rendr · Run a faceless YouTube channel with AI",
+    description: "Give Claude or Codex a topic and get a narrated 3D video for your faceless YouTube channel.",
     // Google Search Console's ownership check: <meta name="google-site-verification" content="…">.
     verification: { google: "f7sQfI1jwQae2bBIVaZn9AhEmKfjKB1u36m4-INOWHQ" },
   };

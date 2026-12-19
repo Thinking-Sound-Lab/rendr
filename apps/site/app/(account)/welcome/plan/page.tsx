@@ -2,16 +2,16 @@ import { formatPrice, PLAN_IDS, PLANS, PRICES, type Plan } from "@rendr/core/acc
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { Mark } from "../../../../components/mark";
-import { accountStore } from "../../../../lib/accounts";
+import { Mark } from "../../../../components/mark.tsx";
+import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
-import { param } from "../../../../lib/next-path";
+import { param } from "../../../../lib/next-path.ts";
 import { ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
-import { currentUser } from "../../../../lib/user";
-import { Icon } from "../../icons";
-import { choosePlan } from "../actions";
-import { SignOut, Steps } from "../steps";
-import { Confirming } from "./confirming";
+import { currentUser } from "../../../../lib/user.ts";
+import { Icon } from "../../icons.tsx";
+import { choosePlan } from "../actions.ts";
+import { SignOut, Steps } from "../steps.tsx";
+import { Confirming } from "./confirming.tsx";
 
 export const dynamic = "force-dynamic";
 

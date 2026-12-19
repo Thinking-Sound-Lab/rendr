@@ -1,14 +1,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { accountServices } from "../../../lib/accounts";
+import { accountServices } from "../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../lib/currency.ts";
-import { param } from "../../../lib/next-path";
-import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
-import { agentPrompt } from "../../../lib/prompt";
-import { siteOrigin } from "../../../lib/site";
-import { currentUser } from "../../../lib/user";
-import { DashboardView, type DashboardTab } from "./view";
+import { param } from "../../../lib/next-path.ts";
+import { onboardingPath, onboardingStep, tabWaitsForOnboarding } from "../../../lib/onboarding.ts";
+import { agentPrompt } from "../../../lib/prompt.ts";
+import { siteOrigin } from "../../../lib/site.ts";
+import { currentUser } from "../../../lib/user.ts";
+import { DashboardView, type DashboardTab } from "./view.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +24,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Approving the first sign-in makes the account; until then the balance is $0.00. Written only on a first visit
   // or a changed email, so a page view isn't a write.
   if (user.email && account?.email !== user.email) await store.saveAccount(user.id, user.email);
-  // Onboarding comes first: where they heard of rendr, then a plan (lib/onboarding.ts).
+  // Onboarding comes first: where they heard of rendr, then a plan (lib/onboarding.ts). A checkout's outcome goes along.
   const step = onboardingStep(account);
-  if (step) redirect(onboardingPath(step));
+  if (step && tabWaitsForOnboarding(tab)) redirect(onboardingPath(step, query));
 
   return (
     <DashboardView

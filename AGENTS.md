@@ -172,7 +172,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   account with a plan or a prepaid balance from before plans. Monthly plans are all rendr sells: top-ups aren't sold any
   more, though the webhook still settles old ones' refunds and disputes. Dodo's checkout sends people back there to wait for
   the webhook that adds the plan, then on to the dashboard. `/device` and `/oauth/authorize` don't wait for onboarding,
-  so a sign-in for the command or an agent isn't held up. The home
+  so a sign-in for the command or an agent isn't held up, and nor does the dashboard's Devices, so a lost device can be
+  revoked without a plan. The home
   page is drawn like a comic (`app/globals.css`: ink on paper, slanted panels, halftone dots, Bebas Neue over Geist
   Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
   approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default

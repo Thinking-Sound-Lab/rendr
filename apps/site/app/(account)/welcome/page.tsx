@@ -1,14 +1,14 @@
 import { HEARD_FROM } from "@rendr/core/account";
 import { redirect } from "next/navigation";
 
-import { accountStore } from "../../../lib/accounts";
-import { param } from "../../../lib/next-path";
+import { accountStore } from "../../../lib/accounts.ts";
+import { param } from "../../../lib/next-path.ts";
 import { ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
-import { currentUser } from "../../../lib/user";
-import { AuthShell } from "../auth-shell";
-import { Icon } from "../icons";
-import { saveHeardFrom } from "./actions";
-import { SignOut, Steps } from "./steps";
+import { currentUser } from "../../../lib/user.ts";
+import { AuthShell } from "../auth-shell.tsx";
+import { Icon } from "../icons.tsx";
+import { saveHeardFrom } from "./actions.ts";
+import { SignOut, Steps } from "./steps.tsx";
 
 export const dynamic = "force-dynamic";
 

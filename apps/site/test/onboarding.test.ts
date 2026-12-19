@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HEARD_FROM, type Account, type Subscription } from "@rendr/core/account";
-import { onboardingPath, onboardingStep } from "../lib/onboarding.ts";
+import { onboardingPath, onboardingStep, tabWaitsForOnboarding } from "../lib/onboarding.ts";
 
 const NOW = 100;
 const sub: Subscription = {
@@ -39,4 +39,18 @@ test("a plan still settling or paid through its month reaches the dashboard; one
   const cancelled = { ...sub, status: "cancelled", cancelling: true };
   assert.equal(onboardingStep({ ...answered, subscription: cancelled }, NOW), undefined);
   assert.equal(onboardingStep({ ...answered, subscription: cancelled }, 200), "plan");
+});
+
+test("a checkout started from Billing keeps its outcome when the paywall is shown instead of Billing", () => {
+  const back = { tab: "billing", subscription: "pending", status: "succeeded", subscription_id: "sub" };
+  assert.equal(onboardingPath("plan", back), "/welcome/plan?subscription=pending&status=succeeded");
+  assert.equal(onboardingPath("plan", { subscription: ["busy", "error"] }), "/welcome/plan?subscription=busy");
+  assert.equal(onboardingPath("plan", { tab: "home" }), "/welcome/plan");
+  assert.equal(onboardingPath("source", back), "/welcome");
+  assert.equal(onboardingPath(undefined, back), "/dashboard");
+});
+
+test("Devices doesn't wait for onboarding, so a lost device can be revoked without a plan", () => {
+  assert.equal(tabWaitsForOnboarding("devices"), false);
+  for (const tab of ["home", "billing"]) assert.equal(tabWaitsForOnboarding(tab), true, tab);
 });

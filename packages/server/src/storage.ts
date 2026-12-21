@@ -1,4 +1,4 @@
-import { canStart, hasCredits } from "@rendr/core/account";
+import { canStart, hasCredits, hasSkills } from "@rendr/core/account";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -19,13 +19,18 @@ import {
 } from "@rendr/core";
 
 import { UPLOAD_PRESIGN_SECONDS, type StorageBackend } from "./cloud.ts";
-import { nothingLeft, tooLowToStart } from "./messages.ts";
+import { needsSkills, nothingLeft, tooLowToStart } from "./messages.ts";
 
 const GB = 1024 ** 3;
 /** S3 deletes an unfinished upload within a week (packages/infra's lifecycle); one older than this counts for nothing. */
 const UPLOAD_DAYS_MS = 8 * 24 * 3_600_000;
 /** The ids of whole-file uploads' records: the address handed out, counted until it's used or runs out. */
 const WHOLE_UPLOAD = "put:";
+/**
+ * Films' production records (core's Productions), which rendr-animation's workflow keeps: writing one needs rendr's
+ * skills (hasSkills). Uploads need a paying account, which has them already.
+ */
+const PRODUCTIONS = "projects/productions/";
 
 export interface StorageLimits {
   storageQuotaBytes: number;
@@ -76,6 +81,7 @@ export class CustomerStorage {
    * have consumed the last credit, so delivery must remain possible. */
   async writeBytes(uid: string, key: string, body: Buffer): Promise<void> {
     const scoped = scopeKey(uid, key);
+    await this.#skills(uid, key);
     if (!key.startsWith("jobs/mcp/")) await this.#paying(uid);
     if (!body.length || body.length > 8 * 1024 * 1024) throw new CloudError("invalid", "Invalid file size.");
     const prior = await this.#backend.head(scoped);
@@ -96,6 +102,7 @@ export class CustomerStorage {
    * $0 can still stop and cancel what they started.
    */
   async write(uid: string, key: string, text: string): Promise<void> {
+    await this.#skills(uid, key);
     const bytes = Buffer.byteLength(text);
     await this.#reserve(uid, bytes);
     try {
@@ -107,6 +114,7 @@ export class CustomerStorage {
   }
 
   async writeIf(uid: string, key: string, text: string, version: string | undefined): Promise<{ written: boolean }> {
+    await this.#skills(uid, key);
     const bytes = Buffer.byteLength(text);
     await this.#reserve(uid, bytes);
     let written = false;
@@ -236,6 +244,12 @@ export class CustomerStorage {
   }
 
   /** Throws unless the customer's balance is above $0: uploading, which is what fills storage, needs one. */
+  /** A production record is written only for an account with rendr's skills: bought once, or with a plan. */
+  async #skills(uid: string, key: string): Promise<void> {
+    if (!key.startsWith(PRODUCTIONS)) return;
+    if (!hasSkills(await this.#store.account(uid), this.#clock.now())) throw needsSkills(this.#limits.siteUrl);
+  }
+
   async #paying(uid: string): Promise<void> {
     const account = await this.#store.account(uid);
     const balance = account?.balanceMicros ?? 0;

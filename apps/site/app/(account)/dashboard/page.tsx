@@ -27,7 +27,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Onboarding comes first, Devices included: where they heard of rendr, then a plan (lib/onboarding.ts). A checkout's
   // outcome goes along to the paywall.
   const step = onboardingStep(account);
-  if (step) redirect(onboardingPath(step, { subscription: query.subscription, status: query.status }));
+  if (step) redirect(onboardingPath(step, { subscription: query.subscription, skills: query.skills, status: query.status }));
 
   return (
     <DashboardView
@@ -36,8 +36,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       name={user.name}
       balanceMicros={account?.balanceMicros ?? 0}
       subscription={account?.subscription}
+      ownsSkills={Boolean(account?.ownsSkills)}
       currency={visitorCurrency(request)}
       paymentNotice={param(query.subscription)}
+      skillsNotice={param(query.skills)}
       credits={tab === "billing" && account?.subscription ? await store.creditHistory(user.id) : []}
       mcpUrl={origin + "/mcp"}
       prompt={agentPrompt(origin)}

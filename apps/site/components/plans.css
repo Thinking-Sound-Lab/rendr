@@ -20,3 +20,8 @@
 .plan-details p { margin:0 0 10px; }
 .plan-summary { display:flex; flex-wrap:wrap; gap:18px; align-items:center; justify-content:space-between; margin:18px 0; }
 .plan-summary progress { display:block; width:min(100%,340px); margin:8px 0; accent-color:var(--ink); }
+/* The skills, bought once: one wide card under the plans, its button beside what it gives. */
+.skills-offer { margin:0 0 24px; }
+.skills-offer-body { display:flex; flex-wrap:wrap; gap:14px 28px; align-items:flex-end; justify-content:space-between; }
+.skills-offer-body > div { display:grid; gap:14px; flex:1 1 320px; }
+.skills-offer .btn { width:auto; min-width:220px; }

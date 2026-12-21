@@ -32,6 +32,17 @@ test("an account with a prepaid balance from before plans isn't asked to subscri
   assert.equal(onboardingStep({ ...answered, balanceMicros: -5_000_000 }, NOW), "plan");
 });
 
+test("the skills bought once pass the paywall, with no plan, and outlast one that ended", () => {
+  assert.equal(onboardingStep({ ...answered, ownsSkills: true }, NOW), undefined);
+  const ended = { ...sub, status: "cancelled", cancelling: true };
+  assert.equal(onboardingStep({ ...answered, ownsSkills: true, subscription: ended }, 200), undefined);
+  assert.equal(onboardingStep({ ...answered, ownsSkills: false, subscription: ended }, 200), "plan");
+});
+
+test("a skills checkout's outcome is carried to the paywall too", () => {
+  assert.equal(onboardingPath("plan", { skills: "pending", status: "succeeded" }), "/welcome/plan?skills=pending&status=succeeded");
+});
+
 test("a plan still settling or paid through its month reaches the dashboard; one that ended asks again", () => {
   for (const status of ["on_hold", "pending", "failed"]) {
     assert.equal(onboardingStep({ ...answered, subscription: { ...sub, status } }, NOW), undefined, status);

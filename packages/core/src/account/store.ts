@@ -56,6 +56,11 @@ export interface Account {
   subscription?: Subscription;
   /** Where the person said they heard of rendr; undefined until they answer. */
   heardFrom?: HeardFrom;
+  /**
+   * Bought rendr's skills once (skills.ts): kept whatever plan the account has later. False again once the payment is
+   * refunded in full, or while a dispute of it is open.
+   */
+  ownsSkills?: boolean;
 }
 
 export interface AccountStore {

@@ -579,6 +579,26 @@ form.onboarding-signout {
   font-size: 14.5px;
 }
 
+/* The skills, bought once: one wide card under the plans, its button beside what it gives. */
+.paywall-skills {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 24px;
+  width: 100%;
+}
+
+.paywall-skills-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.paywall-skills form {
+  flex: none;
+  width: min(100%, 240px);
+}
+
 .paywall-foot {
   max-width: 640px;
   font-size: 13px;
@@ -640,6 +660,16 @@ form.onboarding-signout {
   .paywall-grid {
     grid-template-columns: minmax(0, 1fr);
     max-width: 420px;
+  }
+
+  .paywall-skills {
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 420px;
+  }
+
+  .paywall-skills form {
+    width: 100%;
   }
 }
 

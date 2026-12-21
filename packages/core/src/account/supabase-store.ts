@@ -1,5 +1,6 @@
 import type { McpGrant, McpExchange } from "./mcp-oauth.ts";
 import { isHeardFrom, type HeardFrom } from "./onboarding.ts";
+import type { SkillsPayment } from "./skills.ts";
 import type { Currency, PaidPeriod, Plan } from "./subscriptions.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -59,6 +60,7 @@ interface AccountRow {
     remaining: number;
     ends_at: string;
   } | null;
+  skills_purchases?: { amount_cents: number; refunded_cents: number; dispute_id: string | null }[] | null;
 }
 
 interface TopUpRow {
@@ -304,7 +306,7 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
 
   async account(userId: string): Promise<Account | undefined> {
     const row = check(
-      await this.#db.from("accounts").select("user_id, email, balance_micros, heard_from, subscriptions(subscription_id,customer_id,plan,currency,status,cancelling,remaining,ends_at)").eq("user_id", userId).maybeSingle<AccountRow>(),
+      await this.#db.from("accounts").select("user_id, email, balance_micros, heard_from, subscriptions(subscription_id,customer_id,plan,currency,status,cancelling,remaining,ends_at), skills_purchases(amount_cents,refunded_cents,dispute_id)").eq("user_id", userId).maybeSingle<AccountRow>(),
       "read an account",
     );
     if (!row) return undefined;
@@ -313,6 +315,8 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return {
       userId: row.user_id, email: row.email, balanceMicros: Number(row.balance_micros),
       ...(isHeardFrom(row.heard_from) && { heardFrom: row.heard_from }),
+      // As save_skills_checkout counts it: a purchase not refunded in full, with no dispute open.
+      ...((row.skills_purchases ?? []).some((buy) => Number(buy.refunded_cents) < Number(buy.amount_cents) && !buy.dispute_id) && { ownsSkills: true }),
       ...(sub && !(until <= Date.now() && ["cancelled", "expired", "failed"].includes(sub.status)) && { subscription: {
         subscriptionId: sub.subscription_id, customerId: sub.customer_id,
         plan: sub.plan, currency: sub.currency, status: sub.status, cancelling: sub.cancelling, until,
@@ -355,6 +359,26 @@ export class SupabaseAccountStore implements AccountStore, BalanceStore, Machine
     return check(await this.#db.rpc("reserve_subscription_upgrade", {
       p_subscription: subscriptionId, p_plan: plan, p_ends: iso(until),
     }), "reserve an upgrade");
+  }
+
+  /**
+   * Binds a skills checkout to the account before its page is handed out (save_skills_checkout): the page to send the
+   * person to, which may be one started in the last 15 minutes, or null when the account owns the skills already.
+   */
+  async saveSkillsCheckout(userId: string, session: string, url: string): Promise<string | null> {
+    return check(await this.#db.rpc("save_skills_checkout", { p_user: userId, p_session: session, p_url: url }), "bind the skills checkout");
+  }
+
+  /** Records a paid skills checkout once (apply_skills_payment): "credited", "twice", "duplicate", "unknown" or "mismatch". */
+  async applySkillsPayment(payment: SkillsPayment): Promise<string> {
+    return check(await this.#db.rpc("apply_skills_payment", { p: payment }), "record a skills purchase");
+  }
+
+  /** A refund or dispute of a skills purchase, once per event (reverse_skills_payment). "unknown" when it isn't recorded. */
+  async reverseSkillsPayment(paymentId: string, kind: string, eventId: string, cents?: number): Promise<string> {
+    return check(await this.#db.rpc("reverse_skills_payment", {
+      p_payment: paymentId, p_kind: kind, p_event: eventId, p_cents: cents ?? null,
+    }), "reverse a skills purchase");
   }
 
   async applyPeriod(payment: PaidPeriod): Promise<string> {

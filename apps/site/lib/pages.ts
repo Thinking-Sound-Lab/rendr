@@ -51,7 +51,7 @@ export const PAGES = {
     path: "/pricing",
     name: "Pricing",
     title: "Pricing: Plans for Faceless 3D YouTube Videos | Rendr",
-    description: "Monthly plans for making faceless 3D YouTube videos, with narration, music and GPU rendering included. No automatic overages. Cancel anytime.",
+    description: "Monthly plans for making faceless 3D YouTube videos, with narration, music and GPU rendering included, or Rendr's skills alone for $29 once. Cancel anytime.",
     blurb: "Plans, credits and GPU rates",
     share: ["SIMPLE MONTHLY", "PRICING"],
   },

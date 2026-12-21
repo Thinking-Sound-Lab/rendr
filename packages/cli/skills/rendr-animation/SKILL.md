@@ -18,6 +18,8 @@ Before `production_start`, ask the user two questions in one message. Skip any q
 
 If the brief wants music or effects, ask in the same message whether they have their own files or want rendr's, charged per clip.
 
+Check `account_status` or `rendr whoami --json` first. An account that bought rendr's skills once, with no plan, has no cloud GPU or narrator: offer only their computer and their own recording or no narration, and say a plan adds the cloud and the narrator. If rendr refuses to start the production because the account has no skills, tell the user what it said and stop.
+
 Offer their computer, or a recording of their own, only when you can run commands on their computer, through the rendr command or app: both need it. Over a remote connection alone, tell the user that Blender runs in rendr's cloud and that the narration is rendr's narrator or none. Use their own voice or computer only when they choose it. If they don't choose, or leave it to you, use rendr's narrator and rendr's cloud. The two answers are independent.
 
 Start the brief's prompt with a line that records the answers, such as `Setup: voice=own, blender=local`. Voice is `own`, `rendr` or `none`, and blender is `local` or `cloud`. Set narration true for `own` or `rendr`. When resuming, read the setup line from the brief and keep it unless the user changes it. The brief can't be edited, so record a later change in the next handoff. Pass the setup to every specialist.

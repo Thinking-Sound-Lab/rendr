@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Block, Faq, PageHero, Panel, PanelRow } from "../../../../components/blocks";
 import { Close } from "../../../../components/close";
 import { IDLE_MINUTES, MAX_HOURS } from "../../../../components/facts.ts";
-import { Plans } from "../../../../components/plans";
+import { Plans, SkillsOffer } from "../../../../components/plans";
 import { ComparePlans, GpuTable } from "../../../../components/prices";
 import { Breadcrumbs, SitePage } from "../../../../components/site-page";
 import { PAGE_CURRENCIES, pageCurrency } from "../../../../lib/currency.ts";
@@ -32,6 +32,7 @@ const questions = [
   { q: "What happens when my credits run out?", a: "Your GPUs switch off. There are no overages or top-ups. Move to a bigger plan, or carry on when your plan renews." },
   { q: "Do unused credits roll over?", a: "No. Each month’s credits expire when the plan renews." },
   { q: "Am I charged while a GPU sits idle?", a: `Yes, from the moment it starts until it stops, counted by the second. An idle GPU stops by itself after ${IDLE_MINUTES} minutes, and your agent can stop it sooner.` },
+  { q: "Can I pay once instead of monthly?", a: "Yes, for the skills alone: $29 once, in US dollars before tax, for all of Rendr’s skills. Your agent then builds films in your own Blender, with your own voice. Cloud GPUs and Rendr’s narrator take a monthly plan, and every plan includes the skills." },
   { q: "Is my Claude or Codex subscription included?", a: "No. You bring your own Claude or Codex account. Rendr provides the GPUs, Blender and the audio." },
   { q: "Can I cancel?", a: "Yes, under Billing on your dashboard. You keep the plan until the end of the month you’ve paid for." },
   { q: "Which currency will I pay in?", a: "US dollars, before tax. Customers in India pay in rupees, before GST, and get the number of credits shown with the rupee price." },
@@ -53,6 +54,7 @@ export default async function Page({ params }: { params: Promise<{ currency: str
       <section className="wrap plans-section" aria-labelledby="plans">
         <h2 className="visually-hidden" id="plans">Plans</h2>
         <Plans currency={currency} />
+        <SkillsOffer />
       </section>
 
       <Block id="gpus" title="GPU rates" sticker="gpu" lede="Counted by the second, from the moment a machine starts until it stops.">

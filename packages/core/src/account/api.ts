@@ -53,6 +53,11 @@ export interface MeResponse {
   audioRates?: import("./subscriptions.ts").AudioRates;
   email: string;
   plansAvailable?: boolean;
+  /**
+   * Whether this account may use rendr's skills (skills.ts): bought once, or with a plan. Absent from a website from
+   * before the skills were sold.
+   */
+  skills?: boolean;
   /** In millionths of a US dollar. */
   balanceMicros: number;
   /** Like "$10.00". */

@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 18, 2026"
+      updated="December 21, 2026"
       contents={contents}
       summary={
         <p>
@@ -59,7 +59,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Your balance.</b> Your balance and its history: top-ups, GPU time charged, refunds and disputes. For each top-up, its amount and
-            Dodo Payments&apos; references for the checkout and the payment.
+            Dodo Payments&apos; references for the checkout and the payment. If you buy rendr&apos;s skills, the same for that payment, with its
+            refunds and disputes.
           </li>
           <li>
             <b>Your GPU work.</b> The machines you start: their type, when they started and stopped, and what they cost.
@@ -80,7 +81,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
-            sign in, tell us where you heard about rendr, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            sign in, tell us where you heard about rendr, choose or change a plan, buy rendr&apos;s skills, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
             (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
             don&apos;t record what your scripts, prompts or files contain.
           </li>

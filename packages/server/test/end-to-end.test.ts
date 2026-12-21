@@ -121,8 +121,25 @@ test("a big upload stopped part way carries on from the parts S3 kept, and downl
   assert.equal(store.downloads.get(MIA)?.bytes, content.length - 1000, "only what was left to fetch is counted");
 });
 
+test("a film's production is recorded only with rendr's skills, which the one-time purchase gives without a plan", async () => {
+  const { gpu, store, cloud } = await world(0);
+  const brief = { prompt: "A watch", humans: false, narration: false, sound: false };
+  const records = () => [...cloud.storage.objects.keys()].filter((key) => key.startsWith(`projects/${MIA}/productions/`));
+  await assert.rejects(gpu.productions.start(brief), (error) =>
+    error instanceof CloudError && error.code === "balance" && /\$29.*https:\/\/rendr\.test\/dashboard\?tab=billing.*Nothing was recorded/.test(error.message));
+  assert.deepEqual(records(), []);
+  store.accounts.get(MIA)!.ownsSkills = true;
+  const { productionId, revision } = await gpu.productions.start(brief);
+  await gpu.productions.change({ productionId, revision, stage: "script" }, { action: "claim" });
+  assert.deepEqual(records(), [`projects/${MIA}/productions/${productionId}.json`]);
+  // The skills build in the user's own Blender: rendr's cloud still takes a plan or a balance.
+  await assert.rejects(gpu.projects.init("Shot"), (error) => error instanceof CloudError && error.code === "balance");
+  assert.equal(cloud.launches.length, 0);
+});
+
 test("production handoffs persist in the customer's own folder without starting a machine", async () => {
-  const { gpu, cloud, storage } = await world(0);
+  const { gpu, cloud, storage, store } = await world(0);
+  store.accounts.get(MIA)!.ownsSkills = true;
   const { productionId, revision } = await gpu.productions.start({ prompt: "A watch", humans: false, narration: false, sound: false });
   const position = { productionId, revision, stage: "script" };
   const race = await Promise.allSettled([1, 2].map(() => gpu.productions.change(position, { action: "claim" })));
@@ -528,6 +545,33 @@ test("overlapping binary replacements subtract the original file only once", asy
   await write("image", Buffer.from([0xff, 0x00]));
   assert.equal(await store.storedBytes(MIA), 3002);
   assert.equal(await cloud.storage.size(`projects/${MIA}/p-test/files/image`), 2);
+});
+
+test("over remote MCP, the animation guide, its command and a production need rendr's skills; the GPU guide doesn't", async () => {
+  const { server, store } = await world(0);
+  const token = "rma_" + randomBytes(32).toString("base64url");
+  Object.assign(store, { async mcpConnection(hash: string) {
+    return hash === createHash("sha256").update(token).digest("hex") ? { userId: MIA, clientName: "Test client" } : null;
+  } });
+  const post = async (method: string, params = {}) => (await server.handle(new Request(SETTINGS.publicUrl + "/mcp", {
+    method: "POST", headers: { origin: SETTINGS.siteUrl, authorization: "Bearer " + token, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  }))).json();
+  const call = async (name: string, args = {}) => (await post("tools/call", { name, arguments: args })).result;
+  const skills = /\$29.*https:\/\/rendr\.test\/dashboard\?tab=billing/;
+  const guide = await call("rendr_guide", { mode: "animation" });
+  assert.equal(guide.isError, true);
+  assert.match(guide.content[0].text, skills);
+  assert.match((await post("prompts/get", { name: "animation" })).result.messages[0].content.text, skills);
+  assert.equal((await call("production_start", { prompt: "A clock ticks", humans: false, narration: false, sound: false })).isError, true);
+  assert.equal((await call("rendr_guide", { mode: "gpu" })).isError, undefined);
+  assert.equal(JSON.parse((await call("account_status")).content[0].text).skills, false);
+
+  store.accounts.get(MIA)!.ownsSkills = true;
+  assert.equal((await call("rendr_guide", { mode: "animation" })).isError, undefined);
+  assert.doesNotMatch((await post("prompts/get", { name: "animation" })).result.messages[0].content.text, skills);
+  assert.equal((await call("production_start", { prompt: "A clock ticks", humans: false, narration: false, sound: false })).isError, undefined);
+  assert.equal(JSON.parse((await call("account_status")).content[0].text).skills, true);
 });
 
 test("remote MCP has no local filesystem tools, scopes storage and authenticates every request", async () => {

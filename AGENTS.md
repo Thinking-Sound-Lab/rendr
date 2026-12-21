@@ -169,9 +169,10 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `middleware.ts` refreshes the session and guards `/dashboard`, `/welcome` and `/device`. Before the dashboard, a
   person is onboarded (`lib/onboarding.ts`, which the dashboard redirects by): `/welcome` asks where they heard of rendr
   (one chip of core's `HEARD_FROM`, kept in `accounts.heard_from`), then `/welcome/plan` is the paywall, skipped by an
-  account with a plan or a prepaid balance from before plans. Monthly plans are all rendr sells: top-ups aren't sold any
+  account with rendr's skills (core's `hasSkills`: a plan, the skills bought once, or a prepaid balance from before plans).
+  Monthly plans and the skills bought once (`lib/skills.ts`) are all rendr sells: top-ups aren't sold any
   more, though the webhook still settles old ones' refunds and disputes. Dodo's checkout sends people back there to wait for
-  the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: approving on
+  the webhook that adds the plan or the skills, then on to the dashboard. Signing a device in or out needs them too: approving on
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
   that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
   (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). The public
@@ -287,6 +288,14 @@ stay in step.
 - Prices: each catalog machine has `onDemandUsdPerHour` (what AWS charges rendr) and `usdPerHour` (what the customer
   pays; every price a customer sees, and what the meter charges). A machine is charged for its whole life, boot and
   idle included. Top-ups are $10 to $1,000, through Dodo (merchant of record), with tax added at checkout.
+- rendr's skills are sold once for $29 (`SKILLS` in `account/skills.ts`, checked by `apply_skills_payment` in
+  `*_skills.sql`), in US dollars everywhere: one Dodo product (`DODO_SKILLS_PRODUCT_ID`) whose checkout is fixed to USD.
+  They give an account every rendr skill with no plan, kept after a plan ends; a full refund or an open dispute takes them
+  back. They don't pay for GPU time or rendr's narrator: with the skills alone, a film builds in the user's own Blender with
+  their own voice. Every plan includes them while it stands (`planStands`), and so does a prepaid balance from before plans.
+  The skill files ship with the command and the app, so what enforces the purchase is the GPU server: it records a film's
+  production (`projects/productions/`) only for an account with the skills, and the remote MCP's animation guide and
+  command need them too.
 - Monthly plans are in US dollars, except in India, where they're in rupees for fewer credits (`PRICES` in
   `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
   Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by

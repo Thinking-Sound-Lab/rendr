@@ -18,6 +18,7 @@ export { DEVICE_LOGIN_MS, DeviceLogins, networkOf, normalizeUserCode, POLL_SECON
 export { formatUsd, MICROS_PER_USD } from "./money.ts";
 export { HEARD_FROM, isHeardFrom, type HeardFrom } from "./onboarding.ts";
 export { describeMe, describeVersions, pollDeviceLogin, revokeOwnKey, startDeviceLogin, type AccountServices, type RouteResult } from "./routes.ts";
+export { hasSkills, SKILLS, skillsNeeded, type SkillsPayment } from "./skills.ts";
 export { SupabaseAccountStore } from "./supabase-store.ts";
 export { CLI_TARGETS, type CliTarget } from "./targets.ts";
 export type {
@@ -49,5 +50,5 @@ export {
   type TopUpsDeps,
 } from "./top-ups.ts";
 export { checkClientVersion, isOlderVersion, isRelease, LATEST_HEADER, OLDEST_SUPPORTED_CLI, VERSION_HEADER } from "./versions.ts";
-export { PLANS, PLAN_IDS, PRICES, GPU_CREDITS, formatPrice, isPlan, hasCredits, canStart, audioCredits, audioPriceMicros, audioRates, formatAudioRates, planSummary, publicPlan, type AudioRates, type Currency, type Plan, type Subscription, type PaidPeriod } from "./subscriptions.ts";
+export { PLANS, PLAN_IDS, PRICES, GPU_CREDITS, formatPrice, isPlan, planStands, hasCredits, canStart, audioCredits, audioPriceMicros, audioRates, formatAudioRates, planSummary, publicPlan, type AudioRates, type Currency, type Plan, type Subscription, type PaidPeriod } from "./subscriptions.ts";
 export { McpOAuth, mcpChallenge, mcpMetadata, mcpResource, type McpGrant, type McpExchange } from "./mcp-oauth.ts";

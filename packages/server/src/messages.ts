@@ -1,4 +1,4 @@
-import { formatUsd, MIN_BALANCE_TO_START_MICROS } from "@rendr/core/account";
+import { formatUsd, MIN_BALANCE_TO_START_MICROS, skillsNeeded } from "@rendr/core/account";
 import { CloudError } from "@rendr/core/account";
 
 /** What customers are told, in one place, so the CLI, MCP tools and app all show the same words. */
@@ -25,6 +25,11 @@ export function tooLowToStart(balanceMicros: number, siteUrl: string): CloudErro
 /** Storing more with nothing left in the balance. */
 export function nothingLeft(balanceMicros: number, siteUrl: string): CloudError {
   return new CloudError("balance", `Your rendr balance is ${formatUsd(balanceMicros)}, so rendr can't store more for you. Open Billing at ${topUpUrl(siteUrl)}?tab=billing to choose a plan or see available funding options.`);
+}
+
+/** Recording a film's production without rendr's skills: a plan that ended, or a prepaid balance that ran out. */
+export function needsSkills(siteUrl: string): CloudError {
+  return new CloudError("balance", `${skillsNeeded(`${topUpUrl(siteUrl)}?tab=billing`)} Nothing was recorded.`);
 }
 
 /** The admin is making rendr's image, or it's missing: customers can't do anything about that but wait. */

@@ -10,6 +10,7 @@ import { safeNext } from "../../../lib/next-path.ts";
 import { CHECKOUT_NEXT, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site.ts";
+import { skills } from "../../../lib/skills.ts";
 import { subscriptions } from "../../../lib/subscriptions.ts";
 import { currentUser } from "../../../lib/user.ts";
 
@@ -64,6 +65,39 @@ export async function choosePlan(form: FormData): Promise<void> {
     }
   } catch (error) {
     console.error("rendr: couldn't start a plan's checkout", error);
+    redirect(paywall("error"));
+  }
+  redirect(destination);
+}
+
+/**
+ * Starts a checkout for the skills, bought once ($29), from the paywall. As with a plan, Dodo sends the person back to
+ * the paywall, which waits for the payment's webhook and then opens the dashboard or `next`.
+ */
+export async function chooseSkills(form: FormData): Promise<void> {
+  const user = await currentUser();
+  if (!user) redirect(`/login?next=${ONBOARDING.plan}`);
+  const next = nextOf(form);
+  const paywall = (outcome: string) => onboardingPath("plan", { next, skills: outcome });
+  const store = accountStore();
+  const account = await store.account(user.id);
+  const step = onboardingStep(account);
+  if (step !== "plan") redirect(onboardingPath(step, { next }));
+  if (!user.email || !account) redirect(paywall("error"));
+  let destination: string;
+  try {
+    const back = new URL(paywall("pending"), await siteOrigin());
+    const checkout = await skills(store).checkout({ id: user.id, email: user.email }, back.href);
+    // None: the account owns them already (bought in another tab, say).
+    destination = checkout ?? onboardingPath(undefined, { next });
+    if (checkout) {
+      (await cookies()).set(CHECKOUT_NEXT.name, safeNext(next), {
+        path: CHECKOUT_NEXT.path, maxAge: CHECKOUT_NEXT.maxAge, httpOnly: true, sameSite: "lax", secure: true,
+      });
+      await track({ event: EVENTS.skillsCheckout, userId: user.id, properties: { from: "onboarding" } });
+    }
+  } catch (error) {
+    console.error("rendr: couldn't start the skills' checkout", error);
     redirect(paywall("error"));
   }
   redirect(destination);

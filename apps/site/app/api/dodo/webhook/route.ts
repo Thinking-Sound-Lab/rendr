@@ -1,3 +1,4 @@
+import { skills } from "../../../../lib/skills.ts";
 import { subscriptions } from "../../../../lib/subscriptions.ts";
 import { MICROS_PER_USD, TopUps } from "@rendr/core/account";
 import { EVENTS, eventId } from "@rendr/core/analytics";
@@ -10,7 +11,8 @@ import { track } from "../../../../lib/posthog.ts";
 export const dynamic = "force-dynamic";
 
 /**
- * Dodo's webhook: payments, refunds and disputes for top-ups. Only this adds money to a balance. Answers 500 when the
+ * Dodo's webhook: payments, refunds and disputes for plans, then for the skills bought once, then for old top-ups. Only
+ * this adds a plan, the skills or money to a balance. Answers 500 when the
  * change couldn't be saved, so Dodo delivers it again; each event changes a balance at most once however often it
  * comes. Not behind answer() (lib/api.ts): it isn't the rendr command calling.
  */
@@ -29,6 +31,14 @@ export async function POST(request: Request) {
     if (subscription !== undefined) {
       if (subscription === "mismatch" || subscription === "conflict") console.error("rendr: check subscription payment", request.headers.get("webhook-id"), subscription);
       return Response.json({ received: true, outcome: subscription });
+    }
+    const bought = await skills(store).event(event);
+    if (bought !== undefined) {
+      // Nothing was recorded for a payment that doesn't match, and a second purchase is someone's to refund.
+      if (bought === "mismatch" || bought === "unknown" || bought === "twice") {
+        console.error("rendr: check skills payment", request.headers.get("webhook-id"), bought);
+      }
+      return Response.json({ received: true, outcome: bought });
     }
     const outcome = await new TopUps({ store, payments: dodoPayments() }).apply(event);
     if (outcome === "credited" && event.kind === "paid" && event.topUpId) {

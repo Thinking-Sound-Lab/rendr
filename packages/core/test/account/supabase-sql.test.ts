@@ -59,7 +59,7 @@ test("the migrations load into Postgres", async () => {
   const tables = await db.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema = 'public' order by 1");
   assert.deepEqual(
     tables.rows.map((row) => row.table_name),
-    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "mcp_grants", "mcp_used_refresh", "pending_audio", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
+    ["accounts", "api_keys", "balance_entries", "credit_entries", "device_logins", "machines", "mcp_grants", "mcp_used_refresh", "pending_audio", "skills_checkouts", "skills_events", "skills_purchases", "subscription_checkouts", "subscription_payments", "subscription_periods", "subscriptions", "top_ups", "uploads"],
   );
 });
 
@@ -664,6 +664,60 @@ test("a rupee plan is paid, upgraded and renewed only in rupees, at the rupee pr
     assert.equal(await pay({ ...renewal, starts: at(-1), ends: at(29), currency: "USD", netCents: 4900 }), "mismatch");
     assert.equal(await pay({ ...renewal, starts: at(-1), ends: at(29), netCents: 209900 }), "credited");
     assert.equal(await left(), 800);
+  } finally {
+    await db.close();
+  }
+});
+
+test("the skills are bought once at $29 in dollars, through rendr's checkout, and a full refund or open dispute takes them back", async () => {
+  const db = await database();
+  try {
+    const owns = async () => (await db.query<{ owns: boolean }>(
+      "select exists(select from public.skills_purchases where user_id=$1 and refunded_cents<amount_cents and dispute_id is null) as owns", [MIA],
+    )).rows[0]!.owns;
+    const checkout = (session: string, url: string) => call(db, "public.save_skills_checkout($1,$2,$3)", [MIA, session, url]);
+    const paid = { paymentId: "pay_skills", session: "skills_1", currency: "USD", totalCents: 3190, netCents: 2900 };
+    const pay = (change: object = {}) => call(db, "public.apply_skills_payment($1)", [JSON.stringify({ ...paid, ...change })]);
+    const reverse = (kind: string, event: string, cents: number | null = null, payment = "pay_skills") =>
+      call(db, "public.reverse_skills_payment($1,$2,$3,$4)", [payment, kind, event, cents]);
+
+    assert.equal(await pay(), "unknown", "no checkout of rendr's");
+    assert.equal(await checkout("skills_1", "url_1"), "url_1");
+    assert.equal(await checkout("skills_2", "url_2"), "url_1", "one checkout at a time, handed out again");
+    assert.equal(await pay({ netCents: 1900 }), "mismatch", "not the price");
+    assert.equal(await pay({ currency: "INR", totalCents: 290000, netCents: 290000 }), "mismatch", "dollars everywhere");
+    assert.equal(await owns(), false);
+    assert.equal(await pay(), "credited");
+    assert.equal(await pay(), "duplicate");
+    assert.equal(await pay({ paymentId: "another" }), "mismatch", "a checkout is paid once");
+    assert.equal(await owns(), true);
+    assert.equal(await checkout("skills_3", "url_3"), null, "nothing to buy once owned");
+
+    assert.equal(await reverse("refunded", "partial", 1000), "applied");
+    assert.equal(await reverse("refunded", "partial", 1000), "duplicate");
+    assert.equal(await owns(), true, "a partial refund keeps them");
+    assert.equal(await reverse("dispute-taken", "case"), "applied");
+    assert.equal(await owns(), false, "not while disputed");
+    assert.equal(await reverse("dispute-restored", "case"), "applied");
+    assert.equal(await owns(), true);
+    assert.equal(await reverse("dispute-restored", "early"), "applied");
+    assert.equal(await reverse("dispute-taken", "early"), "applied");
+    assert.equal(await owns(), true, "a dispute settled before its opening arrives takes nothing");
+    assert.equal(await reverse("refunded", "rest"), "applied");
+    assert.equal(await owns(), false, "refunded in full");
+    assert.equal(await reverse("refunded", "none", null, "other"), "unknown");
+    assert.equal(await reverse("refunded", "zero", 0), "mismatch");
+
+    // Bought again after the refund, then a second checkout paid as well: recorded, and someone refunds one.
+    assert.equal(await checkout("skills_4", "url_4"), "url_4");
+    await db.exec("update public.skills_checkouts set created_at=now()-interval '20 minutes' where session_id='skills_4'");
+    assert.equal(await checkout("skills_5", "url_5"), "url_5", "an old unpaid checkout isn't handed out again");
+    assert.equal(await pay({ paymentId: "again", session: "skills_4" }), "credited");
+    assert.equal(await pay({ paymentId: "twice", session: "skills_5" }), "twice");
+    assert.equal(await owns(), true);
+    for (const fn of ["save_skills_checkout(uuid,text,text)", "apply_skills_payment(jsonb)", "reverse_skills_payment(text,text,text,bigint)"]) {
+      assert.equal(await call(db, `has_function_privilege('anon','public.${fn}','execute')`, []), false, fn);
+    }
   } finally {
     await db.close();
   }

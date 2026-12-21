@@ -1,4 +1,4 @@
-import { formatPrice, PLAN_IDS, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
+import { formatPrice, PLAN_IDS, PLANS, PRICES, SKILLS, type Currency, type Subscription } from "@rendr/core/account";
 import type { ReactNode } from "react";
 
 import { manageSubscription } from "../app/(account)/dashboard/actions.ts";
@@ -14,6 +14,7 @@ const ICONS = {
   credits: <><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.6c-.6-1-1.6-1.5-2.8-1.5-2 0-3.3 1.6-3.3 3.9s1.3 3.9 3.3 3.9c1.2 0 2.2-.5 2.8-1.5" /></>,
   shorts: <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="m10.5 9.5 4 2.5-4 2.5z" /></>,
   gpus: <><rect x="3.5" y="7" width="17" height="10" rx="1.5" /><circle cx="9" cy="12" r="2.4" /><circle cx="15" cy="12" r="2.4" /></>,
+  skills: <><path d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z" /><path d="M5 17a3 3 0 0 1 3-3h9.5" /></>,
 };
 
 function Gives({ icon, children }: { icon: keyof typeof ICONS; children: ReactNode }) {
@@ -50,6 +51,7 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
                 <Gives icon="credits"><b>{plan.credits.toLocaleString("en-US")} credits</b> per month</Gives>
                 <Gives icon="shorts">About {plan.credits / 100} finished Shorts per month</Gives>
                 <Gives icon="gpus">{plan.gpus === 1 ? "1 GPU at a time" : `Up to ${plan.gpus} GPUs at once`}</Gives>
+                <Gives icon="skills">All of Rendr&apos;s skills</Gives>
               </ul>
               {!billing ? <a className={id === "pro" ? "btn btn-ink" : "btn"} href={`/dashboard?tab=billing#plan-${id}`}>Start with {plan.name}</a> :
                 (canChoose || upgrades.includes(id)) && (
@@ -74,5 +76,28 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
         </details>
       </div>
     </>
+  );
+}
+
+/**
+ * rendr's skills, bought once (core's SKILLS), on the pricing page: the same $29 in US dollars for every visitor. It
+ * leads to Billing, which a new account reaches through the paywall, where the skills are offered too.
+ */
+export function SkillsOffer() {
+  return (
+    <article id="skills" className="plan-card skills-offer">
+      <div className="plan-heading"><h3>Just the skills</h3><span>Pay once</span></div>
+      <div className="skills-offer-body">
+        <div>
+          <p className="plan-price"><strong>{formatPrice(SKILLS.amount)}</strong> once, USD before tax</p>
+          <ul className="plan-gives">
+            <Gives icon="skills"><b>All of Rendr&apos;s skills</b>, yours to keep</Gives>
+            <Gives icon="shorts">Build films in your own Blender, with your own voice</Gives>
+            <Gives icon="gpus">Cloud GPUs and Rendr&apos;s narrator take a plan</Gives>
+          </ul>
+        </div>
+        <a className="btn" href="/dashboard?tab=billing#skills">Get the skills</a>
+      </div>
+    </article>
   );
 }

@@ -2,6 +2,7 @@ import { CloudError } from "../cloud/errors.ts";
 import type { ApiError, DeviceStartResponse, DeviceTokenResponse, MeResponse, VersionResponse } from "./api.ts";
 import type { ApiKeys } from "./api-keys.ts";
 import type { DeviceLogins } from "./device-login.ts";
+import { hasSkills } from "./skills.ts";
 import { audioRates, canStart, publicPlan } from "./subscriptions.ts";
 import { formatUsd } from "./money.ts";
 import type { AccountStore } from "./store.ts";
@@ -93,6 +94,7 @@ export async function describeMe(services: AccountServices, authorization: strin
       balanceMicros: account.balanceMicros,
       ...(selling && { plansAvailable: true }),
       ...(account.subscription && { subscription: publicPlan(account.subscription) }),
+      skills: hasSkills(account),
       balance: account.subscription ? `${account.subscription.credits.toFixed(2)} credits` : formatUsd(account.balanceMicros),
       audioRates: audioRates(account),
       canStart: canStart(account),

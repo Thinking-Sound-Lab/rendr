@@ -1,6 +1,7 @@
 import type { Account } from "./store.ts";
 import type { MachineType } from "../cloud/catalog.ts";
 import { MICROS_PER_USD } from "./money.ts";
+import { SKILLS } from "./skills.ts";
 import { MIN_BALANCE_TO_START_MICROS } from "./top-ups.ts";
 
 export const PLANS = {
@@ -72,6 +73,18 @@ export interface PaidPeriod {
   cancelling: boolean;
 }
 
+/** Statuses of a subscription that, once its paid month is over, has ended for good: a new checkout may start. */
+const CLOSED = ["cancelled", "expired", "failed"];
+
+/**
+ * Whether the account's plan still stands: paid through a month that isn't over, or past it but still settling (a
+ * renewal awaiting its payment, on hold). One that ended cancelled, expired or failed doesn't, and a new plan may be
+ * chosen (the website's planOptions).
+ */
+export function planStands(sub: Subscription | undefined, now = Date.now()): boolean {
+  return Boolean(sub && !(sub.until <= now && CLOSED.includes(sub.status)));
+}
+
 export function hasCredits(account: Account | undefined): boolean {
   return account?.subscription ? account.subscription.credits > 0 : (account?.balanceMicros ?? 0) > 0;
 }
@@ -136,7 +149,18 @@ export function publicPlan(sub: Subscription) {
 /** Shared by the CLI and MCP. Keep provider identifiers out of agent context. */
 export function planSummary(me: import("./api.ts").MeResponse): string | undefined {
   const sub = me.subscription;
-  if (!sub) return me.plansAvailable && !me.canStart ? `Choose a monthly plan at ${me.topUpUrl}.` : undefined;
+  if (!sub) {
+    if (!me.plansAvailable || me.canStart) return undefined;
+    // Without a plan or prepaid dollars, what the account may do turns on whether it bought the skills.
+    if (me.skills === true && me.balanceMicros <= 0) {
+      return `rendr's skills are on this account: films build in the user's own Blender, with their own voice. ` +
+        `Cloud GPUs and rendr's narrator take a monthly plan, at ${me.topUpUrl}.`;
+    }
+    if (me.skills === false) {
+      return `Choose a monthly plan, or buy rendr's skills once ($${SKILLS.usd}) to build films in your own Blender, at ${me.topUpUrl}.`;
+    }
+    return `Choose a monthly plan at ${me.topUpUrl}.`;
+  }
   const rates = Object.entries(sub.creditsPerHour).map(([type, rate]) => `${type} at ${rate} credits/h`).join(", ");
   return `${PLANS[sub.plan].name} (${sub.status}). ${me.balance} left of ${sub.monthlyCredits}. Paid through ${sub.paidUntil}` +
     `${sub.cancelling ? " (renewal off)" : ""}. Up to ${sub.maxGpus} GPU(s) at once. ${rates}. ` +

@@ -1,7 +1,6 @@
-import type { Account } from "@rendr/core/account";
+import { hasSkills, type Account } from "@rendr/core/account";
 
 import { param, safeNext } from "./next-path.ts";
-import { planOptions } from "./plan-options.ts";
 
 /**
  * What a signed-in person does before the dashboard, in order, and the page that asks it. Signing a device in or out
@@ -16,17 +15,17 @@ export type OnboardingStep = keyof typeof ONBOARDING;
 
 /**
  * The step a signed-in person is still to take, or undefined once they may use the dashboard: first say where they
- * heard of rendr, then subscribe. The plan is asked of every account that could start a checkout (none, or one that
- * ended: planOptions' `canChoose`), except one with a prepaid balance from before plans, which already pays for its GPU
- * time. A plan whose payment is still settling, on hold or cancelled but paid through its month goes to the dashboard,
- * which says so.
+ * heard of rendr, then choose a plan or buy the skills once. The paywall asks of every account without rendr's skills
+ * (core's hasSkills): one with neither the skills bought nor a plan that stands (none, or one that ended: planOptions'
+ * `canChoose`), except one with a prepaid balance from before plans, which already paid rendr. A plan whose payment is
+ * still settling, on hold or cancelled but paid through its month goes to the dashboard, which says so.
  */
 export function onboardingStep(
-  account: Pick<Account, "heardFrom" | "subscription" | "balanceMicros"> | undefined,
+  account: Pick<Account, "heardFrom" | "subscription" | "balanceMicros" | "ownsSkills"> | undefined,
   now = Date.now(),
 ): OnboardingStep | undefined {
   if (!account?.heardFrom) return "source";
-  if (planOptions(account.subscription, now).canChoose && account.balanceMicros <= 0) return "plan";
+  if (!hasSkills(account, now)) return "plan";
   return undefined;
 }
 
@@ -34,12 +33,13 @@ type Query = Record<string, string | string[] | undefined>;
 
 /**
  * What an address into onboarding carries from step to step: where the person was going (`next`, a path on this site,
- * such as the sign-in they were approving) and, for the paywall, how a checkout started from Billing went, so the
- * paywall waits for that payment rather than asking them to choose again.
+ * such as the sign-in they were approving) and, for the paywall, how a checkout started from Billing went (a plan's,
+ * `subscription`, or the skills', `skills`), so the paywall waits for that payment rather than asking them to choose
+ * again.
  */
 const CARRIED: Record<OnboardingStep, readonly string[]> = {
   source: ["next"],
-  plan: ["next", "subscription", "status"],
+  plan: ["next", "subscription", "skills", "status"],
 };
 
 /** Where the person goes next: the page of the step they're still to take, or, once there's none, `next` or the dashboard. */

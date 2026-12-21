@@ -1,5 +1,6 @@
 "use server";
 
+import { skills } from "../../../lib/skills.ts";
 import { subscriptions } from "../../../lib/subscriptions.ts";
 
 import { isPlan } from "@rendr/core/account";
@@ -63,6 +64,31 @@ export async function manageSubscription(form: FormData): Promise<void> {
     } else throw new Error("Invalid selection");
   } catch {
     redirect(path + "&subscription=error");
+  }
+  redirect(destination);
+}
+
+/**
+ * Starts a checkout for the skills, bought once, from Billing: for an account whose plan or prepaid balance includes
+ * them now, to keep them for good. Dodo sends the person back to Billing, which says the skills appear once it confirms.
+ */
+export async function buySkills(): Promise<void> {
+  const user = await currentUser();
+  if (!user) redirect("/login?next=/dashboard");
+  const path = "/dashboard?tab=billing";
+  const store = accountStore();
+  const account = await store.account(user.id);
+  let destination: string;
+  try {
+    if (!user.email || !account) throw new Error("No account");
+    const url = new URL(path, await siteOrigin());
+    url.searchParams.set("skills", "pending");
+    const checkout = await skills(store).checkout({ id: user.id, email: user.email }, url.href);
+    // None: the account owns them already.
+    destination = checkout ?? path;
+    if (checkout) await track({ event: EVENTS.skillsCheckout, userId: user.id, properties: { from: "billing" } });
+  } catch {
+    redirect(path + "&skills=error");
   }
   redirect(destination);
 }

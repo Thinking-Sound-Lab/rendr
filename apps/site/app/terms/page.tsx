@@ -37,7 +37,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="December 16, 2026"
+      updated="December 21, 2026"
       contents={contents}
       summary={
         <p>
@@ -105,6 +105,11 @@ export default function TermsPage() {
             Upgrades charge the difference immediately and add the difference in credits. Existing prepaid dollars are kept separate.
             Where prepaid billing is available, top-ups range from {MIN_TOP_UP} to {MAX_TOP_UP}. Without a plan, GPU time and each new audio clip
             are charged to your prepaid balance in dollars, at the prices shown in Dashboard → Billing.
+          </li>
+          <li>
+            You can buy rendr&apos;s skills once, for $29 in US dollars before tax. That gives your account all of rendr&apos;s skills without a
+            plan. It doesn&apos;t pay for GPU time or rendr&apos;s narrator, which take a plan&apos;s credits. Every monthly plan includes the
+            skills while it lasts. If the payment is refunded in full, or while it&apos;s disputed, your account loses the skills it gave.
           </li>
           <li>
             Payments are processed by Dodo Payments, the merchant of record for these purchases, so its terms also apply to them. Tax is added at

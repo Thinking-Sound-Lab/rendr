@@ -43,6 +43,8 @@ export const EVENTS = {
   subscriptionUpgrade: "subscription upgrade requested",
   subscribed: "subscription paid",
   subscriptionChanged: "subscription status changed",
+  skillsCheckout: "skills checkout started",
+  skillsBought: "skills bought",
   topUpCheckout: "top-up checkout started",
   toppedUp: "topped up",
   machineStarted: "machine started",

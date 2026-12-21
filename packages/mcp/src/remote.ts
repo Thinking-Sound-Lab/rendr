@@ -7,7 +7,7 @@ import {
   ANIMATION_RESOURCES, SPECIALISTS, MACHINES, CloudError, readGuide, audioRequest,
   type Gpu, type MachineType, type AudioResult, type VoiceCatalog,
 } from "@rendr/core";
-import { audioRates, canStart, formatUsd, GPU_CREDITS, publicPlan, type Account } from "@rendr/core/account";
+import { audioRates, canStart, formatUsd, GPU_CREDITS, hasSkills, publicPlan, skillsNeeded, type Account } from "@rendr/core/account";
 import { registerProductionTools } from "./tools/production.ts";
 import { text, failure } from "./tools/result.ts";
 
@@ -55,9 +55,11 @@ function connection(ctx: RemoteContext) {
     description: "Read a workflow, a department brief or a bundled animation reference or script. Free.",
     inputSchema: { mode: z.enum(["animation", "gpu"]), department: z.enum(SPECIALISTS).optional(), resource: z.enum(ANIMATION_RESOURCES).optional() },
     annotations: read,
-  }, ({ mode, department, resource }) => report(() => ({
-    remote: instructions, guide: readGuide(mode, department, resource),
-  })));
+  }, ({ mode, department, resource }) => report(async () => {
+    // The animation workflow is what rendr's skills sell: bought once, or with a plan. The server refuses its records too.
+    if (mode === "animation" && !hasSkills(await ctx.account())) throw new CloudError("balance", skillsNeeded(ctx.billingUrl));
+    return { remote: instructions, guide: readGuide(mode, department, resource) };
+  }));
   // The same guides as commands (`/rendr:animation` in Claude Code), for people who connected by URL and have no skill
   // files. They take no arguments: Claude Code would pass only the first word typed after the command as one, and
   // without any the agent sees the whole request.
@@ -65,11 +67,13 @@ function connection(ctx: RemoteContext) {
     ["animation", "Make a 3D animation", "Make a finished 3D Short, story or explainer with Rendr. Type your idea after the command."],
     ["gpu", "Build or render in Blender", "Build a Blender scene or render it on Rendr's cloud GPUs. Type what you need after the command."],
   ] as const) {
-    server.registerPrompt(mode, { title, description }, () => ({
-      messages: [{ role: "user", content: { type: "text", text: [
-        "Follow this Rendr guide for the request typed with this command. If there isn't one, ask what to make.",
-        instructions, readGuide(mode),
-      ].join("\n\n") } }],
+    server.registerPrompt(mode, { title, description }, async () => ({
+      messages: [{ role: "user", content: { type: "text", text: mode === "animation" && !hasSkills(await ctx.account())
+        ? `Tell the user this, and make nothing: ${skillsNeeded(ctx.billingUrl)}`
+        : [
+          "Follow this Rendr guide for the request typed with this command. If there isn't one, ask what to make.",
+          instructions, readGuide(mode),
+        ].join("\n\n") } }],
     }));
   }
 
@@ -80,7 +84,7 @@ function connection(ctx: RemoteContext) {
     if (!account) throw new CloudError("sign-in", "Reconnect Rendr from your MCP settings.");
     const sub = account.subscription;
     return {
-      canStart: canStart(account), billing: ctx.billingUrl, defaultMachine: "g6.xlarge",
+      canStart: canStart(account), skills: hasSkills(account), billing: ctx.billingUrl, defaultMachine: "g6.xlarge",
       ...(sub ? { subscription: publicPlan(sub) } : {
         balance: formatUsd(account.balanceMicros),
         usdPerHour: Object.fromEntries(Object.entries(MACHINES).map(([key, spec]) => [key, spec.usdPerHour])),

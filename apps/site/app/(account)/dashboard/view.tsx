@@ -1,4 +1,4 @@
-import { formatPrice, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
+import { formatPrice, PLANS, planStands, PRICES, SKILLS, type Currency, type Subscription } from "@rendr/core/account";
 import { Plans } from "../../../components/plans";
 import { audioRates, formatAudioRates, formatUsd, type ApiKey } from "@rendr/core/account";
 import type { ReactNode } from "react";
@@ -9,7 +9,7 @@ import { SHORTS, STILLS } from "../../../components/renders.ts";
 import { SectionHead } from "../../../components/section-head";
 import { planOptions } from "../../../lib/plan-options.ts";
 import { previewPrompt, shortPrompt } from "../../../lib/prompt.ts";
-import { manageSubscription, revokeDevice, signOut } from "./actions.ts";
+import { buySkills, manageSubscription, revokeDevice, signOut } from "./actions.ts";
 import { Notice } from "./notice";
 import "./dashboard.css";
 
@@ -23,7 +23,11 @@ export interface DashboardProps {
   /** The prices to show this visitor: rupees in India, dollars elsewhere. Dodo charges by billing address. */
   currency: Currency;
   subscription?: Subscription;
+  /** Bought rendr's skills once: kept whatever the plan. */
+  ownsSkills: boolean;
   paymentNotice?: string;
+  /** How a skills checkout started from Billing went: "pending" or "error". */
+  skillsNotice?: string;
   credits: { kind: string; credits: number; at: number }[];
   /** What to paste into an agent (lib/prompt.ts), and the one line that installs the command by hand. */
   mcpUrl: string;
@@ -206,7 +210,7 @@ function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps,
   );
 }
 
-function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credits, paymentNotice }: DashboardProps) {
+function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credits, paymentNotice, ownsSkills, skillsNotice }: DashboardProps) {
   const expired = sub && sub.until <= Date.now();
   const { canChoose } = planOptions(sub);
   return (
@@ -227,6 +231,7 @@ function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credi
       </div>}
       {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. {sub ? "Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again." : `It pays for GPU time in dollars until you choose a plan. ${AUDIO_PRICES}`}</p>}
       <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} currency={currency} /></section>
+      <Skills ownsSkills={ownsSkills} subscription={sub} balanceMicros={balanceMicros} skillsNotice={skillsNotice} />
       {credits.length > 0 && <section className="console-section">
         <h2 className="console-h2">Recent credit activity</h2>
         <div className="price-panel"><table className="price-table console-table">
@@ -238,6 +243,29 @@ function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credi
         </table></div>
       </section>}
     </>
+  );
+}
+
+/** The skills, bought once: what this account has of them, and the checkout to keep them for good. */
+function Skills({ ownsSkills, subscription, balanceMicros, skillsNotice }: Pick<DashboardProps, "ownsSkills" | "subscription" | "balanceMicros" | "skillsNotice">) {
+  const price = formatPrice(SKILLS.amount);
+  const included = planStands(subscription) ? "Your plan includes rendr's skills." : balanceMicros > 0 ? "Your prepaid balance includes rendr's skills." : undefined;
+  return (
+    <section id="skills" className="console-section" aria-labelledby="skills-title">
+      <h2 className="console-h2" id="skills-title">rendr skills</h2>
+      {skillsNotice === "pending" && !ownsSkills && <p role="status">Your skills appear here once Dodo Payments confirms the payment. <a href="/dashboard?tab=billing#skills">Refresh billing</a></p>}
+      {skillsNotice === "error" && <p role="alert">We couldn’t start that checkout. Try again in a minute.</p>}
+      <div className="plan-summary">
+        <div>
+          {ownsSkills ? (
+            <p><b>Yours to keep.</b> You bought rendr&apos;s skills once: films build in your own Blender, with your own voice, whatever your plan. Cloud GPUs and rendr&apos;s narrator take a plan&apos;s credits.</p>
+          ) : (
+            <p>{included ? `${included} Buy them once for ${price} to keep them after it ends.` : `Buy rendr's skills once for ${price}: films build in your own Blender, with your own voice.`} USD before tax.</p>
+          )}
+        </div>
+        {!ownsSkills && <form action={buySkills}><button className="btn btn-small" type="submit">Buy the skills for {price}</button></form>}
+      </div>
+    </section>
   );
 }
 
@@ -305,7 +333,14 @@ export function DashboardView(props: DashboardProps) {
       <div className="console-body">
         <Sidebar tab={tab} />
         <main id="main" tabIndex={-1} className="console-main">
-          {!props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a></Notice>}
+          {!props.subscription && tab === "home" && (props.ownsSkills && props.balanceMicros <= 0 ? (
+            <Notice tone="info" title="rendr's skills are yours">
+              Build films in your own Blender, with your own voice. Cloud GPUs and rendr&apos;s narrator take a plan:{" "}
+              <a href="/dashboard?tab=billing">view plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a>
+            </Notice>
+          ) : (
+            <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a></Notice>
+          ))}
           {tab === "home" && <HomePage mcpUrl={props.mcpUrl} name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
           {tab === "billing" && <SubscriptionBilling {...props} />}
           {tab === "devices" && <DevicesPage devices={props.devices} />}

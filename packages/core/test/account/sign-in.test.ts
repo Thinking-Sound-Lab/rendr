@@ -70,7 +70,7 @@ test("without a browser, login returns the link at once; once approved, the next
   assert.match(saved.token, /^rendr_/);
 
   const audioRates = { unit: "USD", narrationPer600Characters: 0.1, effectPer5Seconds: 0.02, musicPer30Seconds: 0.12 };
-  const empty = { email: MIA.email, balanceMicros: 0, balance: "$0.00", audioRates, canStart: false, minimumToStart: "$10.00", topUpUrl: `${SITE}/dashboard` };
+  const empty = { email: MIA.email, balanceMicros: 0, skills: false, balance: "$0.00", audioRates, canStart: false, minimumToStart: "$10.00", topUpUrl: `${SITE}/dashboard` };
   assert.deepEqual(await account.whoami(), empty);
   const third = await account.login({ waitMs: 90_000 });
   assert.equal(third.status === "signed-in" && third.already, true);
@@ -78,9 +78,10 @@ test("without a browser, login returns the link at once; once approved, the next
   // The server decides whether rendr would start a GPU machine: from $10.00 up.
   const mia = services.store.accounts.get(MIA.id)!;
   mia.balanceMicros = 9_999_999;
-  assert.deepEqual(await account.whoami(), { ...empty, balanceMicros: 9_999_999, balance: "$9.99" });
+  // A prepaid balance from before plans includes the skills.
+  assert.deepEqual(await account.whoami(), { ...empty, balanceMicros: 9_999_999, balance: "$9.99", skills: true });
   mia.balanceMicros = 10_000_000;
-  assert.deepEqual(await account.whoami(), { ...empty, balanceMicros: 10_000_000, balance: "$10.00", canStart: true });
+  assert.deepEqual(await account.whoami(), { ...empty, balanceMicros: 10_000_000, balance: "$10.00", canStart: true, skills: true });
 });
 
 test("with a browser, login waits for the approval and polls at the server's pace", async () => {

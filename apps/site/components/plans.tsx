@@ -93,7 +93,6 @@ export function SkillsOffer() {
           <ul className="plan-gives">
             <Gives icon="skills"><b>All of Rendr&apos;s skills</b>, yours to keep</Gives>
             <Gives icon="shorts">Build films in your own Blender, with your own voice</Gives>
-            <Gives icon="gpus">Cloud GPUs and Rendr&apos;s narrator take a plan</Gives>
           </ul>
         </div>
         <a className="btn" href="/dashboard?tab=billing#skills">Get the skills</a>

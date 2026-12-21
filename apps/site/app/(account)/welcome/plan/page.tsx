@@ -143,10 +143,6 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
                     <Icon name="check" />
                     <span>Build films in your own Blender, with your own voice</span>
                   </li>
-                  <li>
-                    <Icon name="check" />
-                    <span>Cloud GPUs and rendr&apos;s narrator take a plan</span>
-                  </li>
                 </ul>
               </div>
               <form action={chooseSkills}>

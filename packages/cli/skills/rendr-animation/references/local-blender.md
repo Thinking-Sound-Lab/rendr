@@ -43,12 +43,13 @@ These scripts run with the user's own permissions on their computer. Run only sc
 
 Shell tools stop a command after a few minutes. Before a render:
 
-- Time one full-quality `still` of the heaviest frame.
+- Time the heaviest frame at full quality with `render`, alone and in a folder of its own, such as `render SCENE --frames 72-72 --out 07_qa/timing-v003`. A rerun skips frames already in its folder, and `still` caps Cycles' samples, so neither times it. The summary says how long the frame took.
 - Multiply by the frame count and tell the user how long the render will take. Their computer is busy and warm meanwhile and must not sleep.
 - For a short render, run frame ranges that each finish inside the shell's limit, such as `--frames 1-24`, then `25-48`.
-- For a long render, start it in the background with `--log`. Check the frames folder and the log until the summary line appears. Leave the user's other programs alone.
+- For a long render, start it in the background with `--log`. The log gets Blender's output as it happens, then the helper's own last line. Check the frames folder and the log until a line starting `Rendered` or `Stopped` appears. Leave the user's other programs alone.
+- To stop a render, stop the helper's process. Its Blender stops with it.
 
-Never assume a render finished. The last line says `Rendered N of M frames`, and the exit code is 0 only when every frame is there. Inspect frames from each shot before Post-Production.
+Never assume a render finished. The last line says `Rendered N of M frames` and how long the frames rendered took, and the exit code is 0 only when every frame is there. Inspect frames from each shot before Post-Production.
 
 ## Moving between the computer and the cloud
 

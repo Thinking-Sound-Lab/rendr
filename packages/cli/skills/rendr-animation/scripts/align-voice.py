@@ -66,26 +66,50 @@ def alike(a, b):
     return SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
-def pair(script, heard):
-    """Where two runs of words differ, pair the words that are spelled alike ("turn" heard as "tern"), in order,
-    pairing as much alike as possible."""
+def joined(script, heard, i, j):
+    """Where the runs of words from script[i] and heard[j] spell the same once joined, split differently ("It's" heard
+    as "It" and "'s", "every one" heard as "everyone"), the ends of both runs; otherwise None."""
+    said, spoken, i2, j2 = script[i], heard[j], i + 1, j + 1
+    while said != spoken:
+        if spoken.startswith(said) and i2 < len(script):
+            said, i2 = said + script[i2], i2 + 1
+        elif said.startswith(spoken) and j2 < len(heard):
+            spoken, j2 = spoken + heard[j2], j2 + 1
+        else:
+            return None
+    return (i2, j2) if i2 - i + j2 - j > 2 else None
+
+
+def anchors(script, heard):
+    """Where two runs of words differ, the script words to time by heard words, in order, as (i, i2, j, j2): runs that
+    spell the same once joined, which keep the whole time they were spoken, and words spelled alike ("turn" heard as
+    "tern"), keeping as many words as alike as possible."""
     n, m = len(script), len(heard)
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    # From each place: an anchor and where it ends (four numbers), or where skipping a script or heard word leads (two).
+    step = [[None] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
+            options = []
+            ends = joined(script, heard, i, j)
+            if ends:
+                # Each script word in the run counts as heard as written.
+                options.append((ends[0] - i + best[ends[0]][ends[1]], (i, ends[0], j, ends[1])))
             score = alike(script[i], heard[j])
-            best[i][j] = max(best[i + 1][j], best[i][j + 1], score + best[i + 1][j + 1] if score >= 0.5 else 0)
-    pairs, i, j = [], 0, 0
+            if score >= 0.5:
+                options.append((score + best[i + 1][j + 1], (i, i + 1, j, j + 1)))
+            options += [(best[i + 1][j], (i + 1, j)), (best[i][j + 1], (i, j + 1))]
+            # The first of the best: a joined run, then a pair, then skipping a script word, then a heard one.
+            best[i][j], step[i][j] = max(options, key=lambda option: option[0])
+    found, i, j = [], 0, 0
     while i < n and j < m:
-        score = alike(script[i], heard[j])
-        if score >= 0.5 and best[i][j] == score + best[i + 1][j + 1]:
-            pairs.append((i, j))
-            i, j = i + 1, j + 1
-        elif best[i][j] == best[i + 1][j]:
-            i += 1
+        move = step[i][j]
+        if len(move) == 4:
+            found.append(move)
+            i, j = move[1], move[3]
         else:
-            j += 1
-    return pairs
+            i, j = move
+    return found
 
 
 def align(tokens, recognized):
@@ -101,13 +125,17 @@ def align(tokens, recognized):
             for offset in range(i2 - i1):
                 times[i1 + offset] = recognized[j1 + offset][1:]
             continue
-        # Between words heard alike, script words facing other heard words take those words' time ("twenty" heard
-        # as "20"); heard words facing none are extra; script words facing none are placed below.
-        bounds = [(-1, -1), *pair(script[i1:i2], heard[j1:j2]), (i2 - i1, j2 - j1)]
-        for (a, b), (c, d) in zip(bounds, bounds[1:]):
-            if c < i2 - i1:
-                times[i1 + c] = recognized[j1 + d][1:]
-            said, other = range(i1 + a + 1, i1 + c), range(j1 + b + 1, j1 + d)
+        # Script words take the time of the heard words they're anchored to, shared by letters when several were heard
+        # as one. Between anchors, script words facing other heard words take those words' time ("twenty" heard as
+        # "20"); heard words facing none are extra; script words facing none are placed below.
+        n, m = i2 - i1, j2 - j1
+        bounds = [(0, 0, 0, 0), *anchors(script[i1:i2], heard[j1:j2]), (n, n, m, m)]
+        for (_, a, _, b), (c, c2, d, d2) in zip(bounds, bounds[1:]):
+            if c2 > c:
+                spread(times, weights, i1 + c, i1 + c2, recognized[j1 + d][1], recognized[j1 + d2 - 1][2])
+                if c2 - c + d2 - d > 2:
+                    exact.update(range(i1 + c, i1 + c2))
+            said, other = range(i1 + a, i1 + c), range(j1 + b, j1 + d)
             if said and other:
                 spread(times, weights, said.start, said.stop, recognized[other.start][1], recognized[other.stop - 1][2])
             elif other:

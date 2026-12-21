@@ -9,22 +9,30 @@ while Blender runs.
   exec SCENE --script S [--out NEW]       run bpy script S on the scene, then save it (to NEW if given)
   exec SCENE --script S --no-save         run a check that changes nothing, such as validate-scene.py
   still SCENE --out PNG [--frame N]       render one frame, Cycles at most 128 samples. The scene is not changed
-  render SCENE --out DIR [--frames A-B]   render frames into DIR as the cloud names them, skipping frames already there
+  render SCENE --out DIR [--frames A-B]   render frames into DIR as the cloud names them, skipping frames already there,
+                                          and say how long each took at the scene's full quality
 
-Exit 0 done, 1 failed, 2 wrong usage. Blender's full output goes to --log when given."""
+Exit 0 done, 1 failed, 2 wrong usage. With --log, Blender's full output and the step's last line go to that file.
+Stopping the helper (Ctrl-C, or SIGTERM to its process) stops its Blender too."""
 
 import argparse
 import glob
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 
 MAC_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 PREVIEW_SAMPLES = 128
+# Blender's line after each frame it saves: "Time: 00:12.34 (Saving: 00:00.05)", hours first past an hour.
+FRAME_TIME = re.compile(r"^\s*Time: (?:(\d+):)?(\d+):(\d+(?:\.\d+)?)")
+# What stops the helper from outside: a shell tool's timeout or an agent's kill sends SIGTERM, a closed terminal SIGHUP.
+STOP_SIGNALS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
 
 # Shared by the steps that render: use the computer's GPU when Cycles finds one, and name files the scene uses that
 # aren't on this computer, since they render pink or not at all. Factory settings start with no GPU chosen.
@@ -161,6 +169,7 @@ bpy.ops.render.render(animation=True)
 
 CHECK = COMMON + r'''
 import addon_utils
+render.engine = "CYCLES"  # The factory scene uses Eevee, which use_gpu leaves alone; this asks Cycles.
 use_gpu()
 mpfb = any("mpfb" in module.__name__ for module in addon_utils.modules())
 print("RENDR_LOCAL_CHECK " + json.dumps({"version": bpy.app.version_string, "mpfb": mpfb}), flush=True)
@@ -186,9 +195,40 @@ def find_blender():
                      "from blender.org or set RENDR_BLENDER to its executable, or build the film in rendr's cloud.")
 
 
-def blender(blend, code, args=(), env=None, log=None, quiet=()):
+def say(text, log=None, error=False):
+    """The step's last line: printed, and added to the log, which an agent watches while a render runs unattended."""
+    print(text, file=sys.stderr if error else sys.stdout, flush=True)
+    if log:
+        with open(log, "a", encoding="utf-8") as file:
+            file.write(text + "\n")
+
+
+def stop_on_signals():
+    """Makes SIGTERM and SIGHUP stop the helper as Ctrl-C does, so the Blender it started stops with it."""
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, interrupt)
+
+
+def stop(process):
+    """Stops Blender and waits until it has, so nothing keeps the computer busy once the helper ends."""
+    for signum in (signal.SIGINT, *STOP_SIGNALS):
+        signal.signal(signum, signal.SIG_IGN)
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def blender(blend, code, args=(), env=None, log=None, quiet=(), times=None):
     """Runs one headless Blender with the given Python. Prints what matters, not each render sample. Returns its
-    exit code and the RENDR_LOCAL_ lines it printed; a script's own lines, such as RENDR_SCENE_CHECK, are shown."""
+    exit code and the RENDR_LOCAL_ lines it printed; a script's own lines, such as RENDR_SCENE_CHECK, are shown.
+    Each saved frame's time in seconds goes into `times`, when given."""
     with tempfile.TemporaryDirectory(prefix="rendr-blender-") as folder:
         script = os.path.join(folder, "step.py")
         Path(script).write_text(code, encoding="utf-8")
@@ -198,8 +238,9 @@ def blender(blend, code, args=(), env=None, log=None, quiet=()):
         command += ["--python-exit-code", "3", "--python", script]
         if args:
             command += ["--", *map(str, args)]
-        marks, tail = {}, []
-        log_file = open(log, "a", encoding="utf-8") if log else None
+        marks, tail, process = {}, [], None
+        # Line by line, so an agent watching the log of a render running unattended sees it as it happens.
+        log_file = open(log, "a", encoding="utf-8", buffering=1) if log else None
         try:
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                        errors="replace", env={**os.environ, **(env or {})})
@@ -212,14 +253,19 @@ def blender(blend, code, args=(), env=None, log=None, quiet=()):
                     marks[name] = value
                     continue
                 tail = (tail + [line])[-40:]
+                timed = FRAME_TIME.match(line) if times is not None else None
+                if timed:
+                    hours, minutes, seconds = timed.groups()
+                    times.append(int(hours or 0) * 3600 + int(minutes) * 60 + float(seconds))
                 # Render progress and Blender's banner are noise for an agent; everything else is shown.
                 if line and not line.startswith(("Fra:", "Blender ", "Read blend:", "Read prefs:", "Blender quit",
                                                  *quiet)):
                     print(line, flush=True)
             code = process.wait()
         except KeyboardInterrupt:
-            process.terminate()
-            process.wait()
+            stop(process)
+            if log_file:
+                log_file.write("Stopped. Run the same command again to carry on.\n")
             raise SystemExit("Stopped. Run the same command again to carry on.")
         finally:
             if log_file:
@@ -245,9 +291,19 @@ def frame_range(value):
     return first, last
 
 
-def failed(code, what):
-    print(f"{what} failed (Blender exited {code}). The lines above say why.", file=sys.stderr)
+def failed(code, what, log=None):
+    say(f"{what} failed (Blender exited {code}). The lines above say why.", log, error=True)
     return 1
+
+
+def took(times):
+    """How long the frames rendered this time took, for estimating the rest, or nothing when none rendered."""
+    if not times:
+        return ""
+    if len(times) == 1:
+        return f" The frame took {times[0]:.1f} s."
+    average = sum(times) / len(times)
+    return f" The {len(times)} frames rendered now took {average:.1f} s each on average, {max(times):.1f} s at most."
 
 
 def main():
@@ -274,6 +330,7 @@ def main():
         step.add_argument("--log", help="Append Blender's full output to this file")
     args = parser.parse_args()
     log = getattr(args, "log", None)
+    stop_on_signals()
 
     if args.step == "check":
         code, marks = blender(None, CHECK)
@@ -293,8 +350,8 @@ def main():
         scene.parent.mkdir(parents=True, exist_ok=True)
         code, marks = blender(None, SAVE, env={"RENDR_SAVE": str(scene)}, log=log)
         if code or "RENDR_LOCAL_SAVED" not in marks:
-            return failed(code, "init")
-        print(f"Saved {scene}")
+            return failed(code, "init", log)
+        say(f"Saved {scene}", log)
         return 0
 
     if args.step == "exec":
@@ -310,10 +367,10 @@ def main():
         env = {"RENDR_SCRIPT": str(script), "RENDR_SAVE": str(out) if out else ""}
         code, marks = blender(scene, EXEC, env=env, log=log)
         if code:
-            print(f"The script failed (Blender exited {code}), so the scene wasn't saved. The lines above say why.",
-                  file=sys.stderr)
+            say(f"The script failed (Blender exited {code}), so the scene wasn't saved. The lines above say why.", log,
+                error=True)
             return 1
-        print(f"Saved {out}" if out else "Ran the script. The scene wasn't saved.")
+        say(f"Saved {out}" if out else "Ran the script. The scene wasn't saved.", log)
         return 0
 
     if args.step == "still":
@@ -325,8 +382,8 @@ def main():
         frame = "-" if args.frame is None else args.frame
         code, marks = blender(scene, STILL, [out, frame, PREVIEW_SAMPLES], log=log)
         if code or not out.is_file():
-            return failed(code, "The preview")
-        print(f"Preview: {out}")
+            return failed(code, "The preview", log)
+        say(f"Preview: {out}", log)
         return 0
 
     scene = scene_path(args.scene)
@@ -337,18 +394,19 @@ def main():
     for leftover in folder.iterdir():
         if leftover.is_file() and leftover.stat().st_size == 0:
             leftover.unlink()
-    # A long render would print two lines a frame; the summary below counts them instead.
+    # A long render would print two lines a frame; the summary below counts them instead, and says how long they took.
+    times = []
     code, marks = blender(scene, RENDER, [folder, first, last], log=log,
-                          quiet=("Saved:", "Time:", "skipping existing frame"))
+                          quiet=("Saved:", "Time:", "skipping existing frame"), times=times)
     expected = json.loads(marks.get("RENDR_LOCAL_EXPECT", "[]"))
     done = [path for path in expected if os.path.isfile(path) and os.path.getsize(path) > 0]
     missing = [os.path.basename(path) for path in expected if path not in done]
     if code or not expected or missing:
         names = ", ".join(missing[:10]) + (f" and {len(missing) - 10} more" if len(missing) > 10 else "")
-        print(f"Rendered {len(done)} of {len(expected)} frames in {folder}." + (f" Missing: {names}." if missing else ""),
-              file=sys.stderr)
-        return failed(code, "The render") if code else 1
-    print(f"Rendered {len(done)} of {len(expected)} frames in {folder}")
+        say(f"Rendered {len(done)} of {len(expected)} frames in {folder}." + (f" Missing: {names}." if missing else "")
+            + took(times), log, error=True)
+        return failed(code, "The render", log) if code else 1
+    say(f"Rendered {len(done)} of {len(expected)} frames in {folder}." + took(times), log)
     return 0
 
 

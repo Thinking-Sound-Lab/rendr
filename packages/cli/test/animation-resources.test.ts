@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { ANIMATION_RESOURCES, findBlender, readGuide } from "@rendr/core";
 import { audioRates } from "@rendr/core/account";
@@ -190,6 +191,16 @@ test("a user's own recording is timed with the script's words, which cue-sheet.p
   assert.deepEqual(JSON.parse(readFileSync(words, "utf8")).map((word: { start: number; end: number }) => [word.start, word.end]),
     [[0.5, 0.6], [0.6, 0.9], [0.9, 1.2], [1.2, 1.385], [1.385, 1.6]]);
   assert.equal(python([join(skill, "scripts/cue-sheet.py"), "--fps", "24", "--frames", "48", "--words", words, "--transcript", spoken]).status, 0);
+
+  // Words split differently keep the whole time they were spoken: "It's" heard as two, "every one" heard as one.
+  writeFileSync(spoken, "It's quiet, and every one left.");
+  writeFileSync(heard, JSON.stringify([["It", 0.1, 0.2], ["'s", 0.2, 0.3], ["quiet,", 0.4, 0.8], ["and", 0.9, 1],
+    ["everyone", 1, 1.6], ["left.", 1.6, 2]]));
+  const split = python([join(skill, "scripts/align-voice.py"), "--recognized", heard, "--transcript", spoken, "--out", words]);
+  assert.equal(split.status, 0, split.stderr);
+  assert.match(split.stderr, /6 heard as written\.$/m, "nothing reported as missing or extra");
+  assert.deepEqual(JSON.parse(readFileSync(words, "utf8")).map((word: { start: number; end: number }) => [word.start, word.end]),
+    [[0.1, 0.3], [0.4, 0.8], [0.9, 1], [1, 1.375], [1.375, 1.6], [1.6, 2]]);
 });
 
 test("local Blender says what to do when this computer has none", { skip }, () => {
@@ -224,6 +235,10 @@ print("built the shot")
   const broken = join(root, "broken.py");
   writeFileSync(broken, "import bpy\nbpy.context.scene.frame_end = 99\nraise RuntimeError('broken on purpose')\n");
 
+  // The factory scene uses Eevee: the check asks Cycles all the same.
+  const checked = local("check");
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.match(checked.stdout, /Cycles renders on: (OPTIX|CUDA|METAL|HIP|ONEAPI)|Cycles found no GPU/);
   assert.equal(local("init", scene).status, 0);
   assert.equal(local("init", scene).status, 1, "init never overwrites a scene");
   const built = local("exec", scene, "--script", shot, "--out", next);
@@ -244,9 +259,12 @@ print("built the shot")
   assert.deepEqual([...readFileSync(png).subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
   const frames = join(root, "frames");
-  const rendered = local("render", next, "--frames", "1-4", "--out", frames);
+  const log = join(root, "render.log");
+  const rendered = local("render", next, "--frames", "1-4", "--out", frames, "--log", log);
   assert.equal(rendered.status, 0, rendered.stdout + rendered.stderr);
-  assert.match(rendered.stdout, /Rendered 4 of 4 frames/);
+  assert.match(rendered.stdout, /Rendered 4 of 4 frames in .*\. The 4 frames rendered now took [\d.]+ s each on average/);
+  // An agent watching a render in the background reads the log: its last line is the summary.
+  assert.match(readFileSync(log, "utf8"), /\nRendered 4 of 4 frames in [^\n]*\n$/);
   assert.deepEqual(readdirSync(frames).sort(), ["0001.png", "0002.png", "0003.png", "0004.png"]);
   // A stopped render leaves a missing frame and an empty placeholder; the same command renders just those.
   rmSync(join(frames, "0004.png"));
@@ -256,4 +274,37 @@ print("built the shot")
   assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
   assert.ok(readFileSync(join(frames, "0003.png")).length > 0 && readFileSync(join(frames, "0004.png")).length > 0);
   assert.deepEqual(readFileSync(join(frames, "0001.png")), kept);
+});
+
+test("stopping the local Blender helper stops its Blender, and the log says so", {
+  skip: skip || (process.platform === "win32" ? "No SIGTERM on Windows" : false),
+}, async (t) => {
+  const blender = findBlender();
+  if (spawnSync(blender, ["--version"]).status !== 0) return t.skip("Blender unavailable");
+  const root = mkdtempSync(join(tmpdir(), "rendr-local-stop-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = { ...process.env, RENDR_BLENDER: blender };
+  const helper = join(skill, "scripts/local-blender.py");
+  const scene = join(root, "slow.blend");
+  const slow = join(root, "slow.py");
+  writeFileSync(slow, `import bpy
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 4096
+scene.cycles.use_adaptive_sampling = False
+scene.render.resolution_x, scene.render.resolution_y = 320, 240
+scene.frame_start, scene.frame_end = 1, 50
+`);
+  assert.equal(spawnSync("python3", ["-B", helper, "init", scene], { env }).status, 0);
+  assert.equal(spawnSync("python3", ["-B", helper, "exec", scene, "--script", slow], { env }).status, 0);
+  const log = join(root, "render.log");
+  const render = spawn("python3", ["-B", helper, "render", scene, "--out", join(root, "frames"), "--log", log],
+    { env, stdio: "ignore" });
+  const exited = new Promise<number | null>((resolve) => render.on("exit", resolve));
+  for (let wait = 0; wait < 240 && !(existsSync(log) && /^Fra:/m.test(readFileSync(log, "utf8"))); wait++) await delay(250);
+  // As a shell tool's timeout or an agent's kill does: SIGTERM to the helper alone, not to Blender.
+  render.kill("SIGTERM");
+  assert.equal(await exited, 1);
+  assert.match(readFileSync(log, "utf8"), /\nStopped\. Run the same command again to carry on\.\n$/);
+  assert.equal(spawnSync("pgrep", ["-f", scene]).status, 1, "no Blender is left rendering the scene");
 });

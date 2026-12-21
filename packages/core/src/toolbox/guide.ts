@@ -13,6 +13,7 @@ export const ANIMATION_RESOURCES = [
   "references/animation-principles.md",
   "references/sound-design.md",
   "references/edit-and-delivery.md",
+  "references/local-blender.md",
   "scripts/prepare-human.py",
   "scripts/build-human.py",
   "scripts/camera-take.py",
@@ -21,6 +22,8 @@ export const ANIMATION_RESOURCES = [
   "scripts/validate-scene.py",
   "scripts/render-preview.py",
   "scripts/verify-export.py",
+  "scripts/local-blender.py",
+  "scripts/align-voice.py",
 ] as const;
 
 type AnimationResource = (typeof ANIMATION_RESOURCES)[number];

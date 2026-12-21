@@ -22,7 +22,7 @@ Preserve the approved key direction and time of day. Separate important surfaces
 | Last frame | End pose, next cut, lighting and room for captions |
 | Playback | Camera acceleration, drift, strobing, texture flicker and cut rhythm |
 
-Use project_preview or the [preview helper](../scripts/render-preview.py) for individual frames. Obtain approval for paid work. Use an authorized short frame render for playback. Check the actual downloaded files. Give the director the scene and camera names, shot range, measured lens and focus settings, preview paths and remaining risks. Wait for review before the next shot.
+Use project_preview or the [preview helper](../scripts/render-preview.py) for individual frames, or `local-blender.py still` when the setup says `blender=local`. Obtain approval for paid work. Use an authorized short frame render for playback. Check the actual downloaded files. Give the director the scene and camera names, shot range, measured lens and focus settings, preview paths and remaining risks. Wait for review before the next shot.
 
 ## Choreograph the transition before adding a cut
 
@@ -32,7 +32,7 @@ On a vertical canvas, compose faces from eye height or a motivated three-quarter
 
 ## Bake a shot in Blender
 
-Read [camera-take.py](../scripts/camera-take.py) and append a call with the approved controls to the same script sent through project_exec. Use a versioned scene. A key contains the absolute Blender frame, camera position, world aim point, focal length in millimetres and roll in degrees. Replace the example coordinates with measurements from the evaluated set.
+Read [camera-take.py](../scripts/camera-take.py) and append a call with the approved controls to the same script sent through project_exec, or through `local-blender.py exec` on the user's computer. Use a versioned scene. A key contains the absolute Blender frame, camera position, world aim point, focal length in millimetres and roll in degrees. Replace the example coordinates with measurements from the evaluated set.
 
 ```python
 bake_take("Key reveal v1", [

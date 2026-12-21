@@ -211,7 +211,12 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release
   workflow (`apps/site/vercel.json` turns Vercel's own deploys of it off), and the footer shows the release.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
-  command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
+  command, guided by `skill/SKILL.md` (keep it in step with the commands). `skills/rendr-animation` asks first
+  whose voice the film uses and where Blender runs. Rendr's narrator and cloud are the default. The user's own
+  recording is timed on their computer (`scripts/align-voice.py`). Their own Blender runs each step as a project machine
+  would: fresh, headless, with factory settings and scripts off (`scripts/local-blender.py`,
+  `references/local-blender.md`). The skill's Blender scripts run on both, so they must work on a user's older Blender
+  as well as the cloud's. `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
   Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
   2 wrong usage. Waits stop at 90 s, before agents' shell tools give up; longer work takes `--no-wait`.
@@ -232,7 +237,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
     routes each chat to one of them. Both convert their events into the `ChatItem`/`ChatEvent`
     shapes in `src/shared/api.ts`, so the UI never sees provider-specific events. Both get the toolbox's
     skills and `instructions.ts`, which says, among other things, that Blender animations render in the cloud,
-    never on the Mac (Remotion and HyperFrames render on the Mac for now).
+    not on the Mac, unless the user chose their own computer for a rendr-animation film (Remotion and HyperFrames
+    render on the Mac for now).
     - `accounts.ts`: each agent's accounts, as T3 Code has them. Beyond the usual sign-in, an account keeps
       its sign-in in its own folder in `~/.rendr/accounts` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), and the
       manager runs one backend per account. A Codex account's folder links everything in `~/.codex` but

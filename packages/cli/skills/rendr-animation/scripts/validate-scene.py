@@ -24,7 +24,9 @@ def inspect():
         warnings.append("Render border is enabled. Inspect the full delivery frame.")
     if render.resolution_percentage != 100:
         warnings.append("Resolution scaling is active. Check delivery dimensions.")
-    if render.use_sequencer and scene.sequence_editor and scene.sequence_editor.strips:
+    editor = scene.sequence_editor
+    # Blender 4.4 renamed sequences to strips; a user's own Blender may be older than the cloud's.
+    if render.use_sequencer and editor and (editor.strips if hasattr(editor, "strips") else editor.sequences):
         warnings.append("Check that the sequencer produces the intended shot.")
 
     cameras = sorted((m.frame, m.camera.name) for m in scene.timeline_markers if m.camera)

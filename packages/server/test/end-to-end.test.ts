@@ -547,7 +547,7 @@ test("overlapping binary replacements subtract the original file only once", asy
   assert.equal(await cloud.storage.size(`projects/${MIA}/p-test/files/image`), 2);
 });
 
-test("over remote MCP, the animation guide, its command and a production need rendr's skills; the GPU guide doesn't", async () => {
+test("over remote MCP, the animation guide and a production need rendr's skills; the GPU guide doesn't", async () => {
   const { server, store } = await world(0);
   const token = "rma_" + randomBytes(32).toString("base64url");
   Object.assign(store, { async mcpConnection(hash: string) {
@@ -562,14 +562,12 @@ test("over remote MCP, the animation guide, its command and a production need re
   const guide = await call("rendr_guide", { mode: "animation" });
   assert.equal(guide.isError, true);
   assert.match(guide.content[0].text, skills);
-  assert.match((await post("prompts/get", { name: "animation" })).result.messages[0].content.text, skills);
   assert.equal((await call("production_start", { prompt: "A clock ticks", humans: false, narration: false, sound: false })).isError, true);
   assert.equal((await call("rendr_guide", { mode: "gpu" })).isError, undefined);
   assert.equal(JSON.parse((await call("account_status")).content[0].text).skills, false);
 
   store.accounts.get(MIA)!.ownsSkills = true;
   assert.equal((await call("rendr_guide", { mode: "animation" })).isError, undefined);
-  assert.doesNotMatch((await post("prompts/get", { name: "animation" })).result.messages[0].content.text, skills);
   assert.equal((await call("production_start", { prompt: "A clock ticks", humans: false, narration: false, sound: false })).isError, undefined);
   assert.equal(JSON.parse((await call("account_status")).content[0].text).skills, true);
 });
@@ -611,14 +609,9 @@ test("remote MCP has no local filesystem tools, scopes storage and authenticates
   assert.equal(prepaid.canStart, true);
   assert.deepEqual([prepaid.usdPerHour["g6.xlarge"], prepaid.audioRates.unit, prepaid.audioRates.narrationPer600Characters], [1.39, "USD", 0.1]);
   assert.ok((await call("rendr_guide", { mode: "animation", resource: "scripts/camera-take.py" })).guide.includes("bake_take"));
-  const { prompts } = (await (await post("prompts/list")).json()).result;
-  assert.deepEqual(prompts.map((p: { name: string; arguments?: unknown[] }) => [p.name, p.arguments?.length ?? 0]), [["animation", 0], ["gpu", 0]]);
-  for (const mode of ["animation", "gpu"]) {
-    const { messages } = (await (await post("prompts/get", { name: mode })).json()).result;
-    assert.equal(messages.length, 1);
-    const { guide } = await call("rendr_guide", { mode });
-    assert.ok(messages[0].content.text.endsWith(guide), "the command carries the whole guide, so it doesn't depend on the agent reading it");
-  }
+  // No slash commands: a chat reads the guides through rendr_guide, and Claude Code and Codex have the skill files.
+  assert.ok((await (await post("prompts/list")).json()).error, "no prompts are offered");
+  for (const mode of ["animation", "gpu"]) assert.ok((await call("rendr_guide", { mode })).guide.length > 0, mode);
   await call("project_init", {}, true);
   assert.equal(cloud.launches.length, 0);
   const brief = { prompt: "A clock ticks", humans: false, narration: false, sound: false };

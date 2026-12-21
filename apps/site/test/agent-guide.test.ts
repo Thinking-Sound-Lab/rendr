@@ -14,7 +14,7 @@ test("the guide describes remote and local workflows for this deployment", () =>
   for (const command of ["account_status", "rendr_guide", "production_start", "project_plan", "project_stop", "download_file", "rendr check scene.blend"]) {
     assert.ok(text.includes(command), command);
   }
-  for (const command of ["/rendr:animation", "/rendr:gpu"]) assert.ok(text.includes(command), command);
+  assert.doesNotMatch(text, /\/rendr:(animation|gpu)/, "the remote MCP server offers no slash commands");
   assert.match(text, /explicit approval/);
   assert.doesNotMatch(text, /undefined|localhost|\/rendr-(animation|gpu)/);
 });

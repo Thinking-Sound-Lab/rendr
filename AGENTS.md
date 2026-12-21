@@ -230,8 +230,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `CLI_TARGETS` (`account/targets.ts`), which the build, the release and the website's installer share.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
-  and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no
-  skill files.
+  and the rendr-animation and rendr-gpu skills through `rendr_guide`, since a connection brings no skill files. It offers
+  no MCP prompts (slash commands): Claude Code and Codex have the skill files, and a chat reads the guides as a tool.
 - `apps/desktop`: Electron app (electron-vite, React, react-markdown).
   - `src/main/chat`: the chat backends. `claude.ts` drives Claude through the Claude Agent SDK,
     `codex.ts` drives `codex app-server` (newline-delimited JSON-RPC over stdio), and `manager.ts`
@@ -294,8 +294,8 @@ stay in step.
   back. They don't pay for GPU time or rendr's narrator: with the skills alone, a film builds in the user's own Blender with
   their own voice. Every plan includes them while it stands (`planStands`), and so does a prepaid balance from before plans.
   The skill files ship with the command and the app, so what enforces the purchase is the GPU server: it records a film's
-  production (`projects/productions/`) only for an account with the skills, and the remote MCP's animation guide and
-  command need them too.
+  production (`projects/productions/`) only for an account with the skills, and the remote MCP's animation guide needs
+  them too.
 - Monthly plans are in US dollars, except in India, where they're in rupees for fewer credits (`PRICES` in
   `account/subscriptions.ts`, the same as `plan_price` in `*_rupee_plans.sql`; margins in `docs/india-pricing.md`).
   Each plan is one Dodo product with a localized price for India (pricing mode `by_country`, set from `PRICES` by

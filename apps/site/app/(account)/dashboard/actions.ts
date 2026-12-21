@@ -9,7 +9,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { accountServices, accountStore } from "../../../lib/accounts";
-import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { rememberCheckout } from "../../../lib/checkout-next.ts";
+import { checkoutReturn, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site";
 import { createClient } from "../../../lib/supabase/server";
@@ -56,10 +57,16 @@ export async function manageSubscription(form: FormData): Promise<void> {
         destination = url.href;
       } else {
         if (form.has("from")) throw new Error("Reload billing");
-        const checkout = await billing.checkout({ id: user.id, email: user.email }, target, url.href);
+        // Back through the paywall, which goes on to the checkout chosen last: this one may be handed out again there.
+        const pending = path + "&subscription=pending";
+        const checkout = await billing.checkout({ id: user.id, email: user.email }, target,
+          new URL(checkoutReturn("subscription", pending), url).href);
         destination = checkout ?? path + "&subscription=busy";
         // Another plan's checkout still open (busy) didn't start one.
-        if (checkout) await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan: target } });
+        if (checkout) {
+          await rememberCheckout(pending);
+          await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan: target } });
+        }
       }
     } else throw new Error("Invalid selection");
   } catch {
@@ -70,7 +77,8 @@ export async function manageSubscription(form: FormData): Promise<void> {
 
 /**
  * Starts a checkout for the skills, bought once, from Billing: for an account whose plan or prepaid balance includes
- * them now, to keep them for good. Dodo sends the person back to Billing, which says the skills appear once it confirms.
+ * them now, to keep them for good. Dodo sends the person back through the paywall to Billing, which says the skills
+ * appear once it confirms.
  */
 export async function buySkills(): Promise<void> {
   const user = await currentUser();
@@ -81,12 +89,16 @@ export async function buySkills(): Promise<void> {
   let destination: string;
   try {
     if (!user.email || !account) throw new Error("No account");
-    const url = new URL(path, await siteOrigin());
-    url.searchParams.set("skills", "pending");
-    const checkout = await skills(store).checkout({ id: user.id, email: user.email }, url.href);
+    // Back through the paywall, which goes on to the checkout chosen last: this one may be handed out again there.
+    const pending = path + "&skills=pending";
+    const checkout = await skills(store).checkout({ id: user.id, email: user.email },
+      new URL(checkoutReturn("skills", pending), await siteOrigin()).href);
     // None: the account owns them already.
     destination = checkout ?? path;
-    if (checkout) await track({ event: EVENTS.skillsCheckout, userId: user.id, properties: { from: "billing" } });
+    if (checkout) {
+      await rememberCheckout(pending);
+      await track({ event: EVENTS.skillsCheckout, userId: user.id, properties: { from: "billing" } });
+    }
   } catch {
     redirect(path + "&skills=error");
   }

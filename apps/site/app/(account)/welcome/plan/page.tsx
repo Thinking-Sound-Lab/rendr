@@ -21,7 +21,8 @@ const FEATURED: Plan = "pro";
 /**
  * Onboarding's paywall: after saying where they heard of rendr, a person chooses a plan, or buys the skills once, before
  * the dashboard or before approving a sign-in (`next`). Dodo's checkout sends them back here (`?subscription=pending`
- * for a plan, `?skills=pending` for the skills) to wait for its webhook, then on to the dashboard or `next`.
+ * for a plan, `?skills=pending` for the skills) to wait for its webhook, then on to the dashboard or `next`. Billing's
+ * checkouts come back here too (onboarding's checkoutReturn), so a checkout handed out again goes where it was chosen last.
  */
 export default async function PaywallPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();

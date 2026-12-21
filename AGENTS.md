@@ -175,7 +175,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   the webhook that adds the plan or the skills, then on to the dashboard. Signing a device in or out needs them too: approving on
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
   that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
-  (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). The public
+  (a cookie keeps the latest checkout's destination, since a checkout reused within 15 minutes returns to its first
+  address; Billing's checkouts come back through the paywall too, `checkoutReturn`). The public
   pages are drawn like a comic (`app/globals.css` and `components/site.css`: ink on paper, slanted panels, halftone dots,
   the mascot holding a prop from `components/stickers.tsx`, Bebas Neue over Geist Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
   approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default

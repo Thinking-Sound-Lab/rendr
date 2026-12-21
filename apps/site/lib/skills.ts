@@ -9,9 +9,14 @@ import { siteAnalytics } from "./posthog.ts";
  * no price for other countries. Its id is DODO_SKILLS_PRODUCT_ID.
  */
 export function skillsProduct(): string {
-  const id = process.env.DODO_SKILLS_PRODUCT_ID?.trim();
+  const id = configuredProduct();
   if (!id) throw new Error("DODO_SKILLS_PRODUCT_ID isn't set. See apps/site/.env.example.");
   return id;
+}
+
+/** The skills' product, or undefined while it isn't set up: then no payment is the skills', and none is looked up. */
+function configuredProduct(): string | undefined {
+  return process.env.DODO_SKILLS_PRODUCT_ID?.trim() || undefined;
 }
 
 type Store = Pick<SupabaseAccountStore, "saveSkillsCheckout" | "applySkillsPayment" | "reverseSkillsPayment">;
@@ -32,10 +37,10 @@ export function skills(store: Store, fetchFn?: typeof fetch, analytics: Analytic
    * Records a payment if it's for the skills. Undefined when it isn't (a plan's, or an old top-up's), so the webhook
    * hands it on.
    */
-  async function record(paymentId: string): Promise<string | undefined> {
+  async function record(paymentId: string, product: string): Promise<string | undefined> {
     const payment = await dodo.payments.retrieve(paymentId);
     const cart = payment.product_cart ?? [];
-    if (payment.subscription_id || !cart.some((item) => item.product_id === skillsProduct())) return undefined;
+    if (payment.subscription_id || !cart.some((item) => item.product_id === product)) return undefined;
     const tax = payment.tax ?? 0;
     if (payment.payment_id !== paymentId || payment.status !== "succeeded" || !payment.checkout_session_id ||
         cart.length !== 1 || cart[0]!.quantity !== 1 || payment.currency !== "USD" ||
@@ -77,15 +82,17 @@ export function skills(store: Store, fetchFn?: typeof fetch, analytics: Analytic
 
     /** Called only after signature verification. Undefined when the event isn't about the skills. */
     async event(event: PaymentEvent): Promise<string | undefined> {
-      if (event.kind === "ignored") return undefined;
+      // Without the product set up there's nothing to match, so old top-ups' refunds and disputes still go through.
+      const product = configuredProduct();
+      if (event.kind === "ignored" || !product) return undefined;
       // An old top-up names itself; anything else may be the skills.
-      if (event.kind === "paid") return event.topUpId ? undefined : record(event.paymentId);
+      if (event.kind === "paid") return event.topUpId ? undefined : record(event.paymentId, product);
       const reverse = () => store.reverseSkillsPayment(event.paymentId, event.kind,
         event.kind === "refunded" ? event.refundId : event.disputeId, event.kind === "refunded" ? event.cents : undefined);
       const result = await reverse();
       if (result !== "unknown") return result;
       // Not recorded: its payment's webhook hasn't come yet, or it isn't the skills'. Record the payment, then reverse.
-      const recorded = await record(event.paymentId);
+      const recorded = await record(event.paymentId, product);
       if (recorded === undefined) return undefined;
       // A payment that didn't match, or wasn't made through a checkout of rendr's, gave nothing to take back.
       return RECORDED.has(recorded) ? reverse() : "unpaid";

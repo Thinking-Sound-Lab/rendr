@@ -119,3 +119,14 @@ test("refunds and disputes reverse a recorded purchase; one arriving first recor
   plan.payment.subscription_id = "sub_1";
   assert.equal(await plan.event("refund.succeeded", { refund_id: "ref_2", amount: 1900 }), undefined, "not the skills'");
 });
+
+test("without the skills' product set up, refunds and disputes of old top-ups go on untouched", async (t) => {
+  const { event, requests, reversed } = fixture();
+  const product = process.env.DODO_SKILLS_PRODUCT_ID;
+  delete process.env.DODO_SKILLS_PRODUCT_ID;
+  t.after(() => void (process.env.DODO_SKILLS_PRODUCT_ID = product));
+  assert.equal(await event("refund.succeeded", { refund_id: "ref_1", amount: 1000 }), undefined);
+  assert.equal(await event("dispute.opened", { dispute_id: "dp_1" }), undefined);
+  assert.equal(await event("payment.succeeded"), undefined);
+  assert.deepEqual([requests.length, reversed.length], [0, 0], "nothing asked of Dodo or the store");
+});

@@ -2,12 +2,11 @@
 
 import { isHeardFrom, isPlan } from "@rendr/core/account";
 import { EVENTS, eventId } from "@rendr/core/analytics";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
-import { safeNext } from "../../../lib/next-path.ts";
-import { CHECKOUT_NEXT, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { rememberCheckout } from "../../../lib/checkout-next.ts";
+import { checkoutReturn, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 import { skills } from "../../../lib/skills.ts";
@@ -52,15 +51,13 @@ export async function choosePlan(form: FormData): Promise<void> {
   if (!isPlan(plan) || !user.email || !account) redirect(paywall("error"));
   let destination: string;
   try {
-    const back = new URL(paywall("pending"), await siteOrigin());
+    const back = new URL(checkoutReturn("subscription", next), await siteOrigin());
     const checkout = await subscriptions(store).checkout({ id: user.id, email: user.email }, plan, back.href);
     // Another plan's checkout, started in the last 15 minutes, is still open: Dodo can't take two.
     destination = checkout ?? paywall("busy");
     if (checkout) {
       // The checkout may be one started earlier, returning to that one's address: the paywall goes by this instead.
-      (await cookies()).set(CHECKOUT_NEXT.name, safeNext(next), {
-        path: CHECKOUT_NEXT.path, maxAge: CHECKOUT_NEXT.maxAge, httpOnly: true, sameSite: "lax", secure: true,
-      });
+      await rememberCheckout(next);
       await track({ event: EVENTS.subscriptionCheckout, userId: user.id, properties: { plan, from: "onboarding" } });
     }
   } catch (error) {
@@ -86,14 +83,12 @@ export async function chooseSkills(form: FormData): Promise<void> {
   if (!user.email || !account) redirect(paywall("error"));
   let destination: string;
   try {
-    const back = new URL(paywall("pending"), await siteOrigin());
+    const back = new URL(checkoutReturn("skills", next), await siteOrigin());
     const checkout = await skills(store).checkout({ id: user.id, email: user.email }, back.href);
     // None: the account owns them already (bought in another tab, say).
     destination = checkout ?? onboardingPath(undefined, { next });
     if (checkout) {
-      (await cookies()).set(CHECKOUT_NEXT.name, safeNext(next), {
-        path: CHECKOUT_NEXT.path, maxAge: CHECKOUT_NEXT.maxAge, httpOnly: true, sameSite: "lax", secure: true,
-      });
+      await rememberCheckout(next);
       await track({ event: EVENTS.skillsCheckout, userId: user.id, properties: { from: "onboarding" } });
     }
   } catch (error) {

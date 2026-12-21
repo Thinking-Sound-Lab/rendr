@@ -59,8 +59,17 @@ export function endsAtSignIn(next: string | undefined): boolean {
 }
 
 /**
- * Where a checkout chosen on the paywall goes once it's paid, kept in a cookie as well as in the checkout's address: a
- * checkout started in the last 15 minutes is handed out again (`save_subscription_checkout`) with the address it was
- * started with, which may name an older destination. The paywall prefers this, the latest one chosen.
+ * Where a checkout goes once it's paid, kept in a cookie as well as in the checkout's address: a checkout started in the
+ * last 15 minutes is handed out again (`save_subscription_checkout`, `save_skills_checkout`) with the address it was
+ * started with, which may name an older destination, or another page's (Billing's or the paywall's). The paywall, where
+ * every checkout returns (`checkoutReturn`), prefers this, the latest one chosen.
  */
 export const CHECKOUT_NEXT = { name: "rendr-checkout-next", path: ONBOARDING.plan, maxAge: 60 * 60 } as const;
+
+/**
+ * The address a checkout returns to, whether started on the paywall or in Billing: the paywall, which waits for the
+ * payment's webhook (a plan's, `subscription`, or the skills', `skills`), then goes on to CHECKOUT_NEXT, else `next`.
+ */
+export function checkoutReturn(kind: "subscription" | "skills", next: string | undefined): string {
+  return onboardingPath("plan", { next, [kind]: "pending" });
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HEARD_FROM, type Account, type Subscription } from "@rendr/core/account";
-import { endsAtSignIn, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
+import { checkoutReturn, endsAtSignIn, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
 
 const NOW = 100;
 const sub: Subscription = {
@@ -69,6 +69,18 @@ test("a sign-in waiting for approval is where onboarding ends, carried through b
   assert.equal(onboardingPath(undefined, { next: "https://evil.example/device" }), "/dashboard");
   assert.equal(onboardingPath(undefined, { next: "//evil.example" }), "/dashboard");
   assert.equal(onboardingPath("source", { subscription: "pending" }), "/welcome");
+});
+
+test("every checkout returns through the paywall, which goes on to the destination chosen last", () => {
+  // Billing's and the paywall's checkouts may be handed out again for each other: both wait on the paywall, then go on.
+  const billing = "/dashboard?tab=billing&skills=pending";
+  const back = checkoutReturn("skills", billing);
+  assert.equal(back, "/welcome/plan?next=%2Fdashboard%3Ftab%3Dbilling%26skills%3Dpending&skills=pending");
+  const query = Object.fromEntries(new URL(back, "https://rendr.example").searchParams);
+  assert.equal(onboardingPath(undefined, query), billing, "paid, with no later choice remembered: back to Billing");
+  assert.equal(onboardingPath("plan", query), back, "not paid yet: the paywall waits for the skills' payment");
+  assert.equal(checkoutReturn("subscription", "/device?code=BCDF-GHJK"), "/welcome/plan?next=%2Fdevice%3Fcode%3DBCDF-GHJK&subscription=pending");
+  assert.equal(checkoutReturn("skills", undefined), "/welcome/plan?skills=pending");
 });
 
 test("the onboarding pages mention a sign-in only when one waits at the end", () => {

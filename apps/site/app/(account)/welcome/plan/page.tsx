@@ -6,7 +6,7 @@ import { Mark } from "../../../../components/mark.tsx";
 import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
 import { param } from "../../../../lib/next-path.ts";
-import { canBuySkill, CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
+import { canCheckOut, CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
 import { SKILL_PRICE } from "../../../../lib/skill-price.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { Icon } from "../../icons.tsx";
@@ -30,7 +30,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
   if (!user) redirect(`/login?next=${ONBOARDING.plan}`);
   const [account, request, query, jar] = await Promise.all([accountStore().account(user.id), headers(), searchParams, cookies()]);
   const step = onboardingStep(account);
-  const buying = param(query.buy) === "skill" && canBuySkill(account);
+  const buying = param(query.buy) === "skill" && canCheckOut(account);
   // An account with a prepaid balance from before plans skips the paywall, unless it came to buy the skill.
   if (step !== "plan" && !(step === undefined && buying)) {
     // Paid: on to the destination of the checkout chosen last, which a reused checkout's address may not name.
@@ -38,6 +38,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
     redirect(onboardingPath(step, chosen ? { next: chosen } : query));
   }
   const next = param(query.next);
+  const buy = buying ? "skill" : undefined;
   const signingIn = endsAtSignIn(next);
 
   const notice = param(query.subscription);
@@ -72,8 +73,8 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
 
         {waiting ? (
           <div className="paywall-pending">
-            <Confirming again={onboardingPath("plan", { next, subscription: "pending" })} then={signingIn ? "Your sign-in opens" : "Your dashboard opens"} />
-            <a className="ui-button ui-button-ghost" href={onboardingPath("plan", { next })}>
+            <Confirming again={onboardingPath("plan", { next, buy, subscription: "pending" })} then={signingIn ? "Your sign-in opens" : "Your dashboard opens"} />
+            <a className="ui-button ui-button-ghost" href={onboardingPath("plan", { next, buy })}>
               Choose a different plan
             </a>
           </div>
@@ -121,6 +122,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
                     <form action={choosePlan}>
                       <input type="hidden" name="plan" value={id} />
                       {next && <input type="hidden" name="next" value={next} />}
+                      {buy && <input type="hidden" name="buy" value={buy} />}
                       <button type="submit" className={`ui-button ui-button-block paywall-choose${featured ? " ui-button-primary" : ""}`}>
                         Choose {plan.name}
                       </button>

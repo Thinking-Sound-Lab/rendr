@@ -30,21 +30,16 @@ test("buying the skill opens a one-time Dodo checkout billed to the buyer's acco
   assert.equal(SKILL_CENTS, 1_500);
 });
 
-test("a paid webhook is a skill sale only for the skill's product, bought by an account", (t) => {
-  const before = process.env.DODO_SKILL_PRODUCT_ID;
-  t.after(() => { if (before === undefined) delete process.env.DODO_SKILL_PRODUCT_ID; else process.env.DODO_SKILL_PRODUCT_ID = before; });
-  process.env.DODO_SKILL_PRODUCT_ID = "pdt_skill";
+test("a paid webhook is a skill sale when an account's skill checkout made it, whichever version it sold", () => {
   const data = {
-    payment_id: "pay_1", total_amount: 1_770, tax: 270, currency: "USD",
-    metadata: { skill_user_id: "mia" }, product_cart: [{ product_id: "pdt_skill", quantity: 1 }],
+    payment_id: "pay_1", total_amount: 1_770, tax: 270, currency: "USD", subscription_id: null, subscription_ids: [],
+    metadata: { skill_user_id: "mia" }, product_cart: [{ product_id: "pdt_older_version", quantity: 1 }],
   };
   assert.deepEqual(skillSale({ type: "payment.succeeded", data }), { paymentId: "pay_1", userId: "mia", cents: 1_500, currency: "USD" });
   assert.equal(skillSale({ type: "payment.failed", data }), undefined);
   assert.equal(skillSale({ type: "payment.succeeded", data: { ...data, metadata: {} } }), undefined);
   assert.equal(skillSale({ type: "payment.succeeded", data: { ...data, metadata: { top_up_id: "t1" } } }), undefined);
-  assert.equal(skillSale({ type: "payment.succeeded", data: { ...data, product_cart: [{ product_id: "pdt_pro", quantity: 1 }] } }), undefined);
-  assert.equal(skillSale({ type: "payment.succeeded", data: { ...data, product_cart: null } }), undefined);
+  assert.equal(skillSale({ type: "payment.succeeded", data: { ...data, subscription_id: "sub_1" } }), undefined);
+  assert.equal(skillSale({ type: "payment.succeeded", data: { ...data, subscription_ids: ["sub_1"] } }), undefined);
   assert.equal(skillSale({ type: "subscription.active" }), undefined);
-  delete process.env.DODO_SKILL_PRODUCT_ID;
-  assert.equal(skillSale({ type: "payment.succeeded", data }), undefined);
 });

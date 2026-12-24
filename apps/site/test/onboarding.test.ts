@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HEARD_FROM, type Account, type Subscription } from "@rendr/core/account";
-import { BUY_SKILL, canBuySkill, endsAtSignIn, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
+import { BUY_SKILL, canCheckOut, endsAtSignIn, onboardingNext, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
 
 const NOW = 100;
 const sub: Subscription = {
@@ -69,11 +69,21 @@ test("buying the skill leads through the same steps, and is offered to anyone wh
   assert.equal(BUY_SKILL, "/welcome/plan?buy=skill");
   assert.equal(onboardingPath("source", { buy: "skill" }), "/welcome?buy=skill");
   assert.equal(onboardingPath("plan", { buy: "skill" }), BUY_SKILL);
-  assert.equal(canBuySkill(undefined, NOW), false);
-  assert.equal(canBuySkill({ ...answered, heardFrom: undefined }, NOW), false);
-  assert.equal(canBuySkill(answered, NOW), true);
+  assert.equal(canCheckOut(undefined, NOW), false);
+  assert.equal(canCheckOut({ ...answered, heardFrom: undefined }, NOW), false);
+  assert.equal(canCheckOut(answered, NOW), true);
   const prepaid: Account = { ...answered, balanceMicros: 25_000_000 };
-  assert.deepEqual([onboardingStep(prepaid, NOW), canBuySkill(prepaid, NOW)], [undefined, true]);
-  assert.equal(canBuySkill({ ...answered, subscription: sub }, NOW), false);
-  assert.equal(canBuySkill({ ...answered, subscription: { ...sub, status: "expired" } }, 200), true);
+  assert.deepEqual([onboardingStep(prepaid, NOW), canCheckOut(prepaid, NOW)], [undefined, true]);
+  assert.equal(canCheckOut({ ...answered, subscription: sub }, NOW), false);
+  assert.equal(canCheckOut({ ...answered, subscription: { ...sub, status: "expired" } }, 200), true);
+});
+
+test("someone with a prepaid balance who came to buy the skill reaches the paywall from the question, not the dashboard", () => {
+  const prepaid: Account = { ...answered, balanceMicros: 25_000_000 };
+  const buy = { buy: "skill" };
+  assert.equal(onboardingNext({ ...prepaid, heardFrom: undefined }, buy, NOW), "/welcome?buy=skill");
+  assert.equal(onboardingNext(prepaid, buy, NOW), BUY_SKILL);
+  assert.equal(onboardingNext(prepaid, {}, NOW), "/dashboard");
+  assert.equal(onboardingNext(answered, buy, NOW), BUY_SKILL);
+  assert.equal(onboardingNext({ ...prepaid, subscription: sub }, buy, NOW), "/dashboard");
 });

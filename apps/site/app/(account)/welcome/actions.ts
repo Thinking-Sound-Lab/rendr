@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
 import { safeNext } from "../../../lib/next-path.ts";
-import { BUY_SKILL, canBuySkill, CHECKOUT_NEXT, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { BUY_SKILL, canCheckOut, CHECKOUT_NEXT, ONBOARDING, onboardingNext, onboardingPath } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 import { skillCheckout } from "../../../lib/skill.ts";
@@ -20,19 +20,24 @@ function nextOf(form: FormData): string | undefined {
   return typeof next === "string" && next ? next : undefined;
 }
 
+/** Whether they came to buy the 3D animation skill, as the step's form carries it. */
+function buyOf(form: FormData): "skill" | undefined {
+  return form.get("buy") === "skill" ? "skill" : undefined;
+}
+
 /** Records where the person heard of rendr (one of the chips), then sends them on to choosing a plan. */
 export async function saveHeardFrom(form: FormData): Promise<void> {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.source}`);
   const next = nextOf(form);
-  const buy = form.get("buy") === "skill" ? "skill" : undefined;
+  const buy = buyOf(form);
   const source = form.get("source");
   if (!isHeardFrom(source)) redirect(`${ONBOARDING.source}?${new URLSearchParams({ error: "choose", ...(next && { next }), ...(buy && { buy }) })}`);
   const store = accountStore();
   await store.saveHeardFrom(user.id, user.email, source);
   // One per account, however often a stale tab sends the answer again.
   await track({ event: EVENTS.heardFrom, userId: user.id, id: eventId(EVENTS.heardFrom, user.id), properties: { source }, set: { heard_from: source } });
-  redirect(onboardingPath(onboardingStep(await store.account(user.id)), { next, buy }));
+  redirect(onboardingNext(await store.account(user.id), { next, buy }));
 }
 
 /**
@@ -43,7 +48,7 @@ export async function buySkill(): Promise<void> {
   const user = await currentUser();
   if (!user) redirect(`/login?${new URLSearchParams({ next: BUY_SKILL })}`);
   const account = await accountStore().account(user.id);
-  if (!canBuySkill(account)) redirect(onboardingPath(onboardingStep(account), { buy: "skill" }));
+  if (!canCheckOut(account)) redirect(onboardingNext(account, { buy: "skill" }));
   let destination: string;
   try {
     destination = await skillCheckout(await siteOrigin(), user);
@@ -63,12 +68,13 @@ export async function choosePlan(form: FormData): Promise<void> {
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.plan}`);
   const next = nextOf(form);
-  const paywall = (subscription: string) => onboardingPath("plan", { next, subscription });
+  // Someone who came for the skill may have a prepaid balance, which only `buy` shows the paywall to, there and back.
+  const buy = buyOf(form);
+  const paywall = (subscription: string) => onboardingPath("plan", { next, buy, subscription });
   const store = accountStore();
   const account = await store.account(user.id);
-  const step = onboardingStep(account);
-  // Already past it (paid in another tab, say), or not there yet.
-  if (step !== "plan") redirect(onboardingPath(step, { next }));
+  // Already has a plan (paid in another tab, say), or hasn't answered the question yet.
+  if (!canCheckOut(account)) redirect(onboardingNext(account, { next, buy }));
   const plan = form.get("plan");
   if (!isPlan(plan) || !user.email || !account) redirect(paywall("error"));
   let destination: string;

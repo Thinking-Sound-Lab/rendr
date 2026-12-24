@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
 import { param } from "../../../lib/next-path.ts";
-import { endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { endsAtSignIn, ONBOARDING, onboardingNext, onboardingStep } from "../../../lib/onboarding.ts";
 import { currentUser } from "../../../lib/user.ts";
 import { AuthShell } from "../auth-shell.tsx";
 import { Icon } from "../icons.tsx";
@@ -20,8 +20,8 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.source}`);
   const query = await searchParams;
-  const step = onboardingStep(await accountStore().account(user.id));
-  if (step !== "source") redirect(onboardingPath(step, query));
+  const account = await accountStore().account(user.id);
+  if (onboardingStep(account) !== "source") redirect(onboardingNext(account, query));
   const error = param(query.error);
   const next = param(query.next);
   const buying = param(query.buy) === "skill";

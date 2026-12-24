@@ -2,7 +2,7 @@
 
 Use [animation principles](../references/animation-principles.md) and [cinematography](../references/cinematography.md) for shot work. The [preview helper](../scripts/render-preview.py) requests one approved frame through the Rendr CLI.
 
-Own every shot and its photography through final rendering. Keep one writer per scene. Follow the Rendr GPU workflow and obtain authorization before spending. Never delegate or change the production record. Stop at the current assignment's review point.
+Own every shot and its photography through final rendering. Keep one writer per scene. Follow the Rendr GPU workflow and obtain authorization before spending. When the setup says `blender=local`, use [Blender on the user's computer](../references/local-blender.md) for every scene step instead, and give the director a time estimate before a long render. Never delegate or change the production record. Stop at the current assignment's review point.
 
 ## One shot
 

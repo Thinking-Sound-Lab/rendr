@@ -12,10 +12,10 @@ import type { StickerName } from "./stickers";
 
 /**
  * A page about one thing rendr does: its title and picture, its sections, its own questions, the posts that belong to
- * it, and links to the other two.
+ * it, and links to the others.
  */
 export async function ProductPage({ page: key, sticker, title, lede, actions, visual, service, nodes, questions, close, children }: {
-  page: Extract<PageKey, "product" | "rendering" | "faceless" | "mcp">;
+  page: Extract<PageKey, "product" | "rendering" | "faceless" | "mcp" | "skill">;
   sticker: StickerName;
   title: string;
   lede: string;
@@ -25,7 +25,7 @@ export async function ProductPage({ page: key, sticker, title, lede, actions, vi
   service: string;
   nodes?: (origin: string) => Record<string, unknown>[];
   questions: readonly Question[];
-  close: { title: string; text: string };
+  close: { title: string; text: string; actions?: ReactNode };
   children: ReactNode;
 }) {
   const page = PAGES[key];
@@ -52,7 +52,7 @@ export async function ProductPage({ page: key, sticker, title, lede, actions, vi
       )}
       {posts.length > 0 && <Block id="guides" title="Read the guides" sticker="book" action={<a className="btn" href={PAGES.blog.path}>All posts</a>}><PostGrid posts={posts} /></Block>}
       <Faq questions={questions} />
-      <Close origin={origin} title={close.title}>{close.text}</Close>
+      <Close origin={origin} title={close.title} actions={close.actions}>{close.text}</Close>
     </SitePage>
   );
 }

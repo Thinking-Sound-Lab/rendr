@@ -35,7 +35,9 @@ by itself), run it again in a minute. A skill change reaches you in the next cha
 current one now.
 
 Never run Blender on this computer yourself (`blender`, `blender -b`, or a local bpy script). The scene lives in
-the cloud as one .blend. The project's GPU machine builds it, previews it and renders it.
+the cloud as one .blend. The project's GPU machine builds it, previews it and renders it. The one exception is a
+rendr-animation film the user chose to build on this computer: that skill asks, then runs every step through its
+`scripts/local-blender.py`.
 
 ## Build the scene
 
@@ -175,7 +177,8 @@ Don't run them for a user.
   can use, with their prices. Show the user that list and ask which to use, or whether to wait and try again; don't
   pick for them. Then run the same command with `--machine <type>`. A project keeps the type it was given for its
   next steps.
-- Never run Blender on this computer yourself. Build, preview and render a scene with `rendr project`. A `.blend`
+- Never run Blender on this computer yourself, except for a rendr-animation film the user chose to build here (see
+  that skill). Build, preview and render a scene with `rendr project`. A `.blend`
   that's already on this computer becomes a project's scene with `rendr project init --from`, or renders with
   `rendr check` and `rendr render`, which open it in this computer's Blender, headless and with its scripts off, only
   to inspect and pack it.

@@ -6,6 +6,7 @@ import { accountStore } from "../../../../lib/accounts";
 import { dodoPayments, verifyWebhook } from "../../../../lib/dodo";
 import { toPaymentEvent } from "../../../../lib/dodo-events";
 import { track } from "../../../../lib/posthog.ts";
+import { skillSale } from "../../../../lib/skill.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,16 @@ export async function POST(request: Request) {
     payload = verifyWebhook(body, request.headers);
   } catch {
     return Response.json({ error: "That isn't signed by Dodo." }, { status: 401 });
+  }
+  const sale = skillSale(payload);
+  if (sale) {
+    // Dodo delivers the skill and keeps the order: a sale changes nothing here.
+    await track({
+      event: EVENTS.skillBought, userId: sale.userId, id: eventId(EVENTS.skillBought, sale.paymentId),
+      properties: { amount: sale.cents / 100, currency: sale.currency },
+      set: { bought_skill: true },
+    });
+    return Response.json({ received: true, outcome: "skill" });
   }
   const event = toPaymentEvent(payload);
   try {

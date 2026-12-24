@@ -1,0 +1,41 @@
+# Rendr 3D Animation skill
+
+Your AI agent directs, and Blender on your computer does the work. You describe a video, and the agent writes it, builds it, animates it and edits it with you.
+
+## What you need
+
+- An AI agent that can use skills and run commands on your computer: Claude (in a terminal or the desktop app's Code tab), Codex, or another agent that reads `SKILL.md` files. You use your own account.
+- [Blender](https://www.blender.org/download/), free.
+- [Python 3](https://www.python.org/downloads/) and [FFmpeg](https://ffmpeg.org/download.html), both free. Your agent checks for them and can help you install them.
+
+## Install
+
+Unzip the download. You get one folder, `rendr-3d-animation`. Copy the whole folder to your agent's skills folder, then start a new session.
+
+| Agent | Skills folder |
+| --- | --- |
+| Claude | `~/.claude/skills/` |
+| Codex | `~/.agents/skills/` |
+| Another agent | Its own skills folder, or tell it to read the folder's `SKILL.md` |
+
+`~` is your home folder. On Windows that is `C:\Users\<your name>`. Create the skills folder if it isn't there.
+
+You can also hand it to your agent: "Install the skill in ~/Downloads/rendr-3d-animation.zip for me."
+
+## Make something
+
+> Use the rendr-3d-animation skill to make a 15-second 3D animation of a toy train circling a Christmas tree at night.
+
+Your agent first asks two things: whether you'll provide the voiceover or want Rendr to make it, and whether to use Blender on your computer or Rendr's cloud GPU.
+
+Your own voice and your own computer cost nothing more. Rendr's voiceover and cloud GPU need a [Rendr monthly plan](https://rendr.thinkingsoundlab.com/pricing?utm_source=animation-skill), which isn't part of this purchase.
+
+This is the version on sale when you bought it. It keeps working, and it doesn't update. A Rendr plan includes the skill with its updates and any new skills.
+
+Start short. A long or detailed film can take a home computer hours to render, and your agent tells you how long before it starts.
+
+## Using it
+
+This copy is for you. Use it for as many videos as you like, including paid and client work. What you make is yours. Please don't share, resell or publish the skill's files.
+
+Help: support@thinkingsoundlab.com

@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 18, 2026"
+      updated="December 24, 2026"
       contents={contents}
       summary={
         <p>
@@ -62,6 +62,10 @@ export default function PrivacyPage() {
             Dodo Payments&apos; references for the checkout and the payment.
           </li>
           <li>
+            <b>The 3D animation skill.</b> If you buy it, we give Dodo Payments your account&apos;s email address and id. It collects your
+            billing details, emails your download and shows us the order. The skill&apos;s files send us nothing.
+          </li>
+          <li>
             <b>Your GPU work.</b> The machines you start: their type, when they started and stopped, and what they cost.
           </li>
           <li>
@@ -80,7 +84,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
-            sign in, tell us where you heard about rendr, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            sign in, tell us where you heard about rendr, choose or change a plan, buy the 3D animation skill, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
             (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
             don&apos;t record what your scripts, prompts or files contain.
           </li>
@@ -139,7 +143,7 @@ export default function PrivacyPage() {
             through our website&apos;s address, in the United States, to show us how rendr is used.
           </li>
           <li>
-            <b>Dodo Payments</b>: the merchant of record for top-ups. It handles payment, tax and receipts under its own privacy policy.
+            <b>Dodo Payments</b>: the merchant of record for payments to rendr. It handles payment, tax and receipts under its own privacy policy.
           </li>
         </ul>
         <p>
@@ -149,7 +153,8 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="cookies" title="6. Cookies">
-        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies.</p>
+        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies. If you
+          close an offer on the home page, your browser remembers that so it isn&apos;t shown again, and tells us nothing.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">

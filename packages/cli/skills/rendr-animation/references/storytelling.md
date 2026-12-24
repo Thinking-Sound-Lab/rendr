@@ -64,7 +64,7 @@ You lift it...
 and the whole stage spins.
 ```
 
-During claimed planning, check `production_voices`. Follow the requested voice first. Otherwise choose `jeremy` for this kind of short. Check the [narration profile](sound-design.md) before generating. Send the short as one continuous performance through `production_audio` so the narrator can build toward the ending. Keep directions and labels out of the spoken text. Split only when necessary at natural paragraph boundaries within 2,000 characters per call, retaining the same voice. Keep speakers separate.
+When the user records the narration, give them the spoken text and time their take with [align-voice.py](../scripts/align-voice.py). Otherwise, during claimed planning, check `production_voices`. Follow the requested voice first. Otherwise choose `jeremy` for this kind of short. Check the [narration profile](sound-design.md) before generating. Send the short as one continuous performance through `production_audio` so the narrator can build toward the ending. Keep directions and labels out of the spoken text. Split only when necessary at natural paragraph boundaries within 2,000 characters per call, retaining the same voice. Keep speakers separate.
 
 Before the board, run [cue-sheet.py](../scripts/cue-sheet.py) with `--words words.json --transcript spoken.txt`, the project `--fps` and `--frames` covering the measured recording. Keep the original script line breaks. Compare each line’s `duration_seconds` and `gap_before_seconds` to the intended rhythm. The first gap is the lead-in. Word boundaries only estimate pauses. Check the audio for breaths and trailing syllables.
 

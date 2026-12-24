@@ -3,6 +3,7 @@ import { MACHINES } from "@rendr/core/catalog";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../components/facts.ts";
 import type { Post } from "./blog.ts";
 import { PAGES, PRODUCT_PAGES } from "./pages.ts";
+import { SKILL_PRICE } from "./skill-price.ts";
 
 function monthlyPricing(): string {
   const plans = PLAN_IDS.map(id => {
@@ -72,7 +73,11 @@ Run \`rendr check scene.blend\` to inspect the file and \`rendr render scene.ble
 
 ${monthlyPricing()}
 
-Prices are before applicable tax: rupees in India, US dollars elsewhere. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
+## 3D animation skill, bought once
+
+[The 3D animation skill](${origin}${PAGES.skill.path}) costs ${SKILL_PRICE} once, in US dollars before tax, with no subscription. The buyer signs in with Google and chooses it beside the monthly plans. It's a zip with a SKILL.md for Claude, Codex and other agents that run commands on the user's computer. It builds films with the user's own Blender and voice recording. Buyers keep the version they bought, without updates, and get no credits. Every monthly plan includes the skill with its updates and new skills, and Rendr's voiceover and cloud GPUs need one.
+
+Plan prices are before applicable tax: rupees in India, US dollars elsewhere. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
 
 ## Useful links
 

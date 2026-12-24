@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { ANIMATION_RESOURCES, findBlender, readGuide } from "@rendr/core";
 import { audioRates } from "@rendr/core/account";
@@ -155,4 +157,124 @@ scene.frame_set(36)
 assert abs(camera.data.lens - 48) < 1e-5
 `], { encoding: "utf8", timeout: 30000 });
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("a user's own recording is timed with the script's words, which cue-sheet.py accepts", { skip }, (t) => {
+  const root = mkdtempSync(join(tmpdir(), "rendr-voice-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const spoken = join(root, "spoken.txt");
+  const heard = join(root, "heard.json");
+  const words = join(root, "words.json");
+  writeFileSync(spoken, "It’s quiet.\nOne more turn — still nothing.\n\nThen the stage spins!\n");
+  // "more" wasn't heard, "turn" was heard as "tern", and the user added "um".
+  writeFileSync(heard, JSON.stringify({ segments: [{ words: [
+    { word: " It's", start: 0.1, end: 0.3 }, { word: " quiet.", start: 0.32, end: 0.8 }, { word: " One", start: 1.1, end: 1.3 },
+    { word: " tern.", start: 1.6, end: 1.9 }, { word: " um", start: 2, end: 2.1 }, { word: " Still", start: 2.2, end: 2.5 },
+    { word: " nothing.", start: 2.52, end: 3 }, { word: " Then", start: 3.6, end: 3.8 }, { word: " the", start: 3.8, end: 3.9 },
+    { word: " stage", start: 3.9, end: 4.3 }, { word: " spins!", start: 4.3, end: 4.9 },
+  ] }] }));
+  const aligned = python([join(skill, "scripts/align-voice.py"), "--recognized", heard, "--transcript", spoken, "--out", words]);
+  assert.equal(aligned.status, 0, aligned.stderr);
+  assert.match(aligned.stderr, /9 heard as written\. 2 weren't.*: more turn\./);
+  assert.match(aligned.stderr, /words the script doesn't: um\./);
+  const timed = JSON.parse(readFileSync(words, "utf8")) as { w: string; start: number; end: number }[];
+  assert.deepEqual(timed.map((word) => word.w), ["It’s", "quiet.", "One", "more", "turn", "still", "nothing.", "Then", "the", "stage", "spins!"]);
+  assert.deepEqual(timed.slice(2, 5).map((word) => [word.start, word.end]), [[1.1, 1.3], [1.3, 1.6], [1.6, 1.9]]);
+  const cues = python([join(skill, "scripts/cue-sheet.py"), "--fps", "24", "--frames", "120", "--words", words, "--transcript", spoken]);
+  assert.equal(cues.status, 0, cues.stderr);
+  assert.deepEqual(JSON.parse(cues.stdout).lines.map((line: { start: number; end: number }) => [line.start, line.end]),
+    [[0.1, 0.8], [1.1, 3], [3.6, 4.9]]);
+
+  // A word missing at the end shares its neighbour's time rather than running past the recording.
+  writeFileSync(spoken, "So twenty keys turned, finally.");
+  writeFileSync(heard, JSON.stringify([["20", 0.5, 0.9], ["keys", 0.9, 1.2], ["turned", 1.2, 1.6]]));
+  assert.equal(python([join(skill, "scripts/align-voice.py"), "--recognized", heard, "--transcript", spoken, "--out", words]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(words, "utf8")).map((word: { start: number; end: number }) => [word.start, word.end]),
+    [[0.5, 0.6], [0.6, 0.9], [0.9, 1.2], [1.2, 1.385], [1.385, 1.6]]);
+  assert.equal(python([join(skill, "scripts/cue-sheet.py"), "--fps", "24", "--frames", "48", "--words", words, "--transcript", spoken]).status, 0);
+});
+
+test("local Blender says what to do when this computer has none", { skip }, () => {
+  const result = spawnSync("python3", ["-B", join(skill, "scripts/local-blender.py"), "check"],
+    { encoding: "utf8", env: { ...process.env, RENDR_BLENDER: "/nonexistent/blender" } });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /RENDR_BLENDER is \/nonexistent\/blender, which isn't there/);
+});
+
+test("stopping the local Blender helper stops the Blender it started", { skip: skip || process.platform === "win32" }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "rendr-stop-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pidFile = join(root, "pid"), blender = join(root, "blender"), scene = join(root, "scene.blend");
+  writeFileSync(blender, `#!/bin/sh\necho $$ > '${pidFile}.new' && mv '${pidFile}.new' '${pidFile}'\nexec sleep 60\n`, { mode: 0o755 });
+  writeFileSync(scene, "");
+  const helper = spawn("python3", ["-B", join(skill, "scripts/local-blender.py"), "render", scene, "--out", join(root, "frames")],
+    { stdio: "ignore", env: { ...process.env, RENDR_BLENDER: blender } });
+  const ended = once(helper, "exit");
+  for (let i = 0; i < 200 && !existsSync(pidFile); i++) await sleep(50);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  t.after(() => { try { process.kill(pid, "SIGKILL"); } catch { /* It stopped, as it should. */ } });
+  helper.kill("SIGTERM");
+  assert.equal((await ended)[0], 1);
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+});
+
+test("local Blender builds, previews and renders a scene as a project machine would, carrying on a stopped render", { skip }, (t) => {
+  const blender = findBlender();
+  if (spawnSync(blender, ["--version"]).status !== 0) return t.skip("Blender unavailable");
+  const root = mkdtempSync(join(tmpdir(), "rendr-local-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const local = (...args: string[]) => spawnSync("python3", ["-B", join(skill, "scripts/local-blender.py"), ...args],
+    { encoding: "utf8", timeout: 120000, env: { ...process.env, RENDR_BLENDER: blender } });
+  const scene = join(root, "film", "scene.blend");
+  const next = join(root, "film", "scene-v2.blend");
+  const shot = join(root, "shot.py");
+  writeFileSync(shot, `import bpy
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 2
+scene.render.resolution_x, scene.render.resolution_y = 32, 24
+scene.frame_start, scene.frame_end = 1, 4
+cube = bpy.data.objects["Cube"]
+cube.keyframe_insert("location", frame=1)
+cube.location.x = 2
+cube.keyframe_insert("location", frame=4)
+print("built the shot")
+`);
+  const broken = join(root, "broken.py");
+  writeFileSync(broken, "import bpy\nbpy.context.scene.frame_end = 99\nraise RuntimeError('broken on purpose')\n");
+
+  assert.equal(local("init", scene).status, 0);
+  assert.equal(local("init", scene).status, 1, "init never overwrites a scene");
+  const built = local("exec", scene, "--script", shot, "--out", next);
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+  assert.match(built.stdout, /built the shot/);
+  assert.equal(local("exec", next, "--script", shot, "--out", scene).status, 1, "--out never overwrites a version");
+  const failed = local("exec", next, "--script", broken);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout + failed.stderr, /broken on purpose[\s\S]*wasn't saved/);
+  const check = local("exec", next, "--script", join(skill, "scripts/validate-scene.py"), "--no-save");
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  const report = JSON.parse(check.stdout.match(/^RENDR_SCENE_CHECK (.*)$/m)![1]!);
+  assert.deepEqual([report.ok, report.range], [true, [1, 4, 1]], "the failed script saved nothing");
+
+  const png = join(root, "qa", "f2.png");
+  const still = local("still", next, "--frame", "2", "--out", png);
+  assert.equal(still.status, 0, still.stdout + still.stderr);
+  assert.deepEqual([...readFileSync(png).subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  const frames = join(root, "frames");
+  const rendered = local("render", next, "--frames", "1-4", "--out", frames);
+  assert.equal(rendered.status, 0, rendered.stdout + rendered.stderr);
+  assert.match(rendered.stdout, /Rendered 4 of 4 frames/);
+  assert.deepEqual(readdirSync(frames).sort(), ["0001.png", "0002.png", "0003.png", "0004.png"]);
+  // A stopped render leaves a missing frame and an empty placeholder; the same command renders just those.
+  rmSync(join(frames, "0004.png"));
+  writeFileSync(join(frames, "0003.png"), "");
+  writeFileSync(join(frames, ".gitkeep"), "");
+  const kept = readFileSync(join(frames, "0001.png"));
+  const resumed = local("render", next, "--frames", "1-4", "--out", frames);
+  assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
+  assert.ok(readFileSync(join(frames, "0003.png")).length > 0 && readFileSync(join(frames, "0004.png")).length > 0);
+  assert.deepEqual(readFileSync(join(frames, "0001.png")), kept);
+  assert.ok(existsSync(join(frames, ".gitkeep")), "an empty file that isn't one of the frames stays");
 });

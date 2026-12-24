@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
 import { param } from "../../../lib/next-path.ts";
-import { endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
+import { endsAtSignIn, ONBOARDING, onboardingNext, onboardingStep } from "../../../lib/onboarding.ts";
 import { currentUser } from "../../../lib/user.ts";
 import { AuthShell } from "../auth-shell.tsx";
 import { Icon } from "../icons.tsx";
@@ -20,15 +20,17 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
   const user = await currentUser();
   if (!user) redirect(`/login?next=${ONBOARDING.source}`);
   const query = await searchParams;
-  const step = onboardingStep(await accountStore().account(user.id));
-  if (step !== "source") redirect(onboardingPath(step, query));
+  const account = await accountStore().account(user.id);
+  if (onboardingStep(account) !== "source") redirect(onboardingNext(account, query));
   const error = param(query.error);
   const next = param(query.next);
+  const buying = param(query.buy) === "skill";
 
   return (
     <AuthShell title="How did you hear about rendr?" above={<Steps at={1} of={2} />}>
       <p className="auth-lede">
-        {endsAtSignIn(next) && "Two quick steps, then you'll approve your sign-in. "}Pick one. It helps us find more creators like
+        {endsAtSignIn(next) && "Two quick steps, then you'll approve your sign-in. "}
+        {buying && "Two quick steps, then you'll pay for the skill. "}Pick one. It helps us find more creators like
         you.
       </p>
       <div className="auth-stack">
@@ -40,6 +42,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
         )}
         <form action={saveHeardFrom}>
           {next && <input type="hidden" name="next" value={next} />}
+          {buying && <input type="hidden" name="buy" value="skill" />}
           <fieldset className="chips">
             <legend className="visually-hidden">How did you hear about rendr?</legend>
             {Object.entries(HEARD_FROM).map(([id, label]) => (

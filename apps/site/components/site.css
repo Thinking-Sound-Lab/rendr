@@ -613,7 +613,7 @@ main .panel-art {
 
 .also {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
 }
 
@@ -673,6 +673,19 @@ main .panel-art {
   align-self: center;
 }
 
+/* The 3D animation skill's page, and the one after buying it, which has no closing section above the footer */
+
+.skill-thanks {
+  padding-bottom: clamp(72px, 8vw, 110px);
+}
+
+.reel-note {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
 .prompt-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -686,6 +699,76 @@ main .panel-art {
 
 .prompt-grid h3 {
   font: 700 15px/1.2 var(--sans);
+}
+
+/* The Christmas offer over the home page */
+
+.offer {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.offer::backdrop {
+  background: rgba(10, 10, 10, 0.62);
+}
+
+.offer-body {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 26px 28px 30px;
+}
+
+.offer h2 {
+  font: 400 clamp(44px, 11vw, 58px)/0.95 var(--display);
+  text-transform: uppercase;
+}
+
+.offer-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 400 30px/1 var(--sans);
+  cursor: pointer;
+}
+
+.offer-price {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font: 400 34px/1 var(--display);
+}
+
+.offer-price s {
+  color: var(--muted);
+}
+
+.offer-price strong {
+  color: var(--spot);
+  font-size: 76px;
+  font-weight: 400;
+}
+
+.offer-ends {
+  font-weight: 700;
+}
+
+.offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 6px;
 }
 
 /* A drawing from edge to edge. */

@@ -494,6 +494,15 @@ form.onboarding-signout {
   width: 100%;
 }
 
+/* The three plans and the skill */
+.paywall-main:has(.paywall-grid[data-skill="true"]) {
+  width: min(100%, 1180px);
+}
+
+.paywall-grid[data-skill="true"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .paywall-card {
   display: flex;
   flex-direction: column;
@@ -562,6 +571,10 @@ form.onboarding-signout {
 .paywall-card li .icon {
   margin-top: 2px;
   color: var(--good);
+}
+
+.paywall-card li.paywall-without .icon {
+  color: var(--muted-2);
 }
 
 .paywall-card li b {
@@ -636,8 +649,15 @@ form.onboarding-signout {
   }
 }
 
+@media (max-width: 1080px) {
+  .paywall-grid[data-skill="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 820px) {
-  .paywall-grid {
+  .paywall-grid,
+  .paywall-grid[data-skill="true"] {
     grid-template-columns: minmax(0, 1fr);
     max-width: 420px;
   }

@@ -16,6 +16,8 @@ const PROPS = {
   coin: `<circle cx="62" cy="63" r="15.5" fill="${YELLOW}"/><circle cx="62" cy="63" r="10" fill="none" stroke-width="2"/><path d="M62 58v10M58.5 60.5h7M58.5 65.5h7" stroke-width="2.4"/>`,
   /** An open book. */
   book: `<path d="M41 55q10-5 20 1v22q-10-6-20-1z" fill="#fff"/><path d="M81 55q-10-5-20 1v22q10-6 20-1z" fill="${ORANGE}"/><path d="M46 61.5q5-1.5 10 0M46 67q5-1.5 10 0" stroke-width="2.2"/>`,
+  /** A present. */
+  gift: `<path d="M44 58h34v20H44z" fill="#fff"/><path d="M41 50h40v9H41z" fill="${ORANGE}"/><path d="M57 50h8v28h-8z" fill="${YELLOW}"/><path d="M61 50c-3-9-14-10-13-4 .6 3 6 4 13 4zM61 50c3-9 14-10 13-4-.6 3-6 4-13 4z" fill="${YELLOW}"/>`,
   /** A question in a speech bubble. */
   question: `<path d="M64 40c9 0 16 6 16 14.5S73 69 64 69c-2 0-4-.3-6-1l-8 6 2-10c-2.5-2.5-4-5.7-4-9.5C48 46 55 40 64 40z" fill="${YELLOW}"/><path d="M60 51c.5-2.6 2.2-4 4.5-4 2.6 0 4.5 1.6 4.5 4 0 3.6-4.7 3.7-4.7 7.3M64.3 63v.2" stroke-width="3"/>`,
   /** A shield with a tick. */

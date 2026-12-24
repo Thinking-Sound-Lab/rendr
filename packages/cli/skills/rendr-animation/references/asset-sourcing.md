@@ -19,11 +19,11 @@ Record one row per asset. Example for an original procedural prop
 
 For external items add source URL, author, license, acquisition date, original file, texture dependencies and editable redistribution status. Mark uncertain items as blocked. Keep customer files separate from redistributable sources.
 
-## Assemble in cloud Blender
+## Assemble the scene
 
-Upload permitted files using project_upload. Keep relative paths consistent, including textures and linked libraries. Use project_exec to link or append only the required collections. Set the scene unit scale, compare against a known dimension, place pivots at joints and verify normals, UVs, material color spaces and contact with the ground. Keep a master collection for repeated geometry.
+With `blender=local`, keep permitted files inside the production folder and run each step as [Blender on the user's computer](../references/local-blender.md) describes. Nothing is uploaded. In rendr's cloud, upload permitted files using project_upload. Keep relative paths consistent, including textures and linked libraries. Use project_exec to link or append only the required collections. Set the scene unit scale, compare against a known dimension, place pivots at joints and verify normals, UVs, material color spaces and contact with the ground. Keep a master collection for repeated geometry.
 
-Run [scene validation](../scripts/validate-scene.py) on the assembled project. Inspect the widest shot and the closest surface under the intended light. Resolve pink materials, floating props, visible seams and inappropriate detail before handoff. Supply the manifest path, scene version, project id and inspected preview paths.
+Run [scene validation](../scripts/validate-scene.py) on the assembled project. Inspect the widest shot and the closest surface under the intended light. Resolve pink materials, floating props, visible seams and inappropriate detail before handoff. Supply the manifest path, scene version, project id or local scene path, and inspected preview paths.
 
 ## Build for the route through the scene
 

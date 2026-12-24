@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 18, 2026"
+      updated="December 24, 2026"
       contents={contents}
       summary={
         <p>
@@ -60,6 +60,10 @@ export default function PrivacyPage() {
           <li>
             <b>Your balance.</b> Your balance and its history: top-ups, GPU time charged, refunds and disputes. For each top-up, its amount and
             Dodo Payments&apos; references for the checkout and the payment.
+          </li>
+          <li>
+            <b>The 3D animation skill.</b> If you buy it, Dodo Payments collects your email address and billing details, sends your download
+            and shows us the order. The skill&apos;s files send us nothing.
           </li>
           <li>
             <b>Your GPU work.</b> The machines you start: their type, when they started and stopped, and what they cost.
@@ -139,7 +143,7 @@ export default function PrivacyPage() {
             through our website&apos;s address, in the United States, to show us how rendr is used.
           </li>
           <li>
-            <b>Dodo Payments</b>: the merchant of record for top-ups. It handles payment, tax and receipts under its own privacy policy.
+            <b>Dodo Payments</b>: the merchant of record for payments to rendr. It handles payment, tax and receipts under its own privacy policy.
           </li>
         </ul>
         <p>
@@ -149,7 +153,8 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="cookies" title="6. Cookies">
-        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies.</p>
+        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies. If you
+          close an offer on the home page, your browser remembers that so it isn&apos;t shown again, and tells us nothing.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">

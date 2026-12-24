@@ -52,6 +52,7 @@ export function ComparePlans({ currency }: { currency: Currency }) {
     ["GPUs at once", id => String(PLANS[id].gpus)],
     ["GPU types", id => GPU_RATES.filter(rate => rate.plans.includes(id)).map(rate => rate.machine.gpu.replace(" Blackwell", "")).join(", ")],
     ["Narration, music and effects", () => "Included"],
+    ["Animation skills, updates and new skills", () => "Included"],
     ["Claude, Codex and the rendr command", () => "Included"],
   ];
   return (

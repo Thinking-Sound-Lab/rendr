@@ -169,7 +169,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `middleware.ts` refreshes the session and guards `/dashboard`, `/welcome` and `/device`. Before the dashboard, a
   person is onboarded (`lib/onboarding.ts`, which the dashboard redirects by): `/welcome` asks where they heard of rendr
   (one chip of core's `HEARD_FROM`, kept in `accounts.heard_from`), then `/welcome/plan` is the paywall, skipped by an
-  account with a plan or a prepaid balance from before plans. Monthly plans are all rendr sells: top-ups aren't sold any
+  account with a plan or a prepaid balance from before plans. Monthly plans and the 3D animation skill are all rendr sells: top-ups aren't sold any
   more, though the webhook still settles old ones' refunds and disputes. Dodo's checkout sends people back there to wait for
   the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: approving on
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
@@ -189,7 +189,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `safeNext` keeps people on the site. Plans: the paywall and Billing start a Dodo checkout (`lib/subscriptions.ts`),
   and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`), old top-ups' included (`lib/dodo.ts`). Error codes, never messages, go in
   the dashboard's address. The public pages are the home page, `/product` with a page per use
-  (`faceless-videos`, `blender-cloud-rendering`, `blender-mcp`), `/game`, `/pricing` and `/blog`, each but `/game` aimed at one search (the home page at
+  (`faceless-videos`, `3d-animation-skill`, `blender-cloud-rendering`, `blender-mcp`), `/game`, `/pricing` and `/blog`, each but `/game` aimed at one search (the home page at
   "faceless YouTube channel", `faceless-videos` at "faceless videos"). `lib/pages.ts`
   lists them all but the home page, and the menus, sitemap, `/llms.txt`, metadata and share images (`app/og/[name]`) read
   it, so a new page is an entry there plus its `page.tsx`; `lib/seo.ts` makes their metadata and JSON-LD, which must say only what the
@@ -211,7 +211,12 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release
   workflow (`apps/site/vercel.json` turns Vercel's own deploys of it off), and the footer shows the release.
 - `packages/cli`: the `rendr` command, one file per command in `src/commands/`. Agents run it as a plain
-  command, guided by `skill/SKILL.md` (keep it in step with the commands). `pnpm cli:link`
+  command, guided by `skill/SKILL.md` (keep it in step with the commands). `skills/rendr-animation` asks first
+  whose voice the film uses and where Blender runs. Rendr's narrator and cloud are the default. The user's own
+  recording is timed on their computer (`scripts/align-voice.py`). Their own Blender runs each step as a project machine
+  would: fresh, headless, with factory settings and scripts off (`scripts/local-blender.py`,
+  `references/local-blender.md`). The skill's Blender scripts run on both, so they must work on a user's older Blender
+  as well as the cloud's. `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
   Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
   2 wrong usage. Waits stop at 90 s, before agents' shell tools give up; longer work takes `--no-wait`.
@@ -222,6 +227,18 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `pnpm cli:release` (`scripts/release.ts`, over `cloud/aws/s3-downloads.ts`) publishes it where `/install` gets it:
   `cli/<version>/` (never changed once published) and then `cli/latest`. The systems it's built for are core's
   `CLI_TARGETS` (`account/targets.ts`), which the build, the release and the website's installer share.
+- The 3D animation skill: sold on its own for $15 once (`apps/site/lib/skill.ts`), to use with any agent and the buyer's own
+  Blender and voice, with no rendr account. `pnpm skill:build` (`packages/cli/scripts/animation-skill.ts`) makes
+  `dist/rendr-3d-animation.zip` from its own files in `packages/cli/animation-skill` (`SKILL.md`, `README.md`,
+  `references/rendr.md`) and the rendr-animation skill's guides and scripts. Its `SKILL.md` asks who provides the voiceover
+  and where Blender runs; `references/rendr.md` sends anyone who picks rendr's to subscribe, then hands over to
+  `rendr guide animation`. Keep its own files out of `packages/cli/skill` and `skills`, which the free command ships. Dodo
+  delivers it: one product (`DODO_SKILL_PRODUCT_ID`) with the zip as a Digital Files entitlement, emailed to the buyer.
+  Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
+  buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
+  entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Nothing is stored on rendr's side: the webhook answers
+  its payments "unknown", and `/product/3d-animation-skill/thanks` only says what happens next. The home page's popup
+  (`components/christmas-offer.tsx`) shows `SKILL_OFFER`, whose price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
   and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no
@@ -232,7 +249,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
     routes each chat to one of them. Both convert their events into the `ChatItem`/`ChatEvent`
     shapes in `src/shared/api.ts`, so the UI never sees provider-specific events. Both get the toolbox's
     skills and `instructions.ts`, which says, among other things, that Blender animations render in the cloud,
-    never on the Mac (Remotion and HyperFrames render on the Mac for now).
+    not on the Mac, unless the user chose their own computer for a rendr-animation film (Remotion and HyperFrames
+    render on the Mac for now).
     - `accounts.ts`: each agent's accounts, as T3 Code has them. Beyond the usual sign-in, an account keeps
       its sign-in in its own folder in `~/.rendr/accounts` (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), and the
       manager runs one backend per account. A Codex account's folder links everything in `~/.codex` but
@@ -329,6 +347,7 @@ pnpm site                       # the website and API on localhost:3000 (needs a
 pnpm server                     # the GPU server on localhost:8080 (needs its settings: packages/server/src/settings.ts)
 pnpm server:build               # bundle it into packages/server/dist for its container
 pnpm infra:synth                # the CDK stack; infra:diff, infra:deploy (creates AWS resources: ask first)
+pnpm skill:build                # the 3D animation skill rendr sells, as dist/rendr-3d-animation.zip
 pnpm cli:release                # what publishing dist/ for the website's installer would do; --yes publishes
 ```
 

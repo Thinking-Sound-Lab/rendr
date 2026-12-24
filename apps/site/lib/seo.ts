@@ -93,6 +93,16 @@ export function serviceNode(origin: string, { name, type, description, path, off
   };
 }
 
+/** Something sold once, at one price in dollars. */
+export function productNode(origin: string, { name, description, path, image, cents }: {
+  name: string; description: string; path: string; image: string; cents: number;
+}): Node {
+  return {
+    "@type": "Product", name, description, url: origin + path, image: [origin + image], brand: { "@id": `${origin}/#org` },
+    offers: { "@type": "Offer", url: origin + path, priceCurrency: "USD", price: (cents / 100).toFixed(2), availability: "https://schema.org/InStock" },
+  };
+}
+
 /** A film on a page, so search can list it as a video. */
 export function videoNode(origin: string, film: { title: string; about: string; poster: string; video: string; seconds: number; uploaded: string }): Node {
   return {

@@ -2,6 +2,7 @@ import { PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
 import type { Metadata } from "next";
 
 import { Block, Faq, InkStrip, PageHero, Panel, PanelRow, Still } from "../../../components/blocks";
+import { ChristmasOffer } from "../../../components/christmas-offer";
 import { Close } from "../../../components/close";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../../../components/facts.ts";
 import { PostGrid } from "../../../components/post-card";
@@ -16,6 +17,7 @@ import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
 import { PAGES } from "../../../lib/pages.ts";
 import { faqNode, fromPrice, jsonLd, pageMetadata, serviceNode } from "../../../lib/seo.ts";
 import { siteOrigin } from "../../../lib/site.ts";
+import { SKILL_OFFER, SKILL_PRICE } from "../../../lib/skill.ts";
 
 const TITLE = "Run a Faceless YouTube Channel in 3D With AI | Rendr";
 
@@ -138,6 +140,10 @@ export default async function Page({ params }: Props) {
         <PriceSummary currency={currency} />
       </Block>
 
+      <Block id="skill" title="Rather use your own computer?" sticker="pencil"
+        lede={`Buy the 3D animation skill once for ${SKILL_PRICE}. It teaches Claude or Codex the same film workflow, using the Blender on your computer and your own voice.`}
+        action={<a className="btn" href={PAGES.skill.path}>See the skill</a>}>{null}</Block>
+
       <Block id="rendering" title="Already work in Blender?" sticker="gpu"
         lede="Rendr renders your own .blend files too, on NVIDIA GPUs, while your computer stays free. Unreal Engine is coming soon."
         action={<a className="btn" href={PAGES.rendering.path}>See Blender cloud rendering</a>}>
@@ -152,6 +158,7 @@ export default async function Page({ params }: Props) {
 
       <Faq questions={asked} />
       <Close origin={origin} />
+      <ChristmasOffer price={SKILL_PRICE} {...SKILL_OFFER} href={PAGES.skill.path} />
     </SitePage>
   );
 }

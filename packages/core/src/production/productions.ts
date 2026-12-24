@@ -88,13 +88,13 @@ function assignment({ brief, approved }: ProductionRecord) {
   group("director",
     task("script", "Read references/storytelling.md. For original shorts, consult references/shorts-script-library.md and select a technique that fits the brief and runtime. Compare openings and payoffs, then revise weak links between visible beats. Preserve locked copy. Record the opening question, payoff, visual direction and estimated timing." +
       (brief.narration ? " Review the spoken draft for clarity and fit before production_audio. Keep staging out of spoken.txt." : " Check that the story reads without narration.")),
-    ...(brief.narration ? [task("narration", "Use an approved take or check production_voices for an Eleven v4 profile. Honor voice requests first. Choose jeremy for rhythmic shorts. Preserve line breaks in production_audio. Review the dry take for stress and pauses before storyboarding. Save the voice, profile and timed cues in the handoff.")] : []),
+    ...(brief.narration ? [task("narration", "Use the user's own recording when the setup names it, timed with scripts/align-voice.py. Otherwise use an approved take or check production_voices for an Eleven v4 profile. Honor voice requests first. Choose jeremy for rhythmic shorts. Preserve line breaks in production_audio. Review the dry take for stress and pauses before storyboarding. Save the voice, profile and timed cues in the handoff.")] : []),
     task("storyboard", "Lock shots to voice or action cues. Record camera targets, contact frames and transitions. Include the shot count."),
   );
   group("art",
     task("assets", "Derive a build list from the board. Record scale, moving parts, grip targets, dependencies and rights."),
     ...(brief.humans ? [task("characters", "Follow references/character-creation.md. Default to semi-realistic humans unless the brief specifies a different style. Reuse a cleared rig or prepare MakeHuman assets and build with MPFB and Rigify. Check the face, clothing, grips and balance in front, side and action previews. Report missing dependencies before changing style.")] : []),
-    task("environment", "Check the camera route and shared set at scale. Save scene version, project id and a representative preview."),
+    task("environment", "Check the camera route and shared set at scale. Save the scene version, its project id or local path, and a representative preview."),
   );
   const board = approved.find((item) => item.stage === "storyboard");
   const count = board?.shots ?? 0;
@@ -107,9 +107,9 @@ function assignment({ brief, approved }: ProductionRecord) {
     );
   }
   group("animation", task("continuity", "Check cut exposures, word timing, poses and restored production settings. Supply preview evidence and render estimate."));
-  group("animation", task("render", "After spending approval, render approved shots, verify downloads and stop idle machines."));
+  group("animation", task("render", "Render approved shots after spending approval, or on the user's computer when the setup says so. Verify every frame and stop idle machines."));
   group("post-production",
-    ...(brief.sound ? [task("sound", "Use production_audio for requested ElevenLabs effects and instrumental music. Align peaks to picture and mix under dialogue.")] : []),
+    ...(brief.sound ? [task("sound", "Use the user's own music and effect files when they supply them, otherwise production_audio for requested ElevenLabs effects and instrumental music. Align peaks to picture and mix under dialogue.")] : []),
     task("edit", "Conform the approved frame versions, preserve the edit map, and check captions, grade, sound and export."),
   );
   group("director", task("verify", "Decode the story master. Inspect cut sheets, flagged exposures, timing, sound and any requested variants. Return the checked file."));

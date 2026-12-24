@@ -10,6 +10,7 @@ import { PAGE_CURRENCIES, pageCurrency } from "../../../../lib/currency.ts";
 import { PAGES } from "../../../../lib/pages.ts";
 import { breadcrumbNode, faqNode, jsonLd, metadataFor, serviceNode } from "../../../../lib/seo.ts";
 import { siteOrigin } from "../../../../lib/site.ts";
+import { SKILL_PRICE } from "../../../../lib/skill.ts";
 
 /** Built once per currency, served at "/pricing" by `middleware.ts`, as the home page is at "/". */
 export const dynamicParams = false;
@@ -33,6 +34,7 @@ const questions = [
   { q: "Do unused credits roll over?", a: "No. Each month’s credits expire when the plan renews." },
   { q: "Am I charged while a GPU sits idle?", a: `Yes, from the moment it starts until it stops, counted by the second. An idle GPU stops by itself after ${IDLE_MINUTES} minutes, and your agent can stop it sooner.` },
   { q: "Is my Claude or Codex subscription included?", a: "No. You bring your own Claude or Codex account. Rendr provides the GPUs, Blender and the audio." },
+  { q: "Can I use Rendr without a monthly plan?", a: `You can buy the 3D animation skill once for ${SKILL_PRICE}. It makes videos with the Blender on your own computer and your own voice. It includes no credits or updates. Every plan includes the skill, its updates and any new skills we add.` },
   { q: "Can I cancel?", a: "Yes, under Billing on your dashboard. You keep the plan until the end of the month you’ve paid for." },
   { q: "Which currency will I pay in?", a: "US dollars, before tax. Customers in India pay in rupees, before GST, and get the number of credits shown with the rupee price." },
 ];
@@ -82,6 +84,10 @@ export default async function Page({ params }: { params: Promise<{ currency: str
           </PanelRow>
         </div>
       </Block>
+
+      <Block id="skill" title={`No plan? Pay ${SKILL_PRICE} once`} sticker="pencil"
+        lede="The 3D animation skill teaches Claude or Codex to make videos with the Blender on your own computer. Plans already include it, with updates and new skills."
+        action={<a className="btn" href={PAGES.skill.path}>See the skill</a>}>{null}</Block>
 
       <Faq questions={questions} title="Pricing questions" />
       <Close origin={origin} title="Start with one short video">Connect Rendr to your agent, ask for a script and an estimate, and approve one test frame before you commit to the rest.</Close>

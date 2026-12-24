@@ -19,6 +19,7 @@ const COVERS: Record<PageKey, string> = {
   rendering: "/blog/cloud-rendering.jpg",
   faceless: "/blog/3d-shorts.jpg",
   mcp: "/blog/blender-mcp.jpg",
+  skill: "/blog/channel-ideas.jpg",
   game: "/game/share.jpg",
   pricing: "/blog/render-cost.jpg",
   blog: "/blog/faster-renders.jpg",

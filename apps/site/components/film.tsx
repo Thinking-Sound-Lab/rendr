@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { shortPrompt } from "../lib/prompt.ts";
+import { shortPrompt, skillPrompt } from "../lib/prompt.ts";
 import { CopyButton } from "./copy-button";
 import { SHORTS } from "./renders.ts";
 
@@ -53,8 +53,8 @@ export function Player({ film }: { film: (typeof SHORTS)[number] }) {
   );
 }
 
-/** The Shorts as a reel to flick through, with the prompt to make one like it. */
-export function FilmReel() {
+/** The Shorts as a reel to flick through, with the prompt to make one like it on Rendr, or with the `skill` sold on its own. */
+export function FilmReel({ skill = false }: { skill?: boolean }) {
   const [index, select] = useState(0);
   const film = SHORTS[index]!;
   const adjacent = (direction: number) => (index + direction + SHORTS.length) % SHORTS.length;
@@ -82,7 +82,7 @@ export function FilmReel() {
       <div className="sample-line">
         <div className="sample-top">
           <strong>Example prompt</strong>
-          <CopyButton key={film.video} text="Copy prompt" value={shortPrompt(film.prompt)} className="sample-copy" />
+          <CopyButton key={film.video} text="Copy prompt" value={(skill ? skillPrompt : shortPrompt)(film.prompt)} className="sample-copy" />
         </div>
         <p>{film.prompt}</p>
       </div>

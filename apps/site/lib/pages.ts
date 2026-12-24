@@ -39,6 +39,14 @@ export const PAGES = {
     blurb: "Connect Claude or Codex by URL",
     share: ["A BLENDER MCP SERVER", "IN THE CLOUD"],
   },
+  skill: {
+    path: "/product/3d-animation-skill",
+    name: "3D animation skill",
+    title: "3D Animation Skill for Claude and Codex, $15 Once | Rendr",
+    description: "A Blender animation skill for your AI agent. Pay $15 once, install it in Claude or Codex, and make 3D videos on your own computer. No subscription.",
+    blurb: "$15 once, on your own computer",
+    share: ["A 3D ANIMATION SKILL", "FOR YOUR AI AGENT"],
+  },
   game: {
     path: "/game",
     name: "Game",
@@ -69,7 +77,7 @@ export type PageKey = keyof typeof PAGES;
 export type Page = (typeof PAGES)[PageKey];
 
 /** The pages under Product, in the order the menus list them. */
-export const PRODUCT_PAGES = [PAGES.faceless, PAGES.rendering, PAGES.mcp] as const;
+export const PRODUCT_PAGES = [PAGES.faceless, PAGES.skill, PAGES.rendering, PAGES.mcp] as const;
 
 /** Where a page's or a blog post's share image is (app/og/[name]). */
 export function shareImage(key: PageKey | `blog-${string}`): string {

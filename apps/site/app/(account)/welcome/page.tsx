@@ -24,11 +24,13 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
   if (step !== "source") redirect(onboardingPath(step, query));
   const error = param(query.error);
   const next = param(query.next);
+  const buying = param(query.buy) === "skill";
 
   return (
     <AuthShell title="How did you hear about rendr?" above={<Steps at={1} of={2} />}>
       <p className="auth-lede">
-        {endsAtSignIn(next) && "Two quick steps, then you'll approve your sign-in. "}Pick one. It helps us find more creators like
+        {endsAtSignIn(next) && "Two quick steps, then you'll approve your sign-in. "}
+        {buying && "Two quick steps, then you'll pay for the skill. "}Pick one. It helps us find more creators like
         you.
       </p>
       <div className="auth-stack">
@@ -40,6 +42,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
         )}
         <form action={saveHeardFrom}>
           {next && <input type="hidden" name="next" value={next} />}
+          {buying && <input type="hidden" name="buy" value="skill" />}
           <fieldset className="chips">
             <legend className="visually-hidden">How did you hear about rendr?</legend>
             {Object.entries(HEARD_FROM).map(([id, label]) => (

@@ -144,6 +144,6 @@ Read a script before running it.
 
 ## Render and deliver
 
-Before the full render, time one full-quality frame of the heaviest shot, multiply by the frame count and tell the user how long their computer will be busy. If it would take many hours, offer a lighter look such as Eevee, fewer samples or a smaller size. Mention the cloud GPU once as another option.
+Before the full render, time one full-quality frame of the heaviest shot with `render SCENE --frames 60-60` into a scratch folder (`still` caps the samples), multiply by the frame count and tell the user how long their computer will be busy. If it would take many hours, offer a lighter look such as Eevee, fewer samples or a smaller size. Mention the cloud GPU once as another option.
 
 Finish by decoding the whole export and checking its length, size, frame count and audio. Look at the cuts and the last frame yourself. Give the user the video's path, what you checked and anything that still isn't right.

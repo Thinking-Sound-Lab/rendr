@@ -62,8 +62,8 @@ export default function PrivacyPage() {
             Dodo Payments&apos; references for the checkout and the payment.
           </li>
           <li>
-            <b>The 3D animation skill.</b> If you buy it, Dodo Payments collects your email address and billing details, sends your download
-            and shows us the order. The skill&apos;s files send us nothing.
+            <b>The 3D animation skill.</b> If you buy it, we give Dodo Payments your account&apos;s email address and id. It collects your
+            billing details, emails your download and shows us the order. The skill&apos;s files send us nothing.
           </li>
           <li>
             <b>Your GPU work.</b> The machines you start: their type, when they started and stopped, and what they cost.
@@ -84,7 +84,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
-            sign in, tell us where you heard about rendr, choose or change a plan, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            sign in, tell us where you heard about rendr, choose or change a plan, buy the 3D animation skill, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
             (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
             don&apos;t record what your scripts, prompts or files contain.
           </li>

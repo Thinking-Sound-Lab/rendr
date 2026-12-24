@@ -19,6 +19,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -156,11 +157,16 @@ render.use_placeholder = True
 scene.frame_start, scene.frame_end = start, end
 expected = [render.frame_path(frame=frame) for frame in range(start, end + 1, scene.frame_step)]
 print("RENDR_LOCAL_EXPECT " + json.dumps(expected), flush=True)
+# A render stopped mid-frame leaves that frame's empty placeholder; take it away so the frame renders again.
+for path in expected:
+    if os.path.isfile(path) and os.path.getsize(path) == 0:
+        os.remove(path)
 bpy.ops.render.render(animation=True)
 '''
 
 CHECK = COMMON + r'''
 import addon_utils
+render.engine = "CYCLES"  # The default scene uses Eevee, for which use_gpu looks for nothing.
 use_gpu()
 mpfb = any("mpfb" in module.__name__ for module in addon_utils.modules())
 print("RENDR_LOCAL_CHECK " + json.dumps({"version": bpy.app.version_string, "mpfb": mpfb}), flush=True)
@@ -186,6 +192,28 @@ def find_blender():
                      "from blender.org or set RENDR_BLENDER to its executable, or build the film in rendr's cloud.")
 
 
+def stop_when_told():
+    """Makes being stopped by another program (an agent ending a background render) act like Ctrl+C, so Blender is
+    stopped too instead of rendering on by itself."""
+    def stop(*_):
+        raise KeyboardInterrupt
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+
+
+def stop_blender(process):
+    """Stops Blender and waits until it's gone, forcing it if it doesn't stop by itself."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def blender(blend, code, args=(), env=None, log=None, quiet=()):
     """Runs one headless Blender with the given Python. Prints what matters, not each render sample. Returns its
     exit code and the RENDR_LOCAL_ lines it printed; a script's own lines, such as RENDR_SCENE_CHECK, are shown."""
@@ -200,6 +228,7 @@ def blender(blend, code, args=(), env=None, log=None, quiet=()):
             command += ["--", *map(str, args)]
         marks, tail = {}, []
         log_file = open(log, "a", encoding="utf-8") if log else None
+        process = None
         try:
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                        errors="replace", env={**os.environ, **(env or {})})
@@ -218,10 +247,10 @@ def blender(blend, code, args=(), env=None, log=None, quiet=()):
                     print(line, flush=True)
             code = process.wait()
         except KeyboardInterrupt:
-            process.terminate()
-            process.wait()
             raise SystemExit("Stopped. Run the same command again to carry on.")
         finally:
+            if process:
+                stop_blender(process)
             if log_file:
                 log_file.close()
         return code, marks
@@ -274,6 +303,7 @@ def main():
         step.add_argument("--log", help="Append Blender's full output to this file")
     args = parser.parse_args()
     log = getattr(args, "log", None)
+    stop_when_told()
 
     if args.step == "check":
         code, marks = blender(None, CHECK)
@@ -333,10 +363,6 @@ def main():
     first, last = frame_range(args.frames)
     folder = Path(args.out).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    # A render stopped mid-frame leaves that frame's empty placeholder; take it away so it renders again.
-    for leftover in folder.iterdir():
-        if leftover.is_file() and leftover.stat().st_size == 0:
-            leftover.unlink()
     # A long render would print two lines a frame; the summary below counts them instead.
     code, marks = blender(scene, RENDER, [folder, first, last], log=log,
                           quiet=("Saved:", "Time:", "skipping existing frame"))

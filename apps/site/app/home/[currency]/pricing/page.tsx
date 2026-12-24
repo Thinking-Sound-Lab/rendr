@@ -10,7 +10,7 @@ import { PAGE_CURRENCIES, pageCurrency } from "../../../../lib/currency.ts";
 import { PAGES } from "../../../../lib/pages.ts";
 import { breadcrumbNode, faqNode, jsonLd, metadataFor, serviceNode } from "../../../../lib/seo.ts";
 import { siteOrigin } from "../../../../lib/site.ts";
-import { SKILL_PRICE } from "../../../../lib/skill.ts";
+import { SKILL_PRICE } from "../../../../lib/skill-price.ts";
 
 /** Built once per currency, served at "/pricing" by `middleware.ts`, as the home page is at "/". */
 export const dynamicParams = false;

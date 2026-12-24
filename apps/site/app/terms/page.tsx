@@ -2,7 +2,7 @@ import { MAX_TOP_UP_CENTS, MIN_BALANCE_TO_START_MICROS, MIN_TOP_UP_CENTS } from 
 import type { Metadata } from "next";
 
 import { DOWNLOAD_GB_PER_DAY, IDLE_MINUTES, JOB_FILE_DAYS, MAX_GPUS, MAX_HOURS, MAX_VCPUS_PER_CUSTOMER, STORAGE_GB } from "../../components/facts";
-import { SKILL_PRICE } from "../../lib/skill.ts";
+import { SKILL_PRICE } from "../../lib/skill-price.ts";
 import { Contact, LegalPage, OPERATOR, Section } from "../../components/legal";
 
 export const metadata: Metadata = {
@@ -108,7 +108,7 @@ export default function TermsPage() {
             are charged to your prepaid balance in dollars, at the prices shown in Dashboard → Billing.
           </li>
           <li>
-            You can buy the 3D animation skill once, for {SKILL_PRICE} in US dollars before tax, without an account. It&apos;s a set of files
+            You can buy the 3D animation skill once, for {SKILL_PRICE} in US dollars before tax, without a monthly plan. You sign in to buy it. It&apos;s a set of files
             for your AI agent. You get the version on sale when you buy it, without later updates or new skills, which monthly plans include. It comes with no plan, credits, GPU time or generated audio. You may use it for as many projects as you like,
             including paid work, and what you make with it is yours. You may not share, resell or publish its files.
           </li>

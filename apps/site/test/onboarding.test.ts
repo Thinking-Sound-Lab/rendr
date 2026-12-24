@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HEARD_FROM, type Account, type Subscription } from "@rendr/core/account";
-import { endsAtSignIn, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
+import { BUY_SKILL, canBuySkill, endsAtSignIn, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
 
 const NOW = 100;
 const sub: Subscription = {
@@ -63,4 +63,17 @@ test("a sign-in waiting for approval is where onboarding ends, carried through b
 test("the onboarding pages mention a sign-in only when one waits at the end", () => {
   for (const next of ["/device", "/device?code=BCDF-GHJK", "/oauth/authorize?client_id=agent"]) assert.equal(endsAtSignIn(next), true, next);
   for (const next of [undefined, "/dashboard", "/devices", "/oauth/token"]) assert.equal(endsAtSignIn(next), false, String(next));
+});
+
+test("buying the skill leads through the same steps, and is offered to anyone who could choose a plan", () => {
+  assert.equal(BUY_SKILL, "/welcome/plan?buy=skill");
+  assert.equal(onboardingPath("source", { buy: "skill" }), "/welcome?buy=skill");
+  assert.equal(onboardingPath("plan", { buy: "skill" }), BUY_SKILL);
+  assert.equal(canBuySkill(undefined, NOW), false);
+  assert.equal(canBuySkill({ ...answered, heardFrom: undefined }, NOW), false);
+  assert.equal(canBuySkill(answered, NOW), true);
+  const prepaid: Account = { ...answered, balanceMicros: 25_000_000 };
+  assert.deepEqual([onboardingStep(prepaid, NOW), canBuySkill(prepaid, NOW)], [undefined, true]);
+  assert.equal(canBuySkill({ ...answered, subscription: sub }, NOW), false);
+  assert.equal(canBuySkill({ ...answered, subscription: { ...sub, status: "expired" } }, 200), true);
 });

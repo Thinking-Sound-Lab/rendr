@@ -228,7 +228,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `cli/<version>/` (never changed once published) and then `cli/latest`. The systems it's built for are core's
   `CLI_TARGETS` (`account/targets.ts`), which the build, the release and the website's installer share.
 - The 3D animation skill: sold on its own for $15 once (`apps/site/lib/skill.ts`), to use with any agent and the buyer's own
-  Blender and voice, with no rendr account. `pnpm skill:build` (`packages/cli/scripts/animation-skill.ts`) makes
+  Blender and voice, without a plan. Its page's Buy button leads through onboarding (`BUY_SKILL`): sign in, say where they heard
+  of rendr, then the paywall, which sells it beside the plans (but not to someone approving a sign-in, which takes a plan), so
+  every sale has an account and its email. `pnpm skill:build` (`packages/cli/scripts/animation-skill.ts`) makes
   `dist/rendr-3d-animation.zip` from its own files in `packages/cli/animation-skill` (`SKILL.md`, `README.md`,
   `references/rendr.md`) and the rendr-animation skill's guides and scripts. Its `SKILL.md` asks who provides the voiceover
   and where Blender runs; `references/rendr.md` sends anyone who picks rendr's to subscribe, then hands over to
@@ -236,8 +238,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   delivers it: one product (`DODO_SKILL_PRODUCT_ID`) with the zip as a Digital Files entitlement, emailed to the buyer.
   Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
   buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
-  entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Nothing is stored on rendr's side: the webhook answers
-  its payments "unknown", and `/product/3d-animation-skill/thanks` only says what happens next. The home page's popup
+  entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Orders stay in Dodo: the webhook only
+  sends `skill bought` to PostHog (`skillSale`), and `/product/3d-animation-skill/thanks` only says what happens next. The home page's popup
   (`components/christmas-offer.tsx`) shows `SKILL_OFFER`, whose price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,

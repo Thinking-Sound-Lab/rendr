@@ -686,12 +686,6 @@ main .panel-art {
   text-align: center;
 }
 
-.buy-skill p {
-  max-width: 34ch;
-  margin-top: 10px;
-  font-size: 14px;
-}
-
 .prompt-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -30,16 +30,24 @@ export function onboardingStep(
   return undefined;
 }
 
+/** Where buying the 3D animation skill starts: the paywall, where it's sold beside the plans, with the skill picked out. */
+export const BUY_SKILL = `${ONBOARDING.plan}?buy=skill`;
+
+/** Whether the skill is offered to an account, once it has said where it heard of rendr. A plan already includes it. */
+export function canBuySkill(account: Pick<Account, "heardFrom" | "subscription"> | undefined, now = Date.now()): boolean {
+  return Boolean(account?.heardFrom) && planOptions(account?.subscription, now).canChoose;
+}
+
 type Query = Record<string, string | string[] | undefined>;
 
 /**
  * What an address into onboarding carries from step to step: where the person was going (`next`, a path on this site,
- * such as the sign-in they were approving) and, for the paywall, how a checkout started from Billing went, so the
+ * such as the sign-in they were approving), that they came to buy the skill (`buy`) and, for the paywall, how a checkout started from Billing went, so the
  * paywall waits for that payment rather than asking them to choose again.
  */
 const CARRIED: Record<OnboardingStep, readonly string[]> = {
-  source: ["next"],
-  plan: ["next", "subscription", "status"],
+  source: ["next", "buy"],
+  plan: ["next", "buy", "subscription", "status"],
 };
 
 /** Where the person goes next: the page of the step they're still to take, or, once there's none, `next` or the dashboard. */

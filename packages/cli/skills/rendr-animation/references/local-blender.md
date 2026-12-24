@@ -43,7 +43,7 @@ These scripts run with the user's own permissions on their computer. Run only sc
 
 Shell tools stop a command after a few minutes. Before a render:
 
-- Time one full-quality `still` of the heaviest frame.
+- Time the heaviest frame at full quality by rendering it alone into a scratch folder, such as `render SCENE --frames 60-60 --out 07_qa/timing`. A `still` is no guide, since its samples are capped.
 - Multiply by the frame count and tell the user how long the render will take. Their computer is busy and warm meanwhile and must not sleep.
 - For a short render, run frame ranges that each finish inside the shell's limit, such as `--frames 1-24`, then `25-48`.
 - For a long render, start it in the background with `--log`. Check the frames folder and the log until the summary line appears. Leave the user's other programs alone.

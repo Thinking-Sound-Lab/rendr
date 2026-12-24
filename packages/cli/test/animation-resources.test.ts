@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { ANIMATION_RESOURCES, findBlender, readGuide } from "@rendr/core";
 import { audioRates } from "@rendr/core/account";
@@ -199,6 +201,23 @@ test("local Blender says what to do when this computer has none", { skip }, () =
   assert.match(result.stderr, /RENDR_BLENDER is \/nonexistent\/blender, which isn't there/);
 });
 
+test("stopping the local Blender helper stops the Blender it started", { skip: skip || process.platform === "win32" }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "rendr-stop-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pidFile = join(root, "pid"), blender = join(root, "blender"), scene = join(root, "scene.blend");
+  writeFileSync(blender, `#!/bin/sh\necho $$ > '${pidFile}.new' && mv '${pidFile}.new' '${pidFile}'\nexec sleep 60\n`, { mode: 0o755 });
+  writeFileSync(scene, "");
+  const helper = spawn("python3", ["-B", join(skill, "scripts/local-blender.py"), "render", scene, "--out", join(root, "frames")],
+    { stdio: "ignore", env: { ...process.env, RENDR_BLENDER: blender } });
+  const ended = once(helper, "exit");
+  for (let i = 0; i < 200 && !existsSync(pidFile); i++) await sleep(50);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  t.after(() => { try { process.kill(pid, "SIGKILL"); } catch { /* It stopped, as it should. */ } });
+  helper.kill("SIGTERM");
+  assert.equal((await ended)[0], 1);
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+});
+
 test("local Blender builds, previews and renders a scene as a project machine would, carrying on a stopped render", { skip }, (t) => {
   const blender = findBlender();
   if (spawnSync(blender, ["--version"]).status !== 0) return t.skip("Blender unavailable");
@@ -251,9 +270,11 @@ print("built the shot")
   // A stopped render leaves a missing frame and an empty placeholder; the same command renders just those.
   rmSync(join(frames, "0004.png"));
   writeFileSync(join(frames, "0003.png"), "");
+  writeFileSync(join(frames, ".gitkeep"), "");
   const kept = readFileSync(join(frames, "0001.png"));
   const resumed = local("render", next, "--frames", "1-4", "--out", frames);
   assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
   assert.ok(readFileSync(join(frames, "0003.png")).length > 0 && readFileSync(join(frames, "0004.png")).length > 0);
   assert.deepEqual(readFileSync(join(frames, "0001.png")), kept);
+  assert.ok(existsSync(join(frames, ".gitkeep")), "an empty file that isn't one of the frames stays");
 });

@@ -17,7 +17,7 @@ import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
 import { PAGES } from "../../../lib/pages.ts";
 import { faqNode, fromPrice, jsonLd, pageMetadata, serviceNode } from "../../../lib/seo.ts";
 import { siteOrigin } from "../../../lib/site.ts";
-import { SKILL_OFFER, SKILL_PRICE } from "../../../lib/skill.ts";
+import { SKILL_OFFER, SKILL_PRICE } from "../../../lib/skill-price.ts";
 
 const TITLE = "Run a Faceless YouTube Channel in 3D With AI | Rendr";
 

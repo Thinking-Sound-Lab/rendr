@@ -4,7 +4,7 @@ import { Block, PageHero, Window } from "../../../../components/blocks";
 import { CopyButton } from "../../../../components/copy-button";
 import { SitePage } from "../../../../components/site-page";
 import { param } from "../../../../lib/next-path.ts";
-import { PAGES } from "../../../../lib/pages.ts";
+import { BUY_SKILL } from "../../../../lib/onboarding.ts";
 import { skillPrompt } from "../../../../lib/prompt.ts";
 import { FIRST_IDEA, InstallSkill } from "../install";
 
@@ -22,7 +22,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
     return (
       <SitePage current="product" className="skill-thanks">
         <PageHero sticker="coin" title="That payment didn’t go through" lede={<>You haven’t bought the skill yet. Try again, or write to {support} if your bank says otherwise.</>}
-          actions={<a className="btn btn-ink" href={PAGES.skill.path}>Try again</a>} />
+          actions={<a className="btn btn-ink" href={BUY_SKILL}>Try again</a>} />
       </SitePage>
     );
   }
@@ -31,7 +31,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
     <SitePage current="product" className="skill-thanks">
       <PageHero sticker="film" title={paid ? "Check your email" : "Your payment is processing"}
         lede={paid
-          ? <>Thank you. Dodo Payments is sending your download link to the email you paid with. If it isn’t there in a few minutes, look in spam, then write to {support}.</>
+          ? <>Thank you. Dodo Payments is sending your download link to the email you signed in with. If it isn’t there in a few minutes, look in spam, then write to {support}.</>
           : <>Some payments take a while to clear. Dodo Payments emails your download link once yours does. Questions? Write to {support}.</>} />
       <Block id="install" title="Install it" sticker="plug" lede="You need Blender, Python 3 and FFmpeg on your computer. All three are free, and your agent can check for them.">
         <InstallSkill />

@@ -1,3 +1,5 @@
+import { SKILL_PRICE } from "./skill-price.ts";
+
 /**
  * The website's public pages, in one list: their titles and descriptions for search results, the menus, the sitemap and
  * the share images all read it, so a page can't be in one and missing from another. The home page and the legal pages
@@ -42,9 +44,9 @@ export const PAGES = {
   skill: {
     path: "/product/3d-animation-skill",
     name: "3D animation skill",
-    title: "3D Animation Skill for Claude and Codex, $15 Once | Rendr",
-    description: "A Blender animation skill for your AI agent. Pay $15 once, install it in Claude or Codex, and make 3D videos on your own computer. No subscription.",
-    blurb: "$15 once, on your own computer",
+    title: `3D Animation Skill for Claude and Codex, ${SKILL_PRICE} Once | Rendr`,
+    description: `A Blender animation skill for your AI agent. Pay ${SKILL_PRICE} once, install it in Claude or Codex, and make 3D videos on your own computer. No subscription.`,
+    blurb: `${SKILL_PRICE} once, on your own computer`,
     share: ["A 3D ANIMATION SKILL", "FOR YOUR AI AGENT"],
   },
   game: {

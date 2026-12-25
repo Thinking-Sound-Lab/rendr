@@ -7,6 +7,7 @@ import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
 import { param } from "../../../../lib/next-path.ts";
 import { canCheckOut, CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
+import { planPoints } from "../../../../lib/plan-options.ts";
 import { SKILL_PRICE } from "../../../../lib/skill-price.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { Icon } from "../../icons.tsx";
@@ -104,20 +105,12 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
                       <strong>{money(plan.amount)}</strong> / month
                     </p>
                     <ul>
-                      <li>
-                        <Icon name="check" />
-                        <span>
-                          <b>{plan.credits.toLocaleString("en-US")} credits</b> per month
-                        </span>
-                      </li>
-                      <li>
-                        <Icon name="check" />
-                        <span>About {plan.credits / 100} finished Shorts per month</span>
-                      </li>
-                      <li>
-                        <Icon name="check" />
-                        <span>{plan.gpus === 1 ? "1 GPU at a time" : `Up to ${plan.gpus} GPUs at once`}</span>
-                      </li>
+                      {planPoints(id, currency).map((point, index) => (
+                        <li key={point}>
+                          <Icon name="check" />
+                          <span>{index === 0 ? <b>{point}</b> : point}</span>
+                        </li>
+                      ))}
                     </ul>
                     <form action={choosePlan}>
                       <input type="hidden" name="plan" value={id} />

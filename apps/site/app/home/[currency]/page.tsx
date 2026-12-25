@@ -2,7 +2,7 @@ import { PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
 import type { Metadata } from "next";
 
 import { Block, Faq, InkStrip, PageHero, Panel, PanelRow, Still } from "../../../components/blocks";
-import { ChristmasOffer } from "../../../components/christmas-offer";
+import { ChristmasOffer, ChristmasStrip } from "../../../components/christmas-offer";
 import { Close } from "../../../components/close";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../../../components/facts.ts";
 import { PostGrid } from "../../../components/post-card";
@@ -78,7 +78,7 @@ export default async function Page({ params }: Props) {
   const asked = questions(currency);
   const guides = allPosts().filter(post => post.related === PAGES.faceless.path).slice(0, 3);
   return (
-    <SitePage jsonLd={jsonLd(origin, [
+    <SitePage strip={<ChristmasStrip price={SKILL_PRICE} {...SKILL_OFFER} href={PAGES.skill.path} />} jsonLd={jsonLd(origin, [
       serviceNode(origin, { name: "Rendr for faceless YouTube channels in 3D", type: "AI 3D video production", description: description(currency), path: "/", offers: true }),
       faqNode(asked),
     ])}>

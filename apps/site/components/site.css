@@ -531,33 +531,56 @@ main .panel-art {
   box-shadow: 5px 5px 0 var(--ink);
 }
 
-.price-summary ul {
+/* The three plans and the skill: four in a row, then two, then one. */
+.price-summary > ul {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.price-summary li {
-  padding: 24px 26px 26px;
+.price-summary > ul > li {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 26px 28px;
 }
 
-.price-summary li + li {
+.price-summary .plan-gives {
+  margin-bottom: 22px;
+}
+
+/* The buttons line up along the bottom, however long the lists above them. */
+.price-summary .btn {
+  margin-top: auto;
+}
+
+.price-summary > ul > li + li {
   border-left: var(--line) solid var(--ink);
+}
+
+@media (min-width: 761px) and (max-width: 1080px) {
+  .price-summary > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .price-summary > ul > li:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .price-summary > ul > li:nth-child(n + 3) {
+    border-top: var(--line) solid var(--ink);
+  }
 }
 
 .price-summary h3 {
   font: 400 30px/1 var(--display);
 }
 
-.price-summary li p {
+.price-summary .price-figure {
+  margin: 12px 0 14px;
   font-size: 14px;
   color: var(--ink-2);
-}
-
-.price-summary .price-figure {
-  margin: 12px 0 10px;
 }
 
 .price-figure b {
@@ -701,7 +724,43 @@ main .panel-art {
   font: 700 15px/1.2 var(--sans);
 }
 
-/* The Christmas offer over the home page */
+/* The Christmas offer: a strip above the home page's header, and a popup over the page */
+
+.offer-strip {
+  background: var(--mark);
+  color: var(--ink);
+}
+
+.offer-strip a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 14px;
+  padding: 9px 16px 8px;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+}
+
+.offer-strip b {
+  font: 400 23px/1 var(--display);
+}
+
+.offer-strip span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.offer-strip a:hover span {
+  text-decoration-thickness: 2px;
+}
+
+.offer-strip a:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -4px;
+}
 
 .offer {
   width: min(460px, calc(100vw - 32px));
@@ -1166,6 +1225,10 @@ main .panel-art {
 }
 
 @media (max-width: 760px) {
+  .offer-strip a {
+    font-size: 13px;
+  }
+
   /* Both price tables fit a phone, so no price is hidden to the right. The plans table below says which plan has which GPU. */
   .rate-plans {
     display: none;
@@ -1272,11 +1335,11 @@ main .panel-art {
     justify-items: start;
   }
 
-  .price-summary ul {
+  .price-summary > ul {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .price-summary li + li {
+  .price-summary > ul > li + li {
     border-top: var(--line) solid var(--ink);
     border-left: 0;
   }

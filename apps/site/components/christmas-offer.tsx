@@ -1,10 +1,32 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Sticker } from "./stickers";
 
 const SEEN = "rendr-christmas-2026";
+
+/**
+ * The same offer in a strip above the home page's header, until `ends`. It's in the page as built, so nothing moves down
+ * when the page loads, and the browser takes it out once the offer is over.
+ */
+export function ChristmasStrip({ price, percentOff, ends, lastDay, href }: {
+  price: string;
+  percentOff: number;
+  /** When it ends, ms since the epoch. */
+  ends: number;
+  lastDay: string;
+  href: string;
+}) {
+  const [over, setOver] = useState(false);
+  useEffect(() => setOver(Date.now() >= ends), [ends]);
+  if (over) return null;
+  return (
+    <aside className="offer-strip" aria-label="Christmas sale">
+      <a href={href}><b>Christmas sale: {percentOff}% off</b> <span>3D animation skill, {price} through {lastDay}</span></a>
+    </aside>
+  );
+}
 
 /**
  * The Christmas offer on the 3D animation skill, over the home page until `ends`. Closing it, or following it, puts it

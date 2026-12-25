@@ -6,8 +6,14 @@ export const SKILL_CENTS = 1_500;
 export const SKILL_PRICE = `$${SKILL_CENTS / 100}`;
 
 /**
- * The Christmas offer the home page's popup shows (components/christmas-offer.tsx), which stops showing by itself once
- * December 31 is over everywhere. It says the price goes up then, so it must: raise SKILL_CENTS and Dodo's price to
- * `regular` on January 1, and take the offer out.
+ * The Christmas offer the home page's strip and popup show (components/christmas-offer.tsx), which stop showing by
+ * themselves once December 31 is over everywhere. They say the price goes up then, so it must: raise SKILL_CENTS and
+ * Dodo's price to REGULAR_CENTS on January 1, and take the offer out.
  */
-export const SKILL_OFFER = { regular: "$29", lastDay: "December 31", ends: Date.parse("2027-01-01T12:00:00Z") } as const;
+const REGULAR_CENTS = 3_000;
+export const SKILL_OFFER = {
+  regular: `$${REGULAR_CENTS / 100}`,
+  percentOff: Math.round(100 - (SKILL_CENTS / REGULAR_CENTS) * 100),
+  lastDay: "December 31",
+  ends: Date.parse("2027-01-01T12:00:00Z"),
+} as const;

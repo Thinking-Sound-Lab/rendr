@@ -1,6 +1,10 @@
 /* The plans, on the pricing page and the dashboard's Billing. A featured card (the plan someone has, or the middle one)
    has its name on a black strip. */
 .plan-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:22px; margin:24px 0; }
+/* The three plans and the skill, on the pricing page: four in a row, then two, then one, never three and one. */
+.plan-grid[data-skill=true] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media (max-width:1080px) { .plan-grid[data-skill=true] { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:620px) { .plan-grid[data-skill=true] { grid-template-columns:minmax(0,1fr); } }
 .plan-card { display:flex; flex-direction:column; gap:14px; padding:0 22px 24px; background:var(--paper); border:var(--line) solid var(--ink); box-shadow:5px 5px 0 var(--ink); color:var(--ink); scroll-margin-top:88px; }
 .plan-heading { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; margin:0 -22px; padding:14px 22px 10px; border-bottom:var(--line) solid var(--ink); background:var(--paper-2); }
 .plan-heading h3 { font:400 32px/1 var(--display); text-transform:uppercase; margin:0; }
@@ -9,8 +13,14 @@
 .plan-card p { font-size:14px; line-height:1.45; margin:0; }
 .plan-price { padding-top:6px; color:var(--ink-2); }
 .plan-price strong { font:400 60px/.9 var(--display); color:var(--ink); }
-.plan-gives { display:grid; gap:10px; margin:0 0 8px; padding:0; list-style:none; font-size:14px; line-height:1.45; }
-.plan-gives li { display:grid; grid-template-columns:22px minmax(0,1fr); gap:10px; align-items:center; }
+/* What each one gives, ticked, and what it doesn't, crossed and grey: here and on the home page. */
+.plan-gives { display:grid; gap:9px; margin:0 0 8px; padding:0; list-style:none; font-size:13.5px; line-height:1.45; }
+.plan-gives li { display:grid; grid-template-columns:16px minmax(0,1fr); gap:9px; align-items:start; }
+.plan-gives svg { margin-top:2px; }
+/* Small enough that each card's first line fits, four in a row, so the lines match from card to card. */
+.plan-card .plan-gives { font-size:13px; }
+.plan-gives li[data-missing] { color:var(--muted); }
+.plan-gives a { text-underline-offset:3px; }
 .plan-card form,.plan-card > .btn { margin-top:auto; }
 .plan-card label { display:block; margin-bottom:12px; font-size:13px; line-height:1.5; }
 .plan-card .btn { width:100%; }

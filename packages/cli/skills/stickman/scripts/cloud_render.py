@@ -66,6 +66,18 @@ spent = lambda: cost(time.time() - t0)
 status = lambda s: rendr('project', 'status', P, '--run', open(rec(s)).read().strip(), '--out', f'{O}/raw/{s}')
 
 
+def fetch(s, running=False):
+    """Download all a run has rendered: one that was stopped is over before its frames are here. -> (its last status, whether all are here)"""
+    still = 0
+    while True:
+        k = len(got(s)); r, o = status(s)
+        if r and r['done'] and not (r.get('render') or {}).get('downloadsPending'): return r, True
+        if r and not r['done'] and running: return r, False
+        still = 0 if len(got(s)) > k else still + 1
+        if still > 5: return r, False
+        time.sleep(3)
+
+
 class Cap(Exception): pass
 
 
@@ -112,11 +124,8 @@ try:
     if P: open(pf, 'w').write(P); say('project', P)
     for s in list(todo):          # what became of the runs of last time
         if not os.path.exists(rec(s)): continue
-        for k in range(3):
-            r, o = status(s)
-            if r: break
-            time.sleep(3)
-        if not r: sys.exit(f'{s}: cannot read its earlier run, so nothing was started twice: {o.strip()[-400:]}')
+        r, here = fetch(s, running=True)
+        if not r or r['done'] and not here: sys.exit(f'{s}: its earlier run has frames that could not be downloaded. Nothing new was started: run this again')
         if r['done'] and missing(s): os.rename(rec(s), f'{rec(s)}.old{int(time.time())}'); say(s, 'its earlier run stopped early, rendering the missing frames')
         elif r['done']: todo.remove(s)
     if todo:
@@ -140,10 +149,7 @@ finally: P and stop()
 # 3. machine is off: fetch what is missing, open every frame, link for assemble.py
 bad = {}
 for s in ids:
-    for k in range(25):
-        if not missing(s) or not os.path.exists(rec(s)): break
-        r, o = status(s)
-        if r and r['done']: break
+    if missing(s) and os.path.exists(rec(s)): fetch(s)
     os.makedirs(f'{O}/film/{s}', exist_ok=True)
     for f in range(S[s][0], S[s][1] + 1):
         p, l = f'{O}/raw/{s}/{f:04d}.jpg', f'{O}/film/{s}/{f:05d}.png'; im = cv2.imread(p) if os.path.exists(p) else None

@@ -100,7 +100,11 @@ if q[1] == 'status':
     r = next(x for x in S['runs'] if x['runId'] == opt('--run')) if opt('--run') else S['runs'][-1]
     if opt('--out') and r.get('frames'):
         os.makedirs(opt('--out'), exist_ok=True)
-        for f in range(r['frames'][0], r['frames'][1] + 1): open(os.path.join(opt('--out'), '%04d.jpg' % f), 'w').close()
+        here = lambda f: os.path.join(opt('--out'), '%04d.jpg' % f)
+        left = [f for f in range(r['frames'][0], r['frames'][1] + 1) if not os.path.exists(here(f))]
+        for f in left[:10]: open(here(f), 'w').close()
+        # As rendr: a finished render isn't done until its frames are here, but a stopped one is.
+        r = dict(r, done=not r['ok'] or len(left) <= 10, render=dict(downloadsPending=len(left) > 10))
     end(r, 0 if r['ok'] else 1)
 if q[1] == 'stop': end(dict(machines=['i-1']))
 end(None, 1)
@@ -120,6 +124,9 @@ test("a cloud render finishes its upload, replaces a stopped run, keeps to its m
   assert.match(first.stdout, /FAILED: cancelled[\s\S]*machine off[\s\S]*MISSING/);
   assert.equal(calls("upload").length, 3, "the upload goes on until nothing is pending");
   assert.equal(calls("exec").length, 1, "a slow build is waited for, not paid for again");
+
+  assert.equal(readdirSync(join(out, "raw", "laugh")).length, 28, "every frame it rendered is downloaded, a few a call");
+  for (const frame of ["0110", "0127"]) rmSync(join(out, "raw", "laugh", `${frame}.jpg`));
 
   const second = render("--pay");
   assert.equal(second.status, 0, second.stdout + second.stderr);

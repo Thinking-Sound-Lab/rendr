@@ -19,7 +19,17 @@ export function ChristmasStrip({ price, percentOff, ends, lastDay, href }: {
   href: string;
 }) {
   const [over, setOver] = useState(false);
-  useEffect(() => setOver(Date.now() >= ends), [ends]);
+  // Also in a tab that's open as the offer ends, or that someone comes back to after a sleep, which stops timers.
+  useEffect(() => {
+    const check = () => setOver(Date.now() >= ends);
+    check();
+    const timer = window.setTimeout(check, Math.max(0, ends - Date.now()) + 1000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [ends]);
   if (over) return null;
   return (
     <aside className="offer-strip" aria-label="Christmas sale">

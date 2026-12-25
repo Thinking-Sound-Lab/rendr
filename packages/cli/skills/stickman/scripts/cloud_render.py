@@ -67,9 +67,11 @@ status = lambda s: rendr('project', 'status', P, '--run', open(rec(s)).read().st
 
 
 def fetch(s, running=False):
-    """Download all a run has rendered: one that was stopped is over before its frames are here. -> (its last status, whether all are here)"""
+    """Download all a run has rendered: one that was stopped is over before its frames are here. -> (its last status, whether all are here)
+    running: the machine may still be on, so the cap counts."""
     still = 0
     while True:
+        if running: budget()
         k = len(got(s)); r, o = status(s)
         if r and r['done'] and not (r.get('render') or {}).get('downloadsPending'): return r, True
         if r and not r['done'] and running: return r, False

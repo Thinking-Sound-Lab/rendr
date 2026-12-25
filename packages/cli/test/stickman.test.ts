@@ -128,12 +128,18 @@ test("a cloud render finishes its upload, replaces a stopped run, keeps to its m
   assert.equal(readdirSync(join(out, "raw", "laugh")).length, 28, "every frame it rendered is downloaded, a few a call");
   for (const frame of ["0110", "0127"]) rmSync(join(out, "raw", "laugh", `${frame}.jpg`));
 
+  // A crash can leave the machine on: past the cap it goes off before anything else, downloads included.
+  const before = JSON.parse(readFileSync(state, "utf8")).calls.length;
+  assert.match(render("--pay", "--cap", "0").stdout, /CAP of 0 credits reached[\s\S]*machine off/);
+  const since = (JSON.parse(readFileSync(state, "utf8")).calls as string[][]).slice(before).map((call) => call[1] ?? call[0]);
+  assert.deepEqual(since.slice(0, 3), ["whoami", "stop", "status"]);
+
   const second = render("--pay");
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.deepEqual(calls("render").map((call) => call[call.indexOf("--frames") + 1]), ["100-154", "128-154"]);
   for (const call of [...calls("init"), ...calls("exec"), ...calls("render")]) assert.equal(call[call.indexOf("--machine") + 1], "g6.xlarge");
   assert.equal(calls("init").length, 1);
-  assert.equal(calls("stop").length, 2);
+  assert.equal(calls("stop").length, 3);
 
   // Asking what a redo costs leaves the finished frames where assemble.py finds them.
   const quote = render("--again");

@@ -216,8 +216,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   recording is timed on their computer (`scripts/align-voice.py`). Their own Blender runs each step as a project machine
   would: fresh, headless, with factory settings and scripts off (`scripts/local-blender.py`,
   `references/local-blender.md`). The skill's Blender scripts run on both, so they must work on a user's older Blender
-  as well as the cloud's. `pnpm cli:link`
-  (`scripts/link.ts`) links the command into `~/.local/bin` and the skill into Claude Code and Codex.
+  as well as the cloud's. `skills/stickman` (`/stickman`) makes one format of story Short. Its scripts call the rendr
+  command for the voice, music and final render, priced from `whoami --json` in the account's own units;
+  `references/own-computer.md` covers people who use their own. It works on the user's files, so the remote MCP server doesn't
+  offer it. A new skill goes in `scripts/link.ts`, `scripts/install.sh` and the desktop app's toolbox. `pnpm cli:link`
+  (`scripts/link.ts`) links the command into `~/.local/bin` and the skills into Claude Code and Codex.
   Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
   2 wrong usage. Waits stop at 90 s, before agents' shell tools give up; longer work takes `--no-wait`.
   `pnpm cli:build` (`scripts/build.ts`) bundles the CLI with esbuild into one archive per system with its
@@ -231,10 +234,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   Blender and voice, without a plan. Its page's Buy button leads through onboarding (`BUY_SKILL`): sign in, say where they heard
   of rendr, then the paywall, which sells it beside the plans (but not to someone approving a sign-in, which takes a plan), so
   every sale has an account and its email. `pnpm skill:build` (`packages/cli/scripts/animation-skill.ts`) makes
-  `dist/rendr-3d-animation.zip` from its own files in `packages/cli/animation-skill` (`SKILL.md`, `README.md`,
-  `references/rendr.md`) and the rendr-animation skill's guides and scripts. Its `SKILL.md` asks who provides the voiceover
+  `dist/rendr-skills.zip`, which holds two skills: `rendr-3d-animation`, from its own files in `packages/cli/animation-skill`
+  (`SKILL.md`, `references/rendr.md`, and the zip's `README.md`) and the rendr-animation skill's guides and scripts, and
+  `stickman`, the same folder the command ships. The first one's `SKILL.md` asks who provides the voiceover
   and where Blender runs; `references/rendr.md` sends anyone who picks rendr's to subscribe, then hands over to
-  `rendr guide animation`. Keep its own files out of `packages/cli/skill` and `skills`, which the free command ships. Dodo
+  `rendr guide animation`. Keep `animation-skill`'s own files out of `packages/cli/skill` and `skills`, which the free command ships. Dodo
   delivers it: one product (`DODO_SKILL_PRODUCT_ID`) with the zip as a Digital Files entitlement, emailed to the buyer.
   Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
   buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
@@ -349,7 +353,7 @@ pnpm site                       # the website and API on localhost:3000 (needs a
 pnpm server                     # the GPU server on localhost:8080 (needs its settings: packages/server/src/settings.ts)
 pnpm server:build               # bundle it into packages/server/dist for its container
 pnpm infra:synth                # the CDK stack; infra:diff, infra:deploy (creates AWS resources: ask first)
-pnpm skill:build                # the 3D animation skill rendr sells, as dist/rendr-3d-animation.zip
+pnpm skill:build                # the skills rendr sells, as dist/rendr-skills.zip
 pnpm cli:release                # what publishing dist/ for the website's installer would do; --yes publishes
 ```
 

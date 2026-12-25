@@ -17,7 +17,7 @@ import { TARGETS } from "./targets.ts";
  *     blender/, cloud/ files rendr hands to Blender and to new GPU machines (core's own layout, so
  *                      core finds them next to lib/ as it does in the repo)
  *     lib/rendr-mcp.mjs  the stdio MCP server
- *     skill/, skills/  the general, GPU and animation skills
+ *     skill/, skills/  the general, GPU, animation and stickman skills
  *     install          installs it for the current user; see scripts/install.sh
  *   dist/SHA256SUMS.txt
  *
@@ -90,7 +90,7 @@ for (const target of targets) {
 
   for (const file of ["rendr.mjs", "rendr-mcp.mjs"]) copyFileSync(join(bundles, file), join(root, "lib", file));
   for (const script of RUNTIME_FILES) copyFileSync(join(core, script), join(root, script));
-  for (const folder of ["skill", "skills"]) cpSync(join(cli, folder), join(root, folder), { recursive: true });
+  for (const folder of ["skill", "skills"]) cpSync(join(cli, folder), join(root, folder), { recursive: true, filter: source => !source.includes("__pycache__") });
   copyFileSync(join(cli, "scripts", "install.sh"), join(root, "install"));
   writeFileSync(join(root, "VERSION"), `${version}\n`);
   writeFileSync(

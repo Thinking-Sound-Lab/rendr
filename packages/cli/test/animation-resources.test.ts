@@ -29,7 +29,7 @@ test("every skill quotes audio at the prices the server charges, in credits on a
   const credits = audioRates({ subscription: { plan: "creator", status: "active", credits: 400, until: 0, cancelling: false, subscriptionId: "sub", customerId: "cus" } });
   const dollars = audioRates({});
   const usd = (amount: number) => `$${amount.toFixed(2)}`;
-  for (const file of ["../skill/SKILL.md", "../skills/rendr-gpu/SKILL.md", "../skills/rendr-animation/SKILL.md"]) {
+  for (const file of ["../skill/SKILL.md", "../skills/rendr-gpu/SKILL.md", "../skills/rendr-animation/SKILL.md", "../skills/stickman/SKILL.md"]) {
     const text = readFileSync(join(import.meta.dirname, file), "utf8");
     assert.ok(text.includes(`narration at ${credits.narrationPer600Characters} credits per 600 characters, music at ${credits.musicPer30Seconds} per 30 seconds and effects at ${credits.effectPer5Seconds} per 5 seconds`), file);
     assert.ok(text.includes(`narration at ${usd(dollars.narrationPer600Characters)} per 600 characters, music at ${usd(dollars.musicPer30Seconds)} per 30 seconds and effects at ${usd(dollars.effectPer5Seconds)} per 5 seconds`), file);

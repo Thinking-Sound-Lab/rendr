@@ -109,7 +109,7 @@ export default function TermsPage() {
           </li>
           <li>
             You can buy the 3D animation skill once, for {SKILL_PRICE} in US dollars before tax, without a monthly plan. You sign in to buy it. It&apos;s a set of files
-            for your AI agent. You get the version on sale when you buy it, without later updates or new skills, which monthly plans include. It comes with no plan, credits, GPU time or generated audio. You may use it for as many projects as you like,
+            for your AI agent, with the skills its page lists. You get the version on sale when you buy it, without later updates or new skills, which monthly plans include. It comes with no plan, credits, GPU time or generated audio. You may use it for as many projects as you like,
             including paid work, and what you make with it is yours. You may not share, resell or publish its files.
           </li>
           <li>

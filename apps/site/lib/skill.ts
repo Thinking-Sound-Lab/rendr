@@ -3,7 +3,7 @@ import type DodoPayments from "dodopayments";
 import { client } from "./dodo.ts";
 
 /*
- * The 3D animation skill, sold once beside the plans (app/(account)/welcome/plan), to a signed-in account. It's one Dodo
+ * The 3D animation skill (a zip of two: rendr-3d-animation and stickman), sold once beside the plans (app/(account)/welcome/plan), to a signed-in account. It's one Dodo
  * product with the zip attached (`pnpm skill:build`), so Dodo takes the payment, emails the buyer their download, lets
  * them fetch it again and takes the download away on a refund. Dodo keeps the orders; the webhook only counts each sale (skillSale).
  *

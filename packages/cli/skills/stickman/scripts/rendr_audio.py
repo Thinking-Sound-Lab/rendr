@@ -133,9 +133,9 @@ def fit(a, song):
     J = json.load(open(a.scenes)); W = json.load(open(a.words)); S = J['scenes']; T = J['frames'] / J['fps']; N = round(T * SR); y = load(song, 2); r = np.abs(y).max(1); i = np.where(r > .05 * r.max())[0]; y = y[max(0, i[0] - 480):i[-1] + 1]          # first note on the first word
     ck = next((w['start'] for w in W if nz(w['w']) == nz(a.stop)), None) if a.stop else None; join = 'as it is'; x = int(.05 * SR); up = np.linspace(0, 1, x)[:, None]
     if ck is not None:
-        back = next(s['start'] for s in S if s['start'] > ck + .1); c, b = int((ck - .06) * SR), int(back * SR); out = np.zeros((N, 2)); p = y[:c]; out[:len(p)] = p; q = y[-(N - b):] if len(y) >= N - b else np.concatenate([np.zeros((N - b - len(y), 2)), y])
+        back = next(s['start'] for s in S if s['start'] > ck + .1); c, b = max(0, int((ck - .06) * SR)), int(back * SR); k = min(x, c); out = np.zeros((N, 2)); p = y[:c]; out[:len(p)] = p; q = y[-(N - b):] if len(y) >= N - b else np.concatenate([np.zeros((N - b - len(y), 2)), y])
         if len(p) < c: sys.exit('the song is shorter than the part before the stop: ask for more seconds')
-        out[c - x:c] *= up[::-1]; out[b:] = q; out[b:b + x] *= up; y = out; join = f'stops at {ck:.2f}, returns at {back:.2f}, ends with the film'
+        out[c - k:c] *= up[::-1][x - k:]; out[b:] = q; out[b:b + x] *= up; y = out; join = f'stops at {ck:.2f}, returns at {back:.2f}, ends with the film'
     elif len(y) > N: f = int(.4 * SR); y = y[:N].copy(); y[-f:] *= np.linspace(1, 0, f)[:, None]; join = 'song longer than the film: faded at the end'
     elif len(y) < N - SR // 4:
         j = bar_jump(y, (N - len(y)) / SR) or sys.exit('no clean place to repeat: use --stop, or a longer take'); p, q = (int(t * SR) for t in j); s = y[q:].copy(); s[:x] = s[:x] * up + y[p:p + x] * (1 - up); y = np.concatenate([y[:p], s]); y = np.concatenate([np.zeros((max(0, N - len(y)), 2)), y])[-N:] if len(y) < N else y[:N]; join = f'goes round once: {j[0]:.1f} -> {j[1]:.1f} s'

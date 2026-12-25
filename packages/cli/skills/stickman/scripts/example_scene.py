@@ -6,6 +6,7 @@ Copy this shape for a real Short: one function per PLACE, one per SCENE, every k
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cutout_kit import *
+import cutout_kit
 import bmesh
 
 
@@ -25,7 +26,7 @@ def card(name, shape, loc, size=1., rot=0):
 
 def text(s, loc, size, col='#241a1c', rot=(90, 0, 0)):
     c = bpy.data.curves.new(s, 'FONT'); c.body = s; c.size = size; c.align_x = 'CENTER'; c.align_y = 'CENTER'; c.extrude = .002
-    c.font = bpy.data.fonts.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'fonts', 'LibreFranklin-Black.ttf'), check_existing=True)
+    c.font = bpy.data.fonts.load(os.path.join(os.path.dirname(os.path.abspath(cutout_kit.__file__)), '..', 'fonts', 'LibreFranklin-Black.ttf'), check_existing=True)
     o = bpy.data.objects.new(s, c); bpy.context.scene.collection.objects.link(o); o.location = loc; o.rotation_euler = [math.radians(r) for r in rot]; c.materials.append(flat(col)); return o
 
 

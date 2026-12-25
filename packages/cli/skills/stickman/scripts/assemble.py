@@ -7,7 +7,7 @@ frames_root/<scene id>/00000.png ... : global frame numbers, rendered over the "
 --bed is the music (48 kHz); it is set 22 dB under the voice and not ducked, as measured. --fx is the effects track, written against a
 voice at -20 dB RMS (a clip meant to sit 10 dB under the voice peaks at -30 dB RMS); it is moved to the real voice level.
 A frame that is missing stops the run (it is never replaced by a repeated one). Needs numpy, opencv, pillow, soundfile, ffmpeg."""
-import argparse, json, os, subprocess, sys, shutil, tempfile
+import argparse, atexit, json, os, subprocess, sys, shutil, tempfile
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); FONT = os.path.join(HERE, '..', 'fonts', 'LibreFranklin-Black.ttf')
@@ -73,7 +73,7 @@ def main():
     fps, xf, S, n = P['fps'], P['crossfade'], P['scenes'], P['frames']; FF = ff(); C = cards(W); path = lambda s, f: os.path.join(a.frames, s['id'], f'{f:05d}.png')
     miss = [path(s, f) for s in S for f in range(s['render'][0], min(s['render'][1], n - 1) + 1) if not os.path.exists(path(s, f))]
     if miss: sys.exit(f'{len(miss)} frames missing, first {miss[0]}')
-    h, w = cv2.imread(path(S[0], S[0]['render'][0])).shape[:2]; cap = Caption(w, h); tmp = tempfile.mkdtemp(); wav = mix(a.voice, a.bed, n / fps, a.gap, tmp, a.fx)
+    h, w = cv2.imread(path(S[0], S[0]['render'][0])).shape[:2]; cap = Caption(w, h); tmp = tempfile.mkdtemp(); atexit.register(shutil.rmtree, tmp, True); wav = mix(a.voice, a.bed, n / fps, a.gap, tmp, a.fx)
     m = subprocess.run([FF, '-hide_banner', '-i', wav, '-af', f'loudnorm=I={a.lufs}:TP=-2:LRA=7:print_format=json', '-f', 'null', '-'], capture_output=True, text=True).stderr; j = json.loads(m[m.rindex('{'):m.rindex('}') + 1])
     af = f"loudnorm=I={a.lufs}:TP=-2:LRA=7:measured_I={j['input_i']}:measured_TP={j['input_tp']}:measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true,aresample=48000"
     E = subprocess.Popen([FF, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{w}x{h}', '-r', str(fps), '-i', '-', '-i', wav, '-af', af, '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-crf', a.crf, '-preset', 'medium', '-c:a', 'aac', '-b:a', '256k', '-t', f'{n / fps:.4f}', '-movflags', '+faststart', a.out], stdin=subprocess.PIPE)

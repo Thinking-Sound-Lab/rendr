@@ -18,7 +18,12 @@ It follows the story: thins out for night or loneliness (jar 36-46 s: bass and p
 **Unless the user brings a track, the music is made on Rendr, for this story:** `rendr_audio.py music score.txt OUT --scenes scenes.json --words words.fixed.json` after the scenes are timed. Charged per 30 seconds, price first, `--pay` after the yes. Make two different scores, fit both under the narration, *the user picks*. No song library and no other generator unless the user asks for one.
 - The prompt (up to 450 characters): instruments, tempo, mood, then the arc in the film's own seconds, then how it ends. No artist, song, film or brand names. Example: "Playful, slightly mysterious cartoon score, 115 bpm, bright major with odd steps. Celesta and glockenspiel lead over pizzicato strings and plucked bass, small orchestral stabs. Thin and curious at first, busier from 20 s, only bass and pizzicato from 40 s, full and proud from 48 s, one clear final hit. Leave space in the middle register for a narrator."
 - Rendr writes at most 60 s. For a longer film use `--stop click` (silence from the reveal word to the next scene, then the song returns so that its ending lands on the last word); without a stop the tool goes round once on a beat that sounds alike. `--level "out=-14,bills=1"` thins or lifts single scenes. Refitting is free with `fit score_raw1.mp3`; each score gives its own bed file.
-- Rendr may accept music only while the production is at its sound step. If it refuses, hand in the finished steps with `rendr production submit-group` and `approve` until sound is next, claim it, and run again.
+- Rendr makes music only at the film's sound step, and the tool says so before sending anything. To get there, hand in each finished step in turn:
+  1. `rendr production status $(cat OUT/production)` shows `revision`, `next.stage` and `next.checkpoints`.
+  2. Write `handoffs.json`: one `{"stage", "result", "artifact"}` per checkpoint, in order, saying what was really made and where the file is. The storyboard also takes `"shots": 1`, because the film is recorded as one continuous shot. For the render step, name the moving draft and say the final render follows.
+  3. `rendr production submit-group ID REVISION STAGE --claim TOKEN --file handoffs.json`, then `rendr production approve ID REVISION STAGE` with the new revision.
+  4. `rendr production claim ID REVISION STAGE` for the next step; its answer holds the next token. The first step's token is in `OUT/claim.json`. Keep every token: status doesn't show it again.
+  Stop when `next.stage` is `sound`. The tool claims that one itself.
 - Rendr's voice and music come from ElevenLabs. Read its current music terms before using a film anywhere but online, such as in film, TV or radio.
 
 ## Effects

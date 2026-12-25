@@ -29,11 +29,15 @@ def rendr(*q):
     except json.JSONDecodeError: sys.exit((r.stderr or r.stdout).strip()[-700:])
 
 
-def production(a):
+def production(a, stage):
+    """The film's Rendr record, with the step that makes this audio claimed. The claim is kept in OUT/claim.json: only it can hand the step in."""
     f = f'{a.out}/production'
-    if os.path.exists(f): return open(f).read().strip()
-    p = rendr('production', 'start', a.brief, '--narration', '--sound'); open(f, 'w').write(p['productionId'])
-    rendr('production', 'claim', p['productionId'], str(p['revision']), p['next']['stage']); return p['productionId']          # audio is made inside a claimed step
+    if os.path.exists(f): p = rendr('production', 'status', open(f).read().strip())
+    else: p = rendr('production', 'start', a.brief, '--narration', '--sound'); open(f, 'w').write(p['productionId'])
+    here = p.get('next') and stage in [c['stage'] for c in p['next']['checkpoints']]
+    if here and p['phase'] == 'ready': c = rendr('production', 'claim', p['productionId'], str(p['revision']), p['next']['stage']); json.dump(c, open(f'{a.out}/claim.json', 'w'), indent=1)
+    elif not here or p['phase'] != 'working': sys.exit(f"Nothing sent. Rendr makes {'music' if stage == 'sound' else 'the voice'} at the {stage} step; this film is at {(p.get('next') or {}).get('stage', 'its end')} ({p['phase']}). Hand in the steps before it: references/sound.md, \"Music\".")
+    return p['productionId']
 
 
 def take(a, kind, *extra):
@@ -43,7 +47,7 @@ def take(a, kind, *extra):
     if not a.pay:          # in what the account pays in: a plan's credits, or dollars
         q = rendr('whoami', '--json')['audioRates']; c = -(-n // 600) * q['narrationPer600Characters'] if kind == 'narration' else -(-int(extra[1]) // 30) * q['musicPer30Seconds']
         sys.exit(f"{kind}: {n} characters{' for ' + extra[1] + ' s' if kind == 'music' else ''}, {f'{c:g} credits' if q['unit'] == 'credits' else f'${c:.2f}'}. Nothing sent. Get the user's yes, then add --pay.")
-    r = rendr('audio', kind, production(a), '--file', a.file, *extra, '--yes'); base = 'voice_raw' if kind == 'narration' else 'score_raw'; k = 1
+    r = rendr('audio', kind, production(a, 'narration' if kind == 'narration' else 'sound'), '--file', a.file, *extra, '--yes'); base = 'voice_raw' if kind == 'narration' else 'score_raw'; k = 1
     while os.path.exists(f'{a.out}/{base}{k}.mp3'): k += 1
     shutil.copy(r['file'], f'{a.out}/{base}{k}.mp3'); shutil.copy(a.file, f'{a.out}/{base}{k}.txt'); print('saved', f'{base}{k}.mp3')
     if r.get('wordsFile'): shutil.copy(r['wordsFile'], f'{a.out}/{base}{k}.words.json')
@@ -62,8 +66,9 @@ def check(a):
             if L.count(nz(q)) < int(n or 1): sys.exit(f'--hold: "{k}" is not in {a.file}')
     if a.kind != 'voice':
         if not (a.scenes and a.words): sys.exit('music needs --scenes and --words')
-        S = {s['id'] for s in json.load(open(a.scenes))['scenes']}; L = [nz(w['w']) for w in json.load(open(a.words))]
-        if a.stop and nz(a.stop) not in L: sys.exit(f'--stop: "{a.stop}" is not in the narration')
+        S = {s['id'] for s in json.load(open(a.scenes))['scenes']}; at = next((w['start'] for w in json.load(open(a.words)) if a.stop and nz(w['w']) == nz(a.stop)), None)
+        if a.stop and at is None: sys.exit(f'--stop: "{a.stop}" is not in the narration')
+        if a.stop and not any(s['start'] > at + .1 for s in json.load(open(a.scenes))['scenes']): sys.exit(f'--stop: "{a.stop}" is in the last scene, so the song has no scene to come back in. Choose an earlier word')
         for k, _ in pairs(a.level):
             if k not in S: sys.exit(f'--level: no scene "{k}"')
 

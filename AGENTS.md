@@ -243,8 +243,8 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
   buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
   entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Orders stay in Dodo: the webhook only
-  sends `skill bought` to PostHog (`skillSale`), and `/product/3d-animation-skill/thanks` only says what happens next. The home page's popup
-  (`components/christmas-offer.tsx`) shows `SKILL_OFFER`, whose price rise after its last day must really happen.
+  sends `skill bought` to PostHog (`skillSale`), and `/product/3d-animation-skill/thanks` only says what happens next. The home page's strip
+  (above the header) and popup (`components/christmas-offer.tsx`) show `SKILL_OFFER`, whose price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
   and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no

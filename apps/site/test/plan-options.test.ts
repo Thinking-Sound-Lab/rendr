@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Subscription } from "@rendr/core/account";
-import { planOptions } from "../lib/plan-options.ts";
+import { planOptions, planPoints } from "../lib/plan-options.ts";
 
 const sub: Subscription = {
   subscriptionId: "sub", customerId: "customer", plan: "creator",
   status: "active", cancelling: false, credits: 0, until: 200,
 };
+
+test("each plan lists its Shorts, credits, GPUs, then voiceover, scripts and captions", () => {
+  const audio = "AI voiceover, scripts & captions";
+  assert.deepEqual(planPoints("creator", "USD"), ["About 4 finished Shorts", "400 credits a month", "1 GPU at a time", audio]);
+  assert.deepEqual(planPoints("studio", "USD"), ["About 30 finished Shorts", "3,000 credits a month", "Up to 4 GPUs at once", audio]);
+});
 
 test("a new account can choose a plan even without a prepaid balance", () => {
   assert.deepEqual(planOptions(undefined, 100), { current: undefined, canChoose: true, upgrades: [] });

@@ -1,5 +1,10 @@
-import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
+import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES, type Currency, type Plan } from "@rendr/core/account";
 import { MACHINES, type Machine } from "@rendr/core/catalog";
+
+import { BUY_SKILL } from "../lib/onboarding.ts";
+import { PAGES } from "../lib/pages.ts";
+import { SKILL_PRICE } from "../lib/skill-price.ts";
+import { PlanGives, SkillGives } from "./plan-gives";
 
 /** The GPU a project uses unless the agent picks another. */
 export const DEFAULT_GPU = MACHINES["g7e.2xlarge"];
@@ -67,9 +72,15 @@ export function ComparePlans({ currency }: { currency: Currency }) {
   );
 }
 
+/** The way to buy a plan or the skill, on the home page and /pricing alike. Pro's is the filled one. */
+export function BuyButton({ item }: { item: Plan | "skill" }) {
+  if (item === "skill") return <a className="btn" href={BUY_SKILL}>Buy the skill</a>;
+  return <a className={item === "pro" ? "btn btn-ink" : "btn"} href={`/dashboard?tab=billing#plan-${item}`}>Start with {PLANS[item].name}</a>;
+}
+
 /**
- * The home page's pricing: each plan in a line, and every GPU's rate, which the Terms say the home page shows. The plans
- * in full are on /pricing.
+ * The home page's pricing: each plan, the 3D animation skill, sold once, beside them, and every GPU's rate,
+ * which the Terms say the home page shows. The plans in full are on /pricing.
  */
 export function PriceSummary({ currency }: { currency: Currency }) {
   return (
@@ -78,10 +89,15 @@ export function PriceSummary({ currency }: { currency: Currency }) {
         {PLAN_IDS.map(id => (
           <li key={id}>
             <h3>{PLANS[id].name}</h3> <p className="price-figure"><b>{formatPrice(PRICES[currency][id].amount, currency)}</b> a month</p>
-            <p><b>About {PRICES[currency][id].credits / 100} finished Shorts</b></p>
-            <p>{PRICES[currency][id].credits.toLocaleString("en-US")} credits, {PLANS[id].gpus === 1 ? "1 GPU at a time" : `up to ${PLANS[id].gpus} GPUs at once`}</p>
+            <PlanGives id={id} currency={currency} />
+            <BuyButton item={id} />
           </li>
         ))}
+        <li>
+          <h3>{PAGES.skill.name}</h3> <p className="price-figure"><b>{SKILL_PRICE}</b> once</p>
+          <SkillGives />
+          <BuyButton item="skill" />
+        </li>
       </ul>
       <p className="price-rates">
         <b>GPU credits an hour</b>

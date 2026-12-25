@@ -1,30 +1,17 @@
 import { formatPrice, PLAN_IDS, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
-import type { ReactNode } from "react";
 
 import { manageSubscription } from "../app/(account)/dashboard/actions.ts";
+import { PAGES } from "../lib/pages.ts";
 import { planOptions } from "../lib/plan-options.ts";
-import { GPU_RATES } from "./prices";
+import { SKILL_PRICE } from "../lib/skill-price.ts";
+import { PlanGives, SkillGives } from "./plan-gives";
+import { BuyButton, GPU_RATES } from "./prices";
 import "./plans.css";
 
 /** Each GPU's rate, cheapest first, like "L4 60, A10G 75, …". The cards say only how many GPUs a plan runs at once. */
 const RATES = GPU_RATES.map(({ machine, credits }) => `${machine.gpu} ${credits}`).join(", ");
 
-/** The line drawings beside what a plan gives. */
-const ICONS = {
-  credits: <><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.6c-.6-1-1.6-1.5-2.8-1.5-2 0-3.3 1.6-3.3 3.9s1.3 3.9 3.3 3.9c1.2 0 2.2-.5 2.8-1.5" /></>,
-  shorts: <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="m10.5 9.5 4 2.5-4 2.5z" /></>,
-  gpus: <><rect x="3.5" y="7" width="17" height="10" rx="1.5" /><circle cx="9" cy="12" r="2.4" /><circle cx="15" cy="12" r="2.4" /></>,
-};
-
-function Gives({ icon, children }: { icon: keyof typeof ICONS; children: ReactNode }) {
-  return (
-    <li>
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">{ICONS[icon]}</svg>
-      <span>{children}</span>
-    </li>
-  );
-}
-
+/** The monthly plans, for the pricing page and Billing. The pricing page has the 3D animation skill, sold once, beside them. */
 export function Plans({ billing = false, current, currency: visitor = "USD" }: {
   billing?: boolean;
   current?: Subscription;
@@ -38,7 +25,7 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
   const money = (amount: number) => formatPrice(amount, currency);
   return (
     <>
-      <div className="plan-grid">
+      <div className="plan-grid" data-skill={!billing}>
         {PLAN_IDS.map(id => {
           const plan = { ...PLANS[id], ...price(id) };
           const selected = active?.plan === id;
@@ -46,12 +33,8 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
             <article key={id} id={`plan-${id}`} className="plan-card" data-featured={active ? selected : id === "pro"}>
               <div className="plan-heading"><h3>{plan.name}</h3>{selected && <span>Current plan</span>}</div>
               <p className="plan-price"><strong>{money(plan.amount)}</strong> / month</p>
-              <ul className="plan-gives">
-                <Gives icon="credits"><b>{plan.credits.toLocaleString("en-US")} credits</b> per month</Gives>
-                <Gives icon="shorts">About {plan.credits / 100} finished Shorts per month</Gives>
-                <Gives icon="gpus">{plan.gpus === 1 ? "1 GPU at a time" : `Up to ${plan.gpus} GPUs at once`}</Gives>
-              </ul>
-              {!billing ? <a className={id === "pro" ? "btn btn-ink" : "btn"} href={`/dashboard?tab=billing#plan-${id}`}>Start with {plan.name}</a> :
+              <PlanGives id={id} currency={currency} />
+              {!billing ? <BuyButton item={id} /> :
                 (canChoose || upgrades.includes(id)) && (
                 <form action={manageSubscription}>
                   <input type="hidden" name="plan" value={id} />
@@ -65,9 +48,17 @@ export function Plans({ billing = false, current, currency: visitor = "USD" }: {
             </article>
           );
         })}
+        {!billing && (
+          <article id="plan-skill" className="plan-card">
+            <div className="plan-heading"><h3>{PAGES.skill.name}</h3></div>
+            <p className="plan-price"><strong>{SKILL_PRICE}</strong> once</p>
+            <SkillGives />
+            <BuyButton item="skill" />
+          </article>
+        )}
       </div>
       <div className="plan-details">
-        <p>{currency === "INR" ? "Rupees before GST, for customers in India." : "USD before tax."} Plans renew monthly. Unused credits expire. No top-ups or automatic overages. Cancel in Billing.</p>
+        <p>{currency === "INR" ? "Rupees before GST, for customers in India." : "USD before tax."} Plans renew monthly. Unused credits expire. No top-ups or automatic overages. Cancel in Billing.{!billing && ` The skill is ${SKILL_PRICE} in US dollars before tax, paid once. Every plan includes both skills.`}</p>
         <details>
           <summary>How Rendr counts credits</summary>
           <p>GPU time includes startup and idle time, at {RATES} credits an hour. Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 6 per 30 seconds. Each clip rounds up. Reusing a cached clip is free.</p>

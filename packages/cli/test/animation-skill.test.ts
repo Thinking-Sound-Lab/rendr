@@ -5,26 +5,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { buildAnimationSkill, SKILL_NAME } from "../scripts/animation-skill.ts";
+import { buildAnimationSkill, BUNDLE_NAME, SKILL_NAME, SOLD_SKILLS } from "../scripts/animation-skill.ts";
 
 const skip = ["zip", "unzip"].some(tool => spawnSync(tool, ["-v"]).status !== 0) && "zip or unzip unavailable";
 
-test("the skill rendr sells unzips to one folder agents can load, and stays out of the free command", { skip }, (t) => {
+test("the zip rendr sells holds both skills in folders agents can load, and its own skill stays out of the free command", { skip }, (t) => {
   const root = mkdtempSync(join(tmpdir(), "rendr-skill-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   // Building checks that every link in its guides leads to a file in it.
   const zip = buildAnimationSkill(root);
   execFileSync("unzip", ["-q", zip, "-d", root]);
   const files = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).trim().split("\n");
-  assert.ok(files.every(file => file.startsWith(`${SKILL_NAME}/`)));
+  assert.ok(files.every(file => file.startsWith(`${BUNDLE_NAME}/`)));
   assert.ok(!files.some(file => /__pycache__|\.DS_Store/.test(file)));
-  for (const file of ["README.md", "references/rendr.md", "scripts/local-blender.py", "scripts/align-voice.py"]) assert.ok(files.includes(`${SKILL_NAME}/${file}`), file);
+  for (const file of [
+    "README.md", `${SKILL_NAME}/references/rendr.md`, `${SKILL_NAME}/scripts/local-blender.py`, `${SKILL_NAME}/scripts/align-voice.py`,
+    "stickman/references/own-computer.md", "stickman/scripts/cutout_kit.py", "stickman/fonts/LibreFranklin-Black.ttf",
+  ]) assert.ok(files.includes(`${BUNDLE_NAME}/${file}`), file);
 
   // Claude takes names of 64 characters and descriptions of 1,024 at most, and the folder must have the skill's name.
-  const skill = readFileSync(join(root, SKILL_NAME, "SKILL.md"), "utf8");
-  const header = skill.match(/^---\nname: ([a-z0-9-]{1,64})\ndescription: (.+)\n---\n/);
-  assert.equal(header?.[1], SKILL_NAME);
-  assert.ok(header![2]!.length <= 1024 && !/[<>]|: /.test(header![2]!));
+  for (const name of SOLD_SKILLS) {
+    const skill = readFileSync(join(root, BUNDLE_NAME, name, "SKILL.md"), "utf8");
+    const header = skill.match(/^---\nname: ([a-z0-9-]{1,64})\ndescription: (.+)\n---\n/);
+    assert.equal(header?.[1], name);
+    assert.ok(header![2]!.length <= 1024 && !/[<>]|: /.test(header![2]!), name);
+  }
 
   // cli:build ships these folders to everyone.
   for (const folder of ["skill", "skills"]) assert.ok(!existsSync(join(import.meta.dirname, "..", folder, SKILL_NAME)));

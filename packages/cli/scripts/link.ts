@@ -4,7 +4,7 @@ import { delimiter, dirname, join } from "node:path";
 
 /*
  * Makes this checkout's `rendr` usable from any folder: the command in ~/.local/bin, and its skill where
- * Claude Code and Codex look for skills, so agents know how to use it. Each one is a symlink into this
+ * Claude Code and Codex look for skills, so agents know how to use it and people can call one by name, like /stickman. Each one is a symlink into this
  * checkout, so code changes apply at once. Run it again after moving the checkout.
  */
 
@@ -17,7 +17,7 @@ const links: Array<{ label: string; link: string; target: string; when?: string 
 ];
 for (const tool of [".claude", ".codex"]) {
   const dir = join(home, tool);
-  for (const name of ["rendr", "rendr-gpu", "rendr-animation"]) {
+  for (const name of ["rendr", "rendr-gpu", "rendr-animation", "stickman"]) {
     const target = name === "rendr" ? join(cli, "skill") : join(cli, "skills", name);
     links.push({ label: name + " skill", link: join(dir, "skills", name), target, when: dir });
   }

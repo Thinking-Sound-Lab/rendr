@@ -1,0 +1,40 @@
+{
+ "fps": 30,
+ "crossfade": 8,
+ "duration": 5.15,
+ "frames": 154,
+ "scenes": [
+  {
+   "id": "dock",
+   "word": 0,
+   "says": "He loaded",
+   "place": "harbour, morning",
+   "see": "he sets the last ice block on the stack, ship behind",
+   "start": 0.0,
+   "end": 3.47,
+   "f0": 0,
+   "f1": 104,
+   "render": [
+    0,
+    108
+   ],
+   "line": "He loaded a ship with ice and sent it to the hottest island he could find."
+  },
+  {
+   "id": "laugh",
+   "word": 16,
+   "says": "The whole",
+   "place": "same harbour, tight",
+   "see": "the crowd howls, he does not blink",
+   "start": 3.47,
+   "end": 5.15,
+   "f0": 104,
+   "f1": 154,
+   "render": [
+    100,
+    154
+   ],
+   "line": "The whole harbour burst out laughing."
+  }
+ ]
+}

@@ -142,7 +142,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
                     <li>
                       <Icon name="check" />
                       <span>
-                        <b>One download</b> for Claude or Codex
+                        <b>Two skills</b> for Claude or Codex, in one download
                       </span>
                     </li>
                     <li>
@@ -151,7 +151,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
                     </li>
                     <li className="paywall-without">
                       <Icon name="info" />
-                      <span>No credits, cloud GPUs or updates. Every plan includes the skill.</span>
+                      <span>No credits, cloud GPUs or updates. Every plan includes both skills.</span>
                     </li>
                   </ul>
                   <form action={buySkill}>

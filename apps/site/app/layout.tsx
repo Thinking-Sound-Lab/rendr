@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
+import { LoopSwitch } from "../components/app/loop";
 import { SiteAnalytics } from "../components/site-analytics";
 import { siteOrigin } from "../lib/site.ts";
 import "./globals.css";
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>
         {children}
+        <LoopSwitch />
         {/* PostHog's project key (phc_…) only sends events, so the browser may have it. */}
         <SiteAnalytics apiKey={process.env.POSTHOG_API_KEY || undefined} />
       </body>

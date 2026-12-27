@@ -213,7 +213,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`GPU_RATES` in `components/prices.tsx`); the Terms say the
   home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr, or made from one
   (`public/renders/`, named in `components/renders.ts` and `components/app/films.ts`; `public/art/`, `public/blog/`), and videos stay still for people
-  who ask for less motion. The graphics cards on the GPU rates (`public/art/gpu-*`, found by `components/app/gpus.ts`) are
+  who ask for less motion. One button in the window's corner (`LoopSwitch` in `components/app/loop.tsx`) stops every silent loop on a page, so play them only with `SilentLoop`. The graphics cards on the GPU rates (`public/art/gpu-*`, found by `components/app/gpus.ts`) are
   models of the real ones, without NVIDIA's logo, which `apps/site/scripts/gpu-cards.py` builds and films in Blender: a GPU
   added to the catalog needs a card there. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo

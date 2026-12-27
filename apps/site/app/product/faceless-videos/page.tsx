@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 
-import { Block, Panel, PanelRow, Still, Window } from "../../../components/blocks";
-import { CopyButton } from "../../../components/copy-button";
-import { FilmReel } from "../../../components/film";
-import { ProductPage } from "../../../components/product-page";
-import { SHORTS } from "../../../components/renders.ts";
+import { FilmGrid } from "../../../components/app/film-grid";
+import { film, still } from "../../../components/app/films.ts";
+import { Features, Points, Prompts, Shot } from "../../../components/app/page";
+import { ProductPage } from "../../../components/app/product-page";
+import { ButtonLink, Cards, Part } from "../../../components/app/shell";
+import { Icon } from "../../../components/icons";
 import { PAGES } from "../../../lib/pages.ts";
 import { shortPrompt } from "../../../lib/prompt.ts";
 import { metadataFor, videoNode } from "../../../lib/seo.ts";
 
 export const metadata: Metadata = metadataFor("faceless");
+
+/** The films at the top of the page. */
+const films = ["dollar-test", "behind-the-mirror", "daily-pizza", "coin-test"].map(film);
 
 const ideas = [
   ["Science", "Explain in 30 seconds why a spinning coin wobbles faster just before it stops."],
@@ -40,62 +44,47 @@ const questions = [
 
 export default function Page() {
   return (
-    <ProductPage page="faceless" sticker="film" title="Make faceless videos in 3D with AI"
-      lede="Give Claude or Codex a topic. It writes the script, animates it in Blender, adds a narrator and music, and hands you a finished video. You never go on camera."
-      actions={<><a className="btn btn-ink" href="/dashboard">Get started</a><a className="btn" href="#ideas">Copy a prompt</a></>}
-      visual={<FilmReel />}
-      service="Faceless videos in 3D" nodes={origin => SHORTS.map(film => videoNode(origin, film))} questions={questions}
+    <ProductPage page="faceless" title="Make faceless videos in 3D with AI"
+      lede="Give your agent a topic. It writes the script, animates it in Blender, adds a narrator and music, and hands you a finished video. You never go on camera."
+      actions={<><ButtonLink main href="/dashboard">Get started</ButtonLink><ButtonLink href="#ideas">See prompts</ButtonLink></>}
+      visual={<FilmGrid films={films} />} note="Made with Rendr. Open one to watch it with sound."
+      service="Faceless videos in 3D" nodes={origin => films.map(each => videoNode(origin, { ...each, poster: still(each) }))} questions={questions}
       close={{ title: "Make your first faceless 3D video", text: "Start with a 20-second idea and one location. Read the script, approve the estimate, then watch the previews come in." }}>
-      <Block id="direct" title="You direct, your agent animates" sticker="board"
-        lede="Nothing is hidden behind a single Generate button. You see each step, and you can change it before the next one starts.">
-        <div className="panels">
-          <PanelRow>
-            <Panel title="Start with the words" art={<Window title="The brief">{SHORTS[0].prompt}{"\n\n"}Show me the script and the cost estimate before you spend any credits.</Window>}>
-              Your agent drafts a script that fits the running time. Rewrite any line before a scene gets built.
-            </Panel>
-            <Panel title="See it before it renders" art={<Still tall src={SHORTS[0].poster} alt="A test frame from Behind the Mirror" ink="/art/station.webp" />}>
-              Every shot starts as a test frame. Ask for a lower camera, warmer light or a different jacket.
-            </Panel>
-          </PanelRow>
-          <PanelRow flip>
-            <Panel title="Sound is included" art={<p className="panel-figure">Narration<br />Music<br />Effects</p>}>
-              ElevenLabs narration, music and sound effects come out of your monthly credits. You don’t need your own key.
-            </Panel>
-            <Panel title="The same cast in every episode" art={<Still tall src={SHORTS[1].poster} alt="Two characters outside a green house, from One Dollar" ink="/art/burst.svg" />}>
-              Characters and sets are real 3D models, saved in your project. They don’t change between cuts, and the next video can start from them.
-            </Panel>
-          </PanelRow>
-        </div>
-      </Block>
-
-      <Block id="ideas" title="Prompts to start with" sticker="pencil" lede="Copy one into your agent once Rendr is connected, then make it your own.">
-        <div className="prompt-grid">
-          {ideas.map(([name, idea]) => (
-            <div className="sample-line" key={name}>
-              <div className="sample-top"><h3>{name}</h3><CopyButton text="Copy prompt" value={shortPrompt(idea)} className="sample-copy" /></div>
-              <p>{idea}</p>
-            </div>
-          ))}
-        </div>
-      </Block>
-
-      <Block id="youtube-rules" title="What YouTube asks of you" sticker="shield"
-        lede="YouTube reviews a channel before it can earn ad money, whether or not there’s a face on it. These are its rules in short."
-        action={<a className="btn" href="https://support.google.com/youtube/answer/1311392">Read YouTube’s policy</a>}>
-        <ol className="points">{rules.map(([name, text]) => <li key={name}><h3>{name}</h3> <span>{text}</span></li>)}</ol>
-      </Block>
-
-      <Block id="budget" title="What a video costs" sticker="coin"
-        lede="Plan on about 100 credits for a 30-second Short with audio on an L4 GPU. Your agent estimates your own film before it starts."
-        action={<a className="btn btn-ink" href={PAGES.pricing.path}>See plans and rates</a>}>
-        <div className="panels">
-          <PanelRow>
-            <Panel title="Fewer sets">One well-lit room with three camera angles costs less to build and render than three rooms.</Panel>
-            <Panel title="Shorter takes">Frames are what you pay for. A 20-second film has a third fewer than a 30-second one.</Panel>
-            <Panel title="Notes early">Changing a line in the script is free. Changing it after the render means rendering again.</Panel>
-          </PanelRow>
-        </div>
-      </Block>
+      <Part id="direct" title="You direct, your agent animates" lede="Nothing is hidden behind a single Generate button. You see each step, and you can change it before the next one starts.">
+        <Features items={[
+          {
+            title: "Start with the words", text: "Your agent drafts a script that fits the running time. Rewrite any line before a scene gets built.",
+            art: <p>{film("behind-the-mirror").prompt} Show me the script and the cost estimate before you spend any credits.</p>,
+          },
+          {
+            title: "See it before it renders", text: "Every shot starts as a test frame. Ask for a lower camera, warmer light or a different jacket.",
+            art: <Shot name="behind-the-mirror" alt="A test frame from Behind the Mirror" />,
+          },
+          {
+            title: "Sound is included", text: "ElevenLabs narration, music and sound effects come out of your monthly credits. You don’t need your own key.",
+            art: <ul>{["Narration", "Music", "Sound effects"].map(sound => <li key={sound}>{sound}<Icon name="done" size={19} /></li>)}</ul>,
+          },
+          {
+            title: "The same cast in every episode", text: "Characters and sets are real 3D models, saved in your project. They don’t change between cuts, and the next video can start from them.",
+            art: <Shot name="one-dollar" alt="A man on a trampoline outside a green house, from One Dollar" />,
+          },
+        ]} />
+      </Part>
+      <Part id="ideas" title="Prompts to start with" lede="Copy one into your agent once Rendr is connected, then make it your own.">
+        <Prompts items={ideas.map(([name, idea]) => ({ name, idea, prompt: shortPrompt(idea) }))} />
+      </Part>
+      <Part id="youtube-rules" title="What YouTube asks of you" lede="YouTube reviews a channel before it can earn ad money, whether or not there’s a face on it. These are its rules in short."
+        action={<ButtonLink href="https://support.google.com/youtube/answer/1311392">Read YouTube’s policy</ButtonLink>}>
+        <Points items={rules} />
+      </Part>
+      <Part id="budget" title="What a video costs" lede="Plan on about 100 credits for a 30-second Short with audio on an L4 GPU. Your agent estimates your own film before it starts."
+        action={<ButtonLink href={PAGES.pricing.path}>See plans and rates</ButtonLink>}>
+        <Cards items={[
+          { title: "Fewer sets", text: "One well-lit room with three camera angles costs less to build and render than three rooms." },
+          { title: "Shorter takes", text: "Frames are what you pay for. A 20-second film has a third fewer than a 30-second one." },
+          { title: "Notes early", text: "Changing a line in the script is free. Changing it after the render means rendering again." },
+        ]} />
+      </Part>
     </ProductPage>
   );
 }

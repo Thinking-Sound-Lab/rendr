@@ -1,0 +1,89 @@
+/* The dashboard's own parts. Its frame and colors are the app's (components/app/shell.module.css). */
+
+/* The foot of the sidebar */
+.foot { display: grid; gap: 10px; margin-top: auto; }
+.left { display: grid; gap: 1px; padding: 12px 13px 13px; border: 1px solid var(--edge); border-radius: 14px; background: var(--sheet); font-size: 13.5px; line-height: 1.4; text-decoration: none; }
+.left:hover { border-color: rgba(11, 11, 11, 0.28); }
+.left b { font-size: 15px; font-weight: 580; }
+.left span { color: var(--soft); font-variant-numeric: tabular-nums; }
+.left i { font-style: normal; }
+.left .credits { margin-top: 9px; }
+.credits { display: block; width: 100%; height: 6px; overflow: hidden; border: 0; border-radius: 3px; background: #e7e4de; appearance: none; }
+.credits::-webkit-progress-bar { background: #e7e4de; }
+.credits::-webkit-progress-value { border-radius: 3px; background: var(--orange); }
+.credits::-moz-progress-bar { border-radius: 3px; background: var(--orange); }
+.pages { display: grid; gap: 2px; }
+.pages a { display: flex; align-items: center; gap: 11px; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 14.5px; font-weight: 480; text-decoration: none; }
+.pages a:hover { background: rgba(11, 11, 11, 0.05); }
+.pages a[aria-current] { background: rgba(11, 11, 11, 0.085); font-weight: 560; }
+.person { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 10px 4px 0 8px; border-top: 1px solid var(--edge); font-size: 13.5px; }
+.person b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; font-weight: 580; }
+.person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--soft); cursor: pointer; }
+.person button:hover { background: rgba(11, 11, 11, 0.06); color: var(--ink); }
+
+/* Above the first part of a page */
+.notice { display: grid; gap: 18px; width: min(100% - var(--gutter), 1080px); margin-inline: auto; }
+.notice > * { margin-top: 6px; }
+.notice > :first-child { margin-top: 24px; }
+.notice > p { max-width: 80ch; color: var(--soft); }
+.notice > p b { color: var(--ink); font-weight: 560; }
+
+/* Setting up the rendr command */
+.setup { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 32px 40px; }
+.setup h3 { font-size: 16.5px; }
+.byhand { padding-top: 22px; }
+.byhand ol { display: grid; gap: 18px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.byhand li { position: relative; display: grid; justify-items: start; gap: 8px; padding: 2px 0 0 40px; counter-increment: step; }
+.byhand li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: var(--orange-wash); color: var(--orange-deep); font-size: 14px; font-weight: 600; }
+.byhand li > span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.byhand code { max-width: 100%; padding: 8px 11px; border-radius: 9px; background: var(--well); font: 12.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+.copy { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: inherit; font: 500 13px/1 var(--sans); cursor: pointer; }
+.copy:hover { border-color: rgba(11, 11, 11, 0.3); }
+
+/* Billing */
+.plan { display: flex; align-items: center; justify-content: space-between; gap: 20px 40px; padding: 22px 24px; border: 1px solid var(--edge); border-radius: 20px; }
+.plan > div { flex: 1; max-width: 560px; }
+.plan p { color: var(--soft); font-size: 14.5px; }
+.plan h2 { display: flex; align-items: center; gap: 10px; font-size: 19px; }
+.plan h2 span { padding: 4px 9px; border-radius: 999px; background: #efece7; font-size: 12.5px; font-weight: 540; letter-spacing: 0; line-height: 1.2; }
+.plan h2 span[data-active="true"] { background: #e3f1e7; color: #1d5a35; }
+.plan .figure { margin: 14px 0 10px; font-size: 15.5px; }
+.figure b { margin-right: 2px; color: var(--ink); font-size: 34px; font-weight: 520; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
+.plan .credits { height: 8px; margin-bottom: 11px; border-radius: 4px; }
+.choose { display: grid; gap: 14px; }
+.choose label { display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 9px; font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.choose input[type="checkbox"] { width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--ink); }
+.small { display: grid; justify-items: center; margin-top: 26px; text-align: center; color: var(--soft); font-size: 14px; }
+.small details { margin-top: 10px; }
+.small summary { width: fit-content; margin-inline: auto; color: var(--ink); cursor: pointer; }
+.small details p { max-width: 80ch; margin-top: 8px; }
+.activity { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.activity th { padding: 0 12px 10px 0; color: var(--soft); font-size: 14px; font-weight: 480; text-align: left; }
+.activity td { padding: 12px 12px 12px 0; border-top: 1px solid var(--edge); }
+.activity :is(th, td):last-child { padding-right: 0; text-align: right; }
+
+/* Devices */
+.signedin { display: grid; justify-items: center; width: min(100% - var(--gutter), 760px); margin: 26px auto 0; }
+.devices { width: 100%; margin: 0; padding: 0; border-top: 1px solid var(--edge); list-style: none; }
+.devices li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 15px 0; border-bottom: 1px solid var(--edge); }
+.kind { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--well); }
+.devices h3 { overflow-wrap: anywhere; font-size: 16px; letter-spacing: -0.01em; }
+.devices p { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--soft); font-size: 14px; }
+
+@media (max-width: 1060px) { .setup { grid-template-columns: minmax(0, 1fr); } .byhand { padding-top: 0; } }
+
+/* On a phone the sidebar is a bar (shell.module.css): what's left and signing out beside the logo, the pages below. */
+@media (max-width: 860px) {
+  .foot, .person { display: contents; }
+  .left { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .left b { font-size: 13.5px; }
+  .left i, .left .credits { display: none; }
+  .pages { display: flex; order: 4; margin-left: auto; }
+  .pages a { gap: 6px; padding: 0 10px; font-size: 14px; }
+  .pages svg, .person b, .person span { display: none; }
+  .plan { display: grid; justify-items: start; padding: 18px; }
+  .plan > div { width: 100%; }
+}
+@media (max-width: 600px) { .devices li { grid-template-columns: 40px minmax(0, 1fr); } .devices form { grid-column: 2; } }
+@media (max-width: 380px) { .left b { display: none; } }

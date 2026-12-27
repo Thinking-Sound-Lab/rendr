@@ -1,0 +1,42 @@
+.demo { width: min(100%, 460px); margin: 0 auto; }
+.demo[data-wide] { width: min(100%, 580px); }
+/* The window and its glow melt into the page. The room around the window is for the glow. */
+.fade { margin: -26px -26px 0; padding: 26px 26px 0; -webkit-mask-image: linear-gradient(#000 68%, transparent 99%); mask-image: linear-gradient(#000 68%, transparent 99%); }
+.window { overflow: hidden; border: 1px solid #f3bd80; border-bottom: 0; border-radius: 16px 16px 0 0; background: #fff; box-shadow: 0 -2px 26px rgba(240, 161, 74, 0.2); text-align: left; }
+.title { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid rgba(11, 11, 11, 0.06); font-size: 13px; font-weight: 520; line-height: 1.2; }
+.body { display: grid; grid-template-columns: minmax(0, 1fr) 146px; }
+.demo[data-wide] .body { grid-template-columns: minmax(0, 1fr) 326px; }
+.chat { display: flex; flex-direction: column; gap: 13px; min-width: 0; padding: 14px 14px 0; background: linear-gradient(#fff 40%, #fffaf3); }
+.bubble { margin-left: 10px; padding: 9px 12px; border-radius: 13px; background: #f7f5f2; font-size: 13.5px; line-height: 1.5; }
+
+/* One line: each step takes the last one's place. */
+.status { display: grid; grid-template-columns: 17px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13.5px; line-height: 1.35; }
+.step, .done { grid-area: 1 / 2; }
+.step { color: var(--soft); opacity: 0; animation: pass both; }
+.done { display: flex; align-items: center; gap: 6px; font-weight: 520; animation: arrive 480ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.done svg { flex: none; color: #2c7a4b; }
+
+.screen { display: grid; justify-items: center; align-items: start; padding: 13px 13px 0; border-left: 1px solid rgba(11, 11, 11, 0.05); background: linear-gradient(#fef7ee, #fdeedb); }
+.film { overflow: hidden; width: 100%; border-radius: 12px; background: #f6e6d2; box-shadow: 0 0 0 1px rgba(240, 161, 74, 0.55), 0 0 0 4px rgba(240, 161, 74, 0.13); }
+.film video { display: block; width: 100%; height: auto; animation: develop 1100ms ease both; animation-delay: inherit; }
+.demo figcaption { margin-top: 10px; color: var(--soft); font-size: 12.5px; text-align: center; }
+
+/* A wide film is short, so its window fades nearer the bottom. */
+.demo[data-wide] .fade { -webkit-mask-image: linear-gradient(#000 80%, transparent 100%); mask-image: linear-gradient(#000 80%, transparent 100%); }
+
+@keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+@keyframes pass { 0% { opacity: 0; transform: translateY(4px); } 22%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-4px); } }
+/* The film is there from the start, pale until it's ready. */
+@keyframes develop { from { opacity: 0.34; } }
+
+@media (max-width: 620px) {
+  .fade { margin-inline: -14px; padding-inline: 14px; }
+  .body { grid-template-columns: minmax(0, 1fr) 124px; }
+  .demo[data-wide] .body { grid-template-columns: minmax(0, 1fr); }
+  .demo[data-wide] .chat { padding-bottom: 14px; }
+  .demo[data-wide] .screen { border-left: 0; border-top: 1px solid rgba(11, 11, 11, 0.05); }
+  .demo:not([data-wide]) .chat { padding-bottom: 58px; }
+  .bubble { margin-left: 0; }
+  .bubble, .status { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .step, .done, .film video { animation: none; } }

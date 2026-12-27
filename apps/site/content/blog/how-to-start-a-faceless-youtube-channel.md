@@ -4,7 +4,7 @@ description: Pick a topic, choose how to make the videos, and publish your first
 date: 2026-12-19
 tag: YouTube
 cover: /blog/faceless-channel.jpg
-coverAlt: A coin at the slot of a red vending machine, from a 3D Short made with Rendr, in a slanted comic panel
+coverAlt: A man at a red door with a stack of pizza boxes, from a 3D Short made with Rendr
 related: /product/faceless-videos
 ---
 

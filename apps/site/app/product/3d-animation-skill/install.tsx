@@ -1,5 +1,5 @@
-import { Window } from "../../../components/blocks";
-import { CopyButton } from "../../../components/copy-button";
+import { Paste } from "../../../components/app/page";
+import css from "../../../components/app/page.module.css";
 
 const ask = "Install both skills in ~/Downloads/rendr-skills.zip for me, then check that Blender, Python 3 and FFmpeg are on this computer.";
 export const FIRST_IDEA = "Make a 15-second 3D animation of a toy train circling a Christmas tree at night.";
@@ -7,9 +7,11 @@ export const FIRST_IDEA = "Make a 15-second 3D animation of a toy train circling
 /** How to install the skills, on its page and after buying it. */
 export function InstallSkill() {
   return (
-    <div className="setup-grid">
-      <Window title="Ask your agent" foot={<CopyButton value={ask} text="Copy prompt" className="btn btn-small" />}>{ask}</Window>
-      <Window title="Or copy the folder yourself">{"Claude  ~/.claude/skills/\nCodex   ~/.agents/skills/"}{"\n\n"}<i>Unzip the download, put both skill folders here, then start a new session.</i></Window>
+    <div className={css.pair}>
+      <Paste title="Ask your agent" value={ask} />
+      <Paste title="Or copy the folders yourself" label="Copy paths" value={"Claude  ~/.claude/skills/\nCodex   ~/.agents/skills/"}>
+        Unzip the download, put both skill folders in your agent’s, then start a new session.
+      </Paste>
     </div>
   );
 }

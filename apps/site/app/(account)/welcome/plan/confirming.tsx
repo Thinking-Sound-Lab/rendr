@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import css from "../welcome.module.css";
+
 const EVERY_MS = 3_000;
 const FOR_MS = 120_000;
 
@@ -25,14 +27,14 @@ export function Confirming({ again, then }: { again: string; then: string }) {
   }, [router]);
 
   return gaveUp ? (
-    <p className="paywall-wait" role="status">
+    <p className={css.gone} role="status">
       Your payment is taking longer than usual to confirm. <a href={again}>Check again</a>, or look for
       Dodo&apos;s email receipt before paying twice.
     </p>
   ) : (
-    <p className="paywall-wait" role="status">
-      <span className="spinner" aria-hidden="true" />
-      Confirming your payment. {then} as soon as it&apos;s done.
+    <p role="status">
+      <span className={css.spinner} aria-hidden="true" />
+      <span>Confirming your payment. {then} as soon as it&apos;s done.</span>
     </p>
   );
 }

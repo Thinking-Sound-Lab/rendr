@@ -1,6 +1,7 @@
 import { param, safeNext } from "../../../lib/next-path";
-import { AuthShell } from "../auth-shell";
-import { Icon } from "../icons";
+import { Message } from "../../../components/app/shell";
+import { AuthShell, SECONDARY } from "../auth-shell";
+import css from "../auth-shell.module.css";
 import { signInWithGoogle } from "./actions";
 
 function GoogleLogo() {
@@ -21,28 +22,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const forDevice = next.startsWith("/device");
 
   return (
-    <AuthShell title="Sign in to rendr">
-      <p className="auth-lede">
-        {forDevice ? "Sign in to approve the rendr command that asked to sign in." : "Use Google to sign in or create your account."}
+    <AuthShell title="Sign in to rendr" lede={forDevice ? "Sign in to approve the rendr command that asked to sign in." : "Use Google to sign in or create your account."}>
+      {error === "google" && <Message tone="bad">Google sign-in failed. Try again in this browser.</Message>}
+      <form action={signInWithGoogle}>
+        <input type="hidden" name="next" value={next} />
+        <button type="submit" className={SECONDARY}><GoogleLogo />Continue with Google</button>
+      </form>
+      <p className={css.fine}>
+        By continuing, you agree to rendr&apos;s <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
       </p>
-      <div className="auth-stack">
-        {error === "google" && (
-          <p className="message message-bad" role="alert">
-            <Icon name="alert" />
-            Google sign-in failed. Try again in this browser.
-          </p>
-        )}
-        <form action={signInWithGoogle}>
-          <input type="hidden" name="next" value={next} />
-          <button type="submit" className="ui-button ui-button-block google-sign-in">
-            <GoogleLogo />
-            Continue with Google
-          </button>
-        </form>
-        <p className="auth-foot">
-          By continuing, you agree to rendr&apos;s <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
-        </p>
-      </div>
     </AuthShell>
   );
 }

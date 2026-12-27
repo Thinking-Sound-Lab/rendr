@@ -52,3 +52,23 @@ test("the SDK discovers, registers and exchanges a browser grant for the Rendr r
   assert.match(tokens!.access_token, /^rma_/);
   assert.match(tokens!.refresh_token!, /^rmr_/);
 });
+
+test("each agent the website offers can register with the callbacks its docs give, and no other address can", async () => {
+  const oauth = new McpOAuth("https://rendr.example", newSecret(), { async authorizeMcp() {}, async exchangeMcp() { return false; } });
+  const agents = {
+    Claude: ["https://claude.ai/api/mcp/auth_callback"],
+    ChatGPT: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+    Codex: ["http://127.0.0.1:52014/callback"],
+    // Cursor registers both at once, and one refused address refuses them all.
+    Cursor: ["https://www.cursor.com/agents/mcp/oauth/callback", "http://localhost:8787/callback"],
+  };
+  for (const [client_name, redirect_uris] of Object.entries(agents)) {
+    assert.equal(oauth.register({ client_name, redirect_uris }).status, 201, client_name);
+  }
+  for (const uri of [
+    "https://www.cursor.com/agents/mcp/oauth/callback?next=https://evil.example", "https://cursor.com.evil.example/agents/mcp/oauth/callback",
+    "http://www.cursor.com/agents/mcp/oauth/callback", "https://evil.example/callback",
+  ]) {
+    assert.equal(oauth.register({ client_name: "Cursor", redirect_uris: [uri, "http://localhost:8787/callback"] }).status, 400, uri);
+  }
+});

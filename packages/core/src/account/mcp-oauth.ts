@@ -48,11 +48,17 @@ export function mcpChallenge(issuer: string) {
 }
 
 const loopback = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?(\/callback(?:\/[a-zA-Z0-9_-]{1,128})?)$/;
+/** The web pages that finish a sign-in, exactly as each agent's docs give them. Cursor (now Grok Build) registers its page
+ * beside a loopback address, and its desktop app may use either, so without it Cursor can't register at all. */
+const hosted = new Set([
+  "https://chatgpt.com/connector_platform_oauth_redirect",
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://www.cursor.com/agents/mcp/oauth/callback",
+]);
 function callback(uri: string): string | undefined {
   const match = loopback.exec(uri);
   if (match && URL.canParse(uri)) return match[1]! + match[2]!;
-  if (uri === "https://chatgpt.com/connector_platform_oauth_redirect" ||
-      uri === "https://claude.ai/api/mcp/auth_callback") return uri;
+  if (hosted.has(uri)) return uri;
 }
 
 function validScope(value: string | null) {

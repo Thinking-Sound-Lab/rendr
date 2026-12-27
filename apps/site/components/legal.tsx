@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { Footer } from "./footer";
-import { Header } from "./header";
+import css from "./app/reading.module.css";
+import { AppShell } from "./app/shell";
 
 /** Who runs rendr, and where to write: the legal pages name both. */
 export const OPERATOR = "Thinking Sound Lab";
@@ -21,14 +21,8 @@ export function Section({ id, title, children }: { id: string; title: string; ch
   );
 }
 
-/** A legal page in the site's look: a tall title, the date it changed, a plain summary, contents, then the sections. */
-export function LegalPage({
-  title,
-  updated,
-  summary,
-  contents,
-  children,
-}: {
+/** A legal page: its title, the date it changed, a plain summary, contents, then the sections. */
+export function LegalPage({ title, updated, summary, contents, children }: {
   title: string;
   updated: string;
   summary: ReactNode;
@@ -36,32 +30,21 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <>
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <Header />
-      <main id="main" tabIndex={-1} className="legal-page">
-        <div className="wrap legal-grid">
-          <div className="legal-head">
-            <h1>{title}</h1>
-            <p className="legal-updated">Last updated {updated}</p>
-            <div className="legal-summary">{summary}</div>
-          </div>
-          <nav className="legal-contents" aria-label="On this page">
+    <AppShell>
+      <article className={css.page}>
+        <header>
+          <h1>{title}</h1>
+          <p className={css.lede}>Last updated {updated}</p>
+          <div className={css.summary}>{summary}</div>
+        </header>
+        <div className={css.columns}>
+          <nav className={css.aside} aria-label="On this page">
             <p>On this page</p>
-            <ol>
-              {contents.map((item) => (
-                <li key={item.id}>
-                  <a href={`#${item.id}`}>{item.title}</a>
-                </li>
-              ))}
-            </ol>
+            <ol>{contents.map(({ id, title: text }) => <li key={id}><a href={`#${id}`}>{text}</a></li>)}</ol>
           </nav>
-          <div className="legal-body">{children}</div>
+          <div className={css.text}>{children}</div>
         </div>
-      </main>
-      <Footer />
-    </>
+      </article>
+    </AppShell>
   );
 }

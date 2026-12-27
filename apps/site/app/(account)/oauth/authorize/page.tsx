@@ -5,7 +5,7 @@ import { accountStore } from "../../../../lib/accounts.ts";
 import { onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
 import { track } from "../../../../lib/posthog.ts";
 import { authorization } from "../../../../lib/remote-mcp.ts";
-import { AuthShell } from "../../auth-shell.tsx";
+import { AuthShell, PRIMARY, SECONDARY } from "../../auth-shell.tsx";
 
 export const dynamic = "force-dynamic";
 export const metadata = { referrer: "no-referrer" as const, robots: { index: false } };
@@ -16,7 +16,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
     for (const item of Array.isArray(value) ? value : [value]) if (item !== undefined) query.append(key, item);
   }
   const details = (await authorization()).inspect(query);
-  if (!details) return <AuthShell title="Invalid connection"><p className="auth-lede">Start again from your agent’s MCP settings.</p></AuthShell>;
+  if (!details) return <AuthShell title="Invalid connection" lede="Start again from your agent’s MCP settings." />;
   const request = query.toString();
   const user = await currentUser();
   const here = "/oauth/authorize?" + request;
@@ -52,26 +52,20 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   // Denying never waits.
   const step = onboardingStep(await accountStore().account(userId));
   if (step) {
-    return <AuthShell title="Choose a plan to connect">
-      <p className="auth-lede">A client calling itself <strong>{client}</strong> wants to use <strong>{user.email}</strong>. Connecting an agent needs a monthly plan: choose one, and you’ll come back here to allow it. Deny a connection you didn’t start.</p>
-      <div className="auth-stack">
-        <a className="ui-button ui-button-primary ui-button-block" href={onboardingPath(step, { next: here })}>Choose a plan</a>
-        <form action={decide}>
-          <button className="ui-button ui-button-block" name="choice" value="deny">Deny</button>
-        </form>
-      </div>
+    return <AuthShell title="Choose a plan to connect" lede={
+      <>A client calling itself <strong>{client}</strong> wants to use <strong>{user.email}</strong>. Connecting an agent needs a monthly plan: choose one, and you’ll come back here to allow it. Deny a connection you didn’t start.</>
+    }>
+      <a className={PRIMARY} href={onboardingPath(step, { next: here })}>Choose a plan</a>
+      <form action={decide}><button className={SECONDARY} name="choice" value="deny">Deny</button></form>
     </AuthShell>;
   }
 
-  return <AuthShell title="Connect to Rendr?">
-    <p className="auth-lede">A client calling itself <strong>{details.client_name}</strong> wants to use <strong>{user.email}</strong>.</p>
-    <div className="auth-stack">
-      <p>It can read your balance and projects, change scenes, download files and spend your credits or prepaid balance on GPUs and audio.</p>
-      <p>Only allow a connection you started. You’ll return to <strong>{new URL(details.redirect_uri).host}</strong>. You can revoke access in Dashboard → Devices.</p>
-      <form action={decide} className="auth-stack">
-        <button className="ui-button ui-button-primary ui-button-block" name="choice" value="allow">Allow access</button>
-        <button className="ui-button ui-button-block" name="choice" value="deny">Deny</button>
-      </form>
-    </div>
+  return <AuthShell title="Connect to Rendr?" lede={<>A client calling itself <strong>{details.client_name}</strong> wants to use <strong>{user.email}</strong>.</>}>
+    <p>It can read your balance and projects, change scenes, download files and spend your credits or prepaid balance on GPUs and audio.</p>
+    <p>Only allow a connection you started. You’ll return to <strong>{new URL(details.redirect_uri).host}</strong>. You can revoke access in Dashboard → Devices.</p>
+    <form action={decide}>
+      <button className={PRIMARY} name="choice" value="allow">Allow access</button>
+      <button className={SECONDARY} name="choice" value="deny">Deny</button>
+    </form>
   </AuthShell>;
 }

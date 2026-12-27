@@ -4,7 +4,7 @@ description: The formula for estimating a Blender cloud render, with worked exam
 date: 2026-12-19
 tag: Blender
 cover: /blog/render-cost.jpg
-coverAlt: Three frames of one Blender render of a train arriving at sunset, side by side
+coverAlt: The four graphics cards you can render on with Rendr, from the L4 to the RTX PRO 6000
 related: /product/blender-cloud-rendering
 ---
 

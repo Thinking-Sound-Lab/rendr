@@ -1,19 +1,15 @@
-import { formatPrice, PLANS, PRICES, type Currency, type Subscription } from "@rendr/core/account";
-import { Plans } from "../../../components/plans";
-import { audioRates, formatAudioRates, formatUsd, type ApiKey } from "@rendr/core/account";
-import type { ReactNode } from "react";
+import type { ApiKey, Currency, Subscription } from "@rendr/core/account";
 
-import { CopyButton } from "../../../components/copy-button";
-import { Mark } from "../../../components/mark";
-import { SHORTS, STILLS } from "../../../components/renders.ts";
-import { SectionHead } from "../../../components/section-head";
-import { planOptions } from "../../../lib/plan-options.ts";
-import { previewPrompt, shortPrompt } from "../../../lib/prompt.ts";
-import { manageSubscription, revokeDevice, signOut } from "./actions.ts";
-import { Notice } from "./notice";
-import "./dashboard.css";
+import { AppShell } from "../../../components/app/shell";
+import { AccountFoot } from "./account-foot";
+import { BillingTab } from "./billing";
+import { DevicesTab } from "./devices";
+import { GpuTab } from "./gpu";
+import { McpTab } from "./mcp";
 
-export type DashboardTab = "home" | "billing" | "devices";
+/** The dashboard's pages, as `?tab=` names them: the sidebar's two sections, then the account's. The first is the default. */
+export const TABS = ["mcp", "gpu", "billing", "devices"] as const;
+export type DashboardTab = (typeof TABS)[number];
 
 export interface DashboardProps {
   tab: DashboardTab;
@@ -25,292 +21,23 @@ export interface DashboardProps {
   subscription?: Subscription;
   paymentNotice?: string;
   credits: { kind: string; credits: number; at: number }[];
-  /** What to paste into an agent (lib/prompt.ts), and the one line that installs the command by hand. */
+  /** rendr's MCP server, for agents to connect to. */
   mcpUrl: string;
+  /** What to paste into an agent to set up the rendr command (lib/prompt.ts), and the one line that installs it by hand. */
   prompt: string;
   installCommand: string;
   devices: Pick<ApiKey, "id" | "name" | "createdAt" | "lastUsedAt">[];
 }
 
-/** The dashboard's pages. The sidebar is the only place they're listed. */
-const PAGES: { id: DashboardTab; label: string; href: string }[] = [
-  { id: "home", label: "Home", href: "/dashboard" },
-  { id: "billing", label: "Billing", href: "/dashboard?tab=billing" },
-  { id: "devices", label: "Devices", href: "/dashboard?tab=devices" },
-];
-
-const HELP = [
-  ["/pricing", "Pricing"],
-  ["/#questions", "Questions"],
-  ["/terms", "Terms"],
-  ["/privacy", "Privacy"],
-] as const;
-
-/** What audio costs without a plan. */
-const AUDIO_PRICES = formatAudioRates(audioRates({}));
-
-const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
-
-/** Things to ask an agent once it's set up, each with the words to paste. */
-const IDEAS: { title: string; art: string; text: ReactNode; prompt: string }[] = [
-  {
-    title: "A narrated Short",
-    art: SHORTS[0].poster,
-    text: "Tell a 30-second mystery about what’s behind a bathroom mirror.",
-    prompt: shortPrompt(SHORTS[0].prompt),
-  },
-  {
-    title: "A character story",
-    art: SHORTS[1].poster,
-    text: "Direct a backyard comedy from the first jump to the punchline.",
-    prompt: shortPrompt(SHORTS[1].prompt),
-  },
-  {
-    title: "A Blender render",
-    art: STILLS.passing,
-    text: "Start with a .blend file and check one frame before rendering the rest.",
-    prompt: previewPrompt,
-  },
-];
-
-function PlanLink({ subscription }: Pick<DashboardProps, "subscription">) {
-  const { current, upgrades } = planOptions(subscription);
-  if (!current) return null;
-  const billing = "/dashboard?tab=billing";
-  return (
-    <>
-      <a className="console-balance" href={billing}>
-        <span>Current plan</span>
-        <b>{PLANS[current.plan].name}</b>
-      </a>
-      {upgrades.length > 0 && (
-        <a className="btn btn-small btn-light console-add" href={`${billing}#plan-${upgrades[0]}`}>Upgrade</a>
-      )}
-    </>
-  );
-}
-
-function TopBar({ email, name, subscription }: DashboardProps) {
-  const initial = (name ?? email ?? "?").trim().charAt(0).toUpperCase() || "?";
-  return (
-    <header className="site-header console-top">
-      <div className="console-top-inner">
-        <a className="brand" href="/dashboard" aria-label="rendr dashboard">
-          <Mark size={34} tone="dark" />
-          rendr
-        </a>
-        <div className="console-top-right">
-          <PlanLink subscription={subscription} />
-          <details className="console-menu">
-            <summary aria-label="Account">{initial}</summary>
-            <div className="console-menu-sheet">
-              <p>{email}</p>
-              <form action={signOut}>
-                <button type="submit" className="btn btn-small btn-block">
-                  Sign out of the website
-                </button>
-              </form>
-            </div>
-          </details>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function Sidebar({ tab }: { tab: DashboardTab }) {
-  return (
-    <nav className="console-nav" aria-label="Dashboard">
-      <ul className="console-pages">
-        {PAGES.map((page) => (
-          <li key={page.id}>
-            <a href={page.href} aria-current={page.id === tab ? "page" : undefined}>
-              {page.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <ul className="console-help" aria-label="Help">
-        {HELP.map(([href, label]) => (
-          <li key={href}>
-            <a href={href}>{label}</a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function HomePage({ name, mcpUrl, prompt, installCommand }: Pick<DashboardProps, "name" | "mcpUrl" | "prompt" | "installCommand">) {
-  const first = name?.split(/\s+/)[0];
-  return (
-    <>
-      <SectionHead
-        level={1}
-        id="page-title"
-        sticker="terminal"
-        title={first ? `Hello, ${first}` : "Welcome to rendr"}
-        lede="Connect your agent once. Then start with an idea for a Short or a Blender project of your own."
-      />
-      <section className="console-section" aria-labelledby="remote-title">
-        <div className="window">
-          <p className="window-bar"><i /><i /><i /><span id="remote-title">Connect with a remote MCP URL</span></p>
-          <pre className="prompt-text">{mcpUrl}</pre>
-          <div className="console-setup-foot">
-            <CopyButton value={mcpUrl} text="Copy MCP URL" className="btn btn-ink" />
-            <p className="console-install">Add this URL in your agent’s MCP settings, sign in and allow access. Revoke it anytime under Devices.</p>
-          </div>
-        </div>
-      </section>
-      <section className="console-section" aria-labelledby="setup-title">
-        <div className="window">
-          <p className="window-bar">
-            <i />
-            <i />
-            <i />
-            <span id="setup-title">Paste this into Claude or Codex</span>
-          </p>
-          <pre className="prompt-text">{prompt}</pre>
-          <div className="console-setup-foot">
-            <CopyButton value={prompt} text="Copy prompt" className="btn btn-ink" />
-            <p className="console-install">
-              Or install it yourself: <code>{installCommand}</code>
-              <CopyButton value={installCommand} label="Copy the install command" />
-              then run <code>rendr login</code>
-            </p>
-          </div>
-        </div>
-      </section>
-      <section className="console-section" aria-labelledby="ideas-title">
-        <h2 className="console-h2" id="ideas-title">
-          Start your first project
-        </h2>
-        <div className="panel-row">
-          {IDEAS.map((idea) => (
-            <article className="panel" key={idea.title}>
-              <div className="panel-inner">
-                <div className="panel-art">
-                  <img src={idea.art} alt="" loading="lazy" decoding="async" />
-                </div>
-                <div className="panel-body">
-                  <h3>{idea.title}</h3>
-                  <p className="panel-text">{idea.text}</p>
-                  <CopyButton value={idea.prompt} text="Copy prompt" className="btn btn-small console-idea-copy" />
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-    </>
-  );
-}
-
-function SubscriptionBilling({ subscription: sub, currency, balanceMicros, credits, paymentNotice }: DashboardProps) {
-  const expired = sub && sub.until <= Date.now();
-  const { canChoose } = planOptions(sub);
-  return (
-    <>
-      <SectionHead level={1} id="page-title" sticker="price" title="Billing"
-        lede={canChoose ? "One monthly plan for finished 3D videos and Blender rendering." : undefined} />
-      {paymentNotice === "pending" && <p role="status">Credit changes appear after payment confirmation. <a href="/dashboard?tab=billing">Refresh billing</a></p>}
-      {paymentNotice === "busy" && <p role="status">An existing checkout is pending. Finish it or try again in 15 minutes.</p>}
-      {paymentNotice === "error" && <p role="alert">We couldn’t confirm that billing request. Check your plan and payment history. Allow 15 minutes before retrying an upgrade.</p>}
-      {sub && <div className="plan-summary">
-        <div>
-          <h2 className="console-h2">{PLANS[sub.plan].name} · {expired ? "Period ended" : sub.status.replaceAll("_"," ")}</h2>
-          <p>{sub.credits.toLocaleString("en-US", { maximumFractionDigits: 2 })} of {PRICES[sub.currency ?? "USD"][sub.plan].credits.toLocaleString("en-US")} credits left</p>
-          <progress aria-label="Credits left" value={sub.credits} max={PRICES[sub.currency ?? "USD"][sub.plan].credits} />
-          <p>{expired ? "Ended" : sub.cancelling || sub.status !== "active" ? "Paid through" : "Renews"} {date.format(sub.until)}</p>
-        </div>
-        <form action={manageSubscription}><button className="btn btn-small" name="plan" value="portal">Manage or cancel plan</button></form>
-      </div>}
-      {balanceMicros !== 0 && <p>Prepaid balance · {formatUsd(balanceMicros)}. {sub ? "Kept separately. After a cancelled plan ends, new jobs can use your prepaid balance again." : `It pays for GPU time in dollars until you choose a plan. ${AUDIO_PRICES}`}</p>}
-      <section id="add-funds" aria-label="Monthly plans"><Plans billing current={sub} currency={currency} /></section>
-      {credits.length > 0 && <section className="console-section">
-        <h2 className="console-h2">Recent credit activity</h2>
-        <div className="price-panel"><table className="price-table console-table">
-          <thead><tr><th>Activity</th><th>Date</th><th>Credits</th></tr></thead>
-          <tbody>{credits.map((entry,i) => <tr key={i}>
-            <td>{entry.kind.replaceAll("-", " ")}</td><td>{date.format(entry.at)}</td>
-            <td>{entry.credits > 0 ? "+" : ""}{entry.credits.toLocaleString("en-US",{ maximumFractionDigits: 4 })}</td>
-          </tr>)}</tbody>
-        </table></div>
-      </section>}
-    </>
-  );
-}
-
-function DevicesPage({ devices }: Pick<DashboardProps, "devices">) {
-  return (
-    <>
-      <SectionHead
-        level={1}
-        id="page-title"
-        sticker="laptop"
-        title="Devices"
-        lede="Each rendr command signed in to this account. One you sign out is refused from its next request."
-      />
-      {devices.length === 0 ? (
-        <p className="console-empty">None yet. Your agent signs in when you paste the prompt on the Home page.</p>
-      ) : (
-        <div className="price-panel">
-          <table className="price-table console-table">
-            <thead>
-              <tr>
-                <th scope="col">Device</th>
-                <th scope="col">Signed in</th>
-                <th scope="col">Last used</th>
-                <th scope="col">
-                  <span className="visually-hidden">Sign out</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {devices.map((device) => (
-                <tr key={device.id}>
-                  <th scope="row">{device.name}</th>
-                  <td>{date.format(device.createdAt)}</td>
-                  <td>{device.lastUsedAt !== undefined ? date.format(device.lastUsedAt) : "Not yet"}</td>
-                  <td>
-                    <form action={revokeDevice}>
-                      <input type="hidden" name="id" value={device.id} />
-                      <button type="submit" className="btn btn-small">
-                        Sign out
-                      </button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * The dashboard, drawn like the home page and laid out like a cloud console: the black strip with the balance, the
- * pages in a sidebar, and each page's own content once.
- */
+/** The dashboard: the home page's own frame, with the person's plan and account at the foot of its sidebar. */
 export function DashboardView(props: DashboardProps) {
   const { tab } = props;
   return (
-    <div className="console">
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <TopBar {...props} />
-      <div className="console-body">
-        <Sidebar tab={tab} />
-        <main id="main" tabIndex={-1} className="console-main">
-          {!props.subscription && tab === "home" && <Notice tone="info" title="Choose your monthly plan"><a href="/dashboard?tab=billing">View plans from {formatPrice(PRICES[props.currency].creator.amount, props.currency)}/month</a></Notice>}
-          {tab === "home" && <HomePage mcpUrl={props.mcpUrl} name={props.name} prompt={props.prompt} installCommand={props.installCommand} />}
-          {tab === "billing" && <SubscriptionBilling {...props} />}
-          {tab === "devices" && <DevicesPage devices={props.devices} />}
-        </main>
-      </div>
-    </div>
+    <AppShell current={tab === "mcp" || tab === "gpu" ? tab : undefined} account={<AccountFoot {...props} />}>
+      {tab === "mcp" && <McpTab {...props} />}
+      {tab === "gpu" && <GpuTab {...props} />}
+      {tab === "billing" && <BillingTab {...props} />}
+      {tab === "devices" && <DevicesTab {...props} />}
+    </AppShell>
   );
 }

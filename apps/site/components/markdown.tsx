@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { headingId } from "../lib/blog.ts";
+import css from "./app/reading.module.css";
 
 /** The words in a rendered heading, for its address. */
 function words(node: ReactNode): string {
@@ -17,7 +18,7 @@ export function PostBody({ children }: { children: string }) {
     <Markdown remarkPlugins={[remarkGfm]} components={{
       h2: ({ children: text }) => <h2 id={headingId(words(text))}>{text}</h2>,
       // Wide tables and code scroll by themselves, with the keyboard too.
-      table: ({ children: rows }) => <div className="table-scroll" tabIndex={0} role="region" aria-label="Table"><table>{rows}</table></div>,
+      table: ({ children: rows }) => <div className={css.scroll} tabIndex={0} role="region" aria-label="Table"><table>{rows}</table></div>,
       pre: ({ children: code }) => <pre tabIndex={0}>{code}</pre>,
     }}>{children}</Markdown>
   );

@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
   // one to index. middleware.ts does it for /pricing/.
   async redirects() {
     return [
+      // The games rendr had for a week in December 2026.
+      { source: "/game/:path*", destination: "/", permanent: true },
       { source: "/:section(product|blog|terms|privacy)/", destination: "/:section", permanent: true },
       { source: "/:section(product|blog)/:page/", destination: "/:section/:page", permanent: true },
     ];

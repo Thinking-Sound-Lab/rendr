@@ -2,23 +2,20 @@ import { DeviceLogins, normalizeUserCode } from "@rendr/core/account";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { Message } from "../../../components/app/shell";
 import { accountServices } from "../../../lib/accounts";
 import { param } from "../../../lib/next-path";
 import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { clientAddress } from "../../../lib/site";
 import { currentUser } from "../../../lib/user";
-import { AuthShell } from "../auth-shell";
-import { Icon } from "../icons";
+import { AuthShell, CodeField, PRIMARY, SECONDARY } from "../auth-shell";
+import css from "../auth-shell.module.css";
 import { approveDevice, denyDevice } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 function Done({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <AuthShell title={title}>
-      <p className="auth-lede">{children}</p>
-    </AuthShell>
-  );
+  return <AuthShell title={title} lede={children} />;
 }
 
 function ago(time: number): string {
@@ -55,25 +52,12 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
 
   if (!code) {
     return (
-      <AuthShell title="Approve a sign-in">
-        <p className="auth-lede">Enter the code the rendr command showed.</p>
-        <div className="auth-stack">
-          {typed && (
-            <p className="message message-bad" role="alert">
-              <Icon name="alert" />
-              That isn&apos;t a rendr code. It looks like BCDF-GHJK.
-            </p>
-          )}
-          <form method="get" action="/device">
-            <label className="field">
-              Code
-              <input name="code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="BCDF-GHJK" />
-            </label>
-            <button type="submit" className="ui-button ui-button-primary ui-button-block">
-              Continue
-            </button>
-          </form>
-        </div>
+      <AuthShell title="Approve a sign-in" lede="Enter the code the rendr command showed.">
+        {typed && <Message tone="bad">That isn&apos;t a rendr code. It looks like BCDF-GHJK.</Message>}
+        <form method="get" action="/device">
+          <CodeField label="Code" name="code" />
+          <button type="submit" className={PRIMARY}>Continue</button>
+        </form>
       </AuthShell>
     );
   }
@@ -88,85 +72,64 @@ export default async function DevicePage({ searchParams }: { searchParams: Promi
   const deny = (
     <form action={denyDevice}>
       <input type="hidden" name="code" value={login.userCode} />
-      <button type="submit" className="ui-button ui-button-block">
-        Deny
-      </button>
+      <button type="submit" className={SECONDARY}>Deny</button>
     </form>
   );
 
   const step = onboardingStep(account);
   if (step) {
     return (
-      <AuthShell title="Choose a plan to approve">
-        <p className="auth-lede">
+      <AuthShell title="Choose a plan to approve" lede={
+        <>
           <strong>{login.client}</strong> asks to use rendr as {user.email}. It was started {ago(login.startedAt)}
           {login.requestedFrom ? ` from ${login.requestedFrom}` : ""}. Signing in a device needs a monthly plan: choose one,
           and you&apos;ll come back here to approve it. If you didn&apos;t just run <code>rendr login</code> (or ask your agent to),
           deny it.
-        </p>
-        <div className="auth-stack">
-          <a className="ui-button ui-button-primary ui-button-block" href={onboardingPath(step, { next: here })}>
-            Choose a plan
-          </a>
-          {deny}
-        </div>
+        </>
+      }>
+        <a className={PRIMARY} href={onboardingPath(step, { next: here })}>Choose a plan</a>
+        {deny}
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Approve this sign-in?">
-      <p className="auth-lede">
+    <AuthShell title="Approve this sign-in?" lede={
+      <>
         <strong>{login.client}</strong> asks to use rendr as {user.email}, spending its balance on cloud GPUs. It was
         started {ago(login.startedAt)}
         {login.requestedFrom ? ` from ${login.requestedFrom}` : ""}. Approve only if you just ran <code>rendr login</code>{" "}
         (or asked your agent to). If someone sent you this link, deny it: approving would let them spend your balance.
-      </p>
-      <div className="auth-stack">
-        {result === "needs-code" && (
-          <p className="message message-bad" role="alert">
-            <Icon name="alert" />
-            That code doesn&apos;t match. Type the code your rendr command shows.
-          </p>
-        )}
-        {oneClick ? (
-          <>
-            <p className="field-hint">It should show this code:</p>
-            <p className="user-code">{login.userCode}</p>
-            <div className="decide">
-              {deny}
-              <form action={approveDevice}>
-                <input type="hidden" name="code" value={login.userCode} />
-                <button type="submit" className="ui-button ui-button-primary ui-button-block">
-                  Approve
-                </button>
-              </form>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="message">
-              <Icon name="info" />
-              <span>
-                This sign-in came from another network than this browser. If it&apos;s yours, type the code your own rendr
-                command printed, in your terminal or your agent&apos;s reply. Never type a code someone sent you or read out
-                to you, even one who says they&apos;re from rendr.
-              </span>
-            </p>
+      </>
+    }>
+      {result === "needs-code" && <Message tone="bad">That code doesn&apos;t match. Type the code your rendr command shows.</Message>}
+      {oneClick ? (
+        <>
+          <p>It should show this code:</p>
+          <p className={css.code}>{login.userCode}</p>
+          <div className={css.decide}>
+            {deny}
             <form action={approveDevice}>
               <input type="hidden" name="code" value={login.userCode} />
-              <label className="field">
-                Code from your rendr command
-                <input name="typed" required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="BCDF-GHJK" />
-              </label>
-              <button type="submit" className="ui-button ui-button-primary ui-button-block">
-                Approve
-              </button>
+              <button type="submit" className={PRIMARY}>Approve</button>
             </form>
-            {deny}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <Message>
+            This sign-in came from another network than this browser. If it&apos;s yours, type the code your own rendr
+            command printed, in your terminal or your agent&apos;s reply. Never type a code someone sent you or read out
+            to you, even one who says they&apos;re from rendr.
+          </Message>
+          <form action={approveDevice}>
+            <input type="hidden" name="code" value={login.userCode} />
+            <CodeField label="Code from your rendr command" name="typed" />
+            <button type="submit" className={PRIMARY}>Approve</button>
+          </form>
+          {deny}
+        </>
+      )}
     </AuthShell>
   );
 }

@@ -28,7 +28,7 @@ test("buying the skill opens a one-time Dodo checkout billed to the buyer's acco
   assert.equal((sent.feature_flags as Record<string, unknown>).allow_customer_editing_email, false);
   await assert.rejects(skillCheckout("https://rendr.example", { ...BUYER, email: "" }, dodo), /email/);
   assert.equal(SKILL_CENTS, 1_500);
-  // The home page's strip says how much this is off the price the skill goes up to.
+  // The sale banner says how much this is off the price the skill goes up to.
   assert.equal(SKILL_OFFER.regular, "$30");
   assert.equal(SKILL_OFFER.percentOff, 50);
 });

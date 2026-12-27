@@ -1,0 +1,167 @@
+/*
+ * The app's look, for the pages in components/app/shell.tsx: a soft grey desk, one white sheet, Geist, and the logo's
+ * orange with ink on it. Its colors are named here, and the other files in this folder use them.
+ */
+.app {
+  --desk: #f2f1ee;
+  --sheet: #ffffff;
+  --well: #f7f6f4;
+  --edge: rgba(11, 11, 11, 0.1);
+  --soft: #65635e;
+  --orange: #f0a14a;
+  --orange-light: #f5b368;
+  --orange-deep: #a8480a;
+  --orange-wash: #fdf1e2;
+  --sale: #b3202c;
+  --round: 18px;
+  /* Both sides of the sheet together, and the space above each part. */
+  --gutter: 40px;
+  --between: clamp(64px, 8vw, 104px);
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.app :focus-visible { outline: 2px solid var(--orange-deep); outline-offset: 2px; }
+.app dialog:focus-visible { outline: none; }
+.app h1, .app h2, .app h3 { font-family: var(--sans); font-weight: 560; letter-spacing: -0.02em; line-height: 1.2; }
+
+/* The sidebar */
+.side {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 18px 10px 12px;
+}
+
+.brand { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 21px; font-weight: 680; letter-spacing: -0.045em; line-height: 1; text-decoration: none; }
+.sections { display: grid; gap: 2px; margin-top: 26px; }
+.sections a, .ways a { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 9px; border-radius: 10px; font-size: 14.5px; font-weight: 480; text-decoration: none; }
+.sections a:hover, .signin:hover { background: rgba(11, 11, 11, 0.05); }
+.sections a[aria-current] { background: rgba(11, 11, 11, 0.085); font-weight: 560; }
+.tile { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: var(--ink); color: #fff; }
+.tile[data-tile="gpu"] { background: var(--orange); color: var(--ink); }
+.ways { display: grid; gap: 6px; margin-top: auto; }
+.pricing { background: rgba(179, 32, 44, 0.07); }
+.pricing:hover { background: rgba(179, 32, 44, 0.12); }
+.pricing svg { color: var(--sale); }
+.ways .start { justify-content: flex-start; background: var(--orange); font-weight: 560; }
+.ways .start:hover { background: var(--orange-light); }
+
+/* The sheet */
+.main {
+  min-width: 0;
+  margin: 8px 8px 8px 0;
+  overflow-x: clip;
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  background: var(--sheet);
+  outline: none;
+}
+
+/* Without the sidebar, one bar and the page. */
+.plain { display: block; background: var(--sheet); }
+.plain .main { margin: 0; border: 0; border-radius: 0; }
+.bar { display: flex; align-items: center; justify-content: space-between; width: min(100% - 32px, 1160px); height: 76px; margin-inline: auto; }
+.bar > div { display: flex; align-items: center; gap: 18px; font-size: 15px; }
+.bar .brand { padding: 0; }
+.quiet { text-decoration: none; }
+.quiet:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.plain .part, .plain .footer { width: min(100% - 32px, 1160px); }
+
+/* What pages are built from */
+.part { width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: var(--between); }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 32px; margin-bottom: 24px; }
+.head h2 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -0.035em; text-wrap: balance; }
+.head p { max-width: 60ch; margin-top: 8px; color: var(--soft); font-size: 16px; text-wrap: pretty; }
+
+/* A signed-in person's pages: everything down the middle, choices (tabs and filters) included. */
+.inside { --between: clamp(56px, 7vw, 88px); }
+.inside .head { justify-content: center; text-align: center; }
+.inside .part > [role="tablist"] { margin-inline: auto; }
+.inside .part > [role="group"] { justify-content: safe center; }
+/* Billing has a plain title instead of a hero, so its parts are smaller and closer. */
+.inside .title ~ .part { --between: 60px; }
+.inside .title ~ .part h2 { font-size: 25px; letter-spacing: -0.03em; }
+.title { width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: clamp(28px, 4.2vw, 52px); text-align: center; }
+.title h1 { font-size: clamp(29px, 3.4vw, 38px); font-weight: 540; letter-spacing: -0.045em; text-wrap: balance; }
+.title p { margin-top: 8px; color: var(--soft); font-size: 16.5px; text-wrap: pretty; }
+
+.message { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 13px 15px; border-radius: 12px; background: var(--orange-wash); font-size: 14.5px; line-height: 1.5; text-align: left; }
+.message svg { margin-top: 2px; color: var(--orange-deep); }
+.message[data-tone="bad"] { background: #fbeaea; }
+.message[data-tone="bad"] svg { color: var(--sale); }
+.message a { font-weight: 540; text-underline-offset: 3px; }
+
+.button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 18px; border: 1px solid rgba(11, 11, 11, 0.2); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 520 15px/1 var(--sans); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+.button:hover { border-color: rgba(11, 11, 11, 0.4); background: var(--well); }
+.primary { border-color: #d98426; background: var(--orange); }
+.primary:hover { border-color: #c27016; background: var(--orange-light); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cards[data-columns="3"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.cards li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 20px; border-radius: 16px; background: var(--well); }
+.cards h3 { font-size: 16.5px; }
+.cards p { color: var(--soft); text-wrap: pretty; }
+.cards .figure { margin-bottom: 4px; color: var(--ink); font-size: 34px; font-weight: 540; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.cards code { margin-top: auto; padding: 9px 11px; border-radius: 9px; background: #e9e7e2; font: 12.5px/1.45 var(--mono); }
+.cards code span { display: inline-block; white-space: pre; }
+
+.questions { border-top: 1px solid var(--edge); }
+.questions details { border-bottom: 1px solid var(--edge); }
+.questions summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 17px 2px; list-style: none; cursor: pointer; }
+.questions summary::-webkit-details-marker { display: none; }
+.questions summary svg { flex: none; color: var(--soft); transition: transform 160ms ease; }
+.questions details[open] summary svg { transform: rotate(180deg); }
+.questions h3 { font-size: 16.5px; }
+.questions details > p { max-width: 74ch; margin: -4px 0 20px 2px; color: var(--soft); font-size: 15.5px; }
+
+.footer { width: min(100% - var(--gutter), 1080px); margin: calc(var(--between) + 12px) auto 0; padding: 34px 0 30px; border-top: 1px solid var(--edge); font-size: 14px; }
+.links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 20px; }
+.links nav { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; }
+.links p { margin-bottom: 2px; font-weight: 560; }
+.links a { max-width: 100%; overflow-wrap: break-word; color: var(--soft); text-decoration: none; }
+.links a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.legal { margin-top: 34px; color: var(--soft); font-size: 13px; }
+.short { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; padding: 20px 0 22px; color: var(--soft); font-size: 13.5px; }
+.short nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.short a { color: inherit; text-decoration: none; }
+.short a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* On a phone, the sidebar is a bar across the top, and its rows are two lines of it. */
+@media (max-width: 860px) {
+  .app { --gutter: 32px; display: flex; flex-direction: column; }
+  .side { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; height: auto; padding: 10px 12px 8px; background: var(--desk); }
+  .plain .main, .main { flex: 1 0 auto; margin: 0; border: 0; border-radius: var(--round) var(--round) 0 0; }
+  .brand { grid-area: 1 / 1; justify-self: start; }
+  .sections { grid-area: 2 / 1; display: flex; margin: 0; }
+  .sections a { padding: 0 11px 0 6px; }
+  .ways { display: contents; }
+  .ways a { font-size: 14px; }
+  .ways .start { grid-area: 1 / 3; padding: 0 14px; }
+  .ways .start svg, .signin svg { display: none; }
+  .ways .pricing { grid-area: 2 / 2 / auto / span 2; justify-self: end; padding: 0 9px; }
+  .ways .signin { grid-area: 1 / 2; }
+  /* Signed in: the account's foot (dashboard.module.css) fills both lines, which break after its sign-out button. */
+  .inside .side { display: flex; flex-flow: row wrap; }
+  .inside .side::after { content: ""; order: 2; flex-basis: 100%; }
+  .inside .brand { margin-right: auto; }
+  .inside .sections { order: 3; }
+  .bar form > span { display: none; }
+  .head { display: grid; justify-items: start; }
+  .inside .head { justify-items: center; }
+  .links { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .cards li { padding: 18px; }
+}
+
+@media (max-width: 380px) { .ways .pricing svg, .inside .tile { display: none; } .inside .sections a { padding: 0 10px; } }
+@media (max-width: 350px) { .ways .signin, .ways .pricing span { display: none; } }

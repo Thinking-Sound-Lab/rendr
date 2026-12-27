@@ -4,7 +4,7 @@ description: A step-by-step way to turn one idea into a 3D animated YouTube Shor
 date: 2026-12-19
 tag: YouTube
 cover: /blog/3d-shorts.jpg
-coverAlt: Stills from three 3D Shorts made with Rendr, in slanted comic panels
+coverAlt: Stills from three 3D Shorts made with Rendr: a dollar bill, a woman with a head torch and a coin
 related: /product/faceless-videos
 ---
 

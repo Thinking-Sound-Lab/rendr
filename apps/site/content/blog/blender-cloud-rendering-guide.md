@@ -4,7 +4,7 @@ description: How Blender cloud rendering and render farms work, when they beat y
 date: 2026-12-19
 tag: Blender
 cover: /blog/cloud-rendering.jpg
-coverAlt: A canyon megastructure, half drawn in ink and half as the finished Blender render
+coverAlt: A bridge between two towers over a flooded canyon, rendered in Blender
 related: /product/blender-cloud-rendering
 ---
 

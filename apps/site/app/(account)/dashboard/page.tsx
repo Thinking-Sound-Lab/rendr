@@ -8,7 +8,7 @@ import { onboardingPath, onboardingStep } from "../../../lib/onboarding.ts";
 import { agentPrompt } from "../../../lib/prompt.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 import { currentUser } from "../../../lib/user.ts";
-import { DashboardView, type DashboardTab } from "./view.tsx";
+import { DashboardView, TABS } from "./view.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +16,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await currentUser();
   if (!user) redirect("/login?next=/dashboard");
   const query = await searchParams;
-  const asked = param(query.tab);
-  const tab: DashboardTab = asked === "billing" || asked === "devices" ? asked : "home";
+  const tab = TABS.find(id => id === param(query.tab)) ?? "mcp";
 
   const { store, keys } = accountServices();
   const [account, devices, origin, request] = await Promise.all([store.account(user.id), keys.list(user.id), siteOrigin(), headers()]);

@@ -31,7 +31,7 @@ export function pageMetadata({ path, title, description, image, imageAlt, articl
 /** The head of one of the pages in pages.ts. */
 export function metadataFor(key: PageKey): Metadata {
   const page = PAGES[key];
-  return pageMetadata({ path: page.path, title: page.title, description: page.description, image: shareImage(key), imageAlt: `${page.share.join(" ")}, Rendr` });
+  return pageMetadata({ path: page.path, title: page.title, description: page.description, image: shareImage(key), imageAlt: `${page.share}, Rendr` });
 }
 
 /* Structured data (schema.org), which search engines and AI answer tools read. Only ever what the page shows. */

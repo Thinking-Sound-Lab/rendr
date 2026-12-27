@@ -4,7 +4,7 @@ description: Twenty faceless YouTube channel ideas that work in 3D, each with a 
 date: 2026-12-19
 tag: YouTube
 cover: /blog/channel-ideas.jpg
-coverAlt: Five renders made with Rendr, from a train platform to a vending machine, in slanted comic panels
+coverAlt: Stills from five 3D Shorts made with Rendr, side by side, from a diving chamber to a classroom
 related: /product/faceless-videos
 ---
 

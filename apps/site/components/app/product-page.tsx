@@ -1,0 +1,51 @@
+import type { ReactNode } from "react";
+
+import { allPosts } from "../../lib/blog.ts";
+import { PAGES, type PageKey } from "../../lib/pages.ts";
+import { breadcrumbNode, faqNode, jsonLd, serviceNode, type Question } from "../../lib/seo.ts";
+import { siteOrigin } from "../../lib/site.ts";
+import { Close, MorePages, PageHead, Visual } from "./page";
+import { PostGrid } from "./posts";
+import { AppShell, ButtonLink, Part, Questions } from "./shell";
+
+/**
+ * A page about one thing rendr does: its title and picture, its parts, its own questions, the posts that belong to it,
+ * and links to the others.
+ */
+export async function ProductPage({ page: key, title, lede, actions, visual, note, service, nodes, questions, close, children }: {
+  page: Extract<PageKey, "product" | "faceless" | "mcp" | "skill">;
+  title: string;
+  lede: string;
+  actions: ReactNode;
+  visual?: ReactNode;
+  /** A line under `visual`. */
+  note?: string;
+  /** What this page sells, for its structured data. */
+  service: string;
+  nodes?: (origin: string) => Record<string, unknown>[];
+  questions: readonly Question[];
+  close: { title: string; text: string; actions?: ReactNode };
+  children: ReactNode;
+}) {
+  const page = PAGES[key];
+  const origin = await siteOrigin();
+  const trail = page === PAGES.product ? [page] : [PAGES.product, page];
+  // This page's own posts first.
+  const posts = allPosts().sort((a, b) => Number(b.related === page.path) - Number(a.related === page.path)).slice(0, 3);
+  return (
+    <AppShell jsonLd={jsonLd(origin, [
+      breadcrumbNode(origin, trail),
+      serviceNode(origin, { name: service, type: page.name, description: page.description, path: page.path }),
+      ...(nodes?.(origin) ?? []),
+      faqNode(questions),
+    ])}>
+      <PageHead trail={trail} title={title} lede={lede} actions={actions} />
+      {visual && <Visual note={note}>{visual}</Visual>}
+      {children}
+      <Questions questions={questions} />
+      <Part id="guides" title="Read the guides" action={<ButtonLink href={PAGES.blog.path}>All posts</ButtonLink>}><PostGrid posts={posts} /></Part>
+      {page !== PAGES.product && <Part id="more" title="More of Rendr"><MorePages except={page.path} /></Part>}
+      <Close origin={origin} title={close.title} actions={close.actions}>{close.text}</Close>
+    </AppShell>
+  );
+}

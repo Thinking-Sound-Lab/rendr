@@ -174,38 +174,48 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: approving on
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
   that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
-  (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). The public
-  pages are drawn like a comic (`app/globals.css` and `components/site.css`: ink on paper, slanted panels, halftone dots,
-  the mascot holding a prop from `components/stickers.tsx`, Bebas Neue over Geist Mono), and so are the legal pages (`/terms`, `/privacy`, `components/legal.tsx`) and the dashboard; sign-in and
-  approving the rendr command are a dark app (`app/(account)/account.css`). The logo is a mascot, Blender's default
-  cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The
-  dashboard (`dashboard/view.tsx`, `dashboard.css`) is laid out like a cloud console: the black strip with the plan,
-  its pages in a sidebar (Home, Billing, Devices; `?tab=`), and each page's content once. Home holds the prompt to paste
-  into an agent (`lib/prompt.ts`), which installs the command (`/install`, which downloads a build from
-  `RENDR_DOWNLOAD_URL`), runs `rendr login` and `rendr guide`. The tables
+  (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). Every
+  public page opens like the app itself (`components/app/`, whose `shell.tsx` is the frame and
+  names its colors): a sidebar with rendr's two sections, MCP (the home page) and GPU, with Pricing, Get started and Sign in
+  at its foot, beside one white sheet with the site's links at its foot. They're flat: solid colors and thin borders, no blur, and icons
+  from `components/icons.tsx` (Phosphor's). The one soft thing is the agent's window at the top (`demo.tsx`), which has a light
+  glow and fades into the page. The home page lets people pick their agent (Claude, ChatGPT or Cursor: the pages
+  about connecting rendr leave Codex out on purpose, and only the skill's pages, for agents that run commands, and the blog name it), shows a film being made in it and
+  connects it: "How to connect" opens the Get connected window (`connect.tsx`; `lib/agents.ts` holds each way's link or command, and
+  offers only agents whose sign-in address is on the list in core's `mcp-oauth.ts`). `components/app/films.ts` lists every film in the grid: a new one is an entry there plus its video, a
+  silent loop and a still in `public/renders/`, made on rendr, without other people's characters or swearing. The signed-in pages
+  (`app/(account)/`) look the same. The dashboard is that frame with an `account` foot (`dashboard/account-foot.tsx`): the plan
+  and credits left, Billing, Devices and signing out. Its pages are one file each (`?tab=`), centered, with no greeting,
+  captions or lines of explanation: `mcp.tsx` is the home page's own content (`McpHero` without a line under its title
+  leaves the small print out), `gpu.tsx` is the GPU page's with the plan's GPUs and the prompt that sets up the rendr command (`lib/prompt.ts`: `/install`,
+  which downloads a build from `RENDR_DOWNLOAD_URL`, then `rendr login` and `rendr guide`), and `billing.tsx` and `devices.tsx`. The
+  paywall is the frame without its sidebar, with `/pricing`'s cards, and sign-in, `/welcome` and approving a sign-in are one column
+  beside a film (`auth-shell.tsx`). The public pages are built ahead, so they learn in the browser whether to offer the
+  dashboard in place of signing in, from the name of Supabase's session cookie (`lib/signed-in.ts`): a hint, never a check. `/product` and
+  its pages are built from `components/app/page.tsx` and `product-page.tsx`, the blog and the legal pages (`components/legal.tsx`) from
+  `posts.tsx` and `reading.module.css`, and `app/globals.css` holds only what every page starts from. The logo is a mascot, Blender's default
+  cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
   `safeNext` keeps people on the site. Plans: the paywall and Billing start a Dodo checkout (`lib/subscriptions.ts`),
   and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`), old top-ups' included (`lib/dodo.ts`). Error codes, never messages, go in
   the dashboard's address. The public pages are the home page, `/product` with a page per use
-  (`faceless-videos`, `3d-animation-skill`, `blender-cloud-rendering`, `blender-mcp`), `/game`, `/pricing` and `/blog`, each but `/game` aimed at one search (the home page at
-  "faceless YouTube channel", `faceless-videos` at "faceless videos"). `lib/pages.ts`
-  lists them all but the home page, and the menus, sitemap, `/llms.txt`, metadata and share images (`app/og/[name]`) read
-  it, so a new page is an entry there plus its `page.tsx`; `lib/seo.ts` makes their metadata and JSON-LD, which must say only what the
+  (`faceless-videos`, `3d-animation-skill`, `blender-cloud-rendering`, `blender-mcp`), `/pricing` and `/blog`, each aimed at one search (the home page at
+  making 3D videos in Claude, ChatGPT and Cursor, `faceless-videos` at "faceless videos"). `lib/pages.ts`
+  lists them all but the home page, and the links at each page's foot, the sitemap, `/llms.txt`, metadata and share images
+  (`app/og/[name]`, drawn by `components/share-card.tsx`) read it, so a new page is an entry there plus its `page.tsx`; `lib/seo.ts` makes their metadata and JSON-LD, which must say only what the
   page shows. Give every page `pageMetadata`'s whole `openGraph`: a page that sets its own loses the one it would inherit,
-  image included. They're built from `components/site-page.tsx`, `product-page.tsx` and `blocks.tsx`. A blog post is one Markdown file in
+  image included. A blog post is one Markdown file in
   `content/blog/`, read while the site is built (`lib/blog.ts` describes its header), which puts it on `/blog`, in the
   sitemap, `/feed.xml` and `/llms.txt`. `test/pages.test.ts` checks titles, descriptions, links and covers. The home page and `/pricing`, which show prices,
   are built once per currency (`app/home/[currency]`), and `middleware.ts` serves each visitor theirs at `/` and
-  `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`components/prices.tsx`); the Terms say the
+  `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`GPU_RATES` in `components/prices.tsx`); the Terms say the
   home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr, or made from one
-  (`public/renders/`, named in `components/renders.ts`; `public/art/`, `public/blog/`), and videos stay still for people
-  who ask for less motion. `/game` (Game in the menus) is a library of browser games. A new game is an entry in `app/game/page.tsx` plus a folder of its own; the library must load none of a game's code or
-  textures. `redline-run/` is a motorcycle race drawn with Three.js on the player's device: `race.ts` is the simulation
-  (fixed 90 Hz steps, no rendering), `pose.ts` the rider's joints, which both the drawing (`view.ts`, `rider.ts`) and the hits
-  (`contact.ts`) use, so a strike lands when the glove or boot is seen to touch. `test/game.test.ts` covers them, and `assets.md`
-  says where the textures come from. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
+  (`public/renders/`, named in `components/renders.ts` and `components/app/films.ts`; `public/art/`, `public/blog/`), and videos stay still for people
+  who ask for less motion. One button in the window's corner (`LoopSwitch` in `components/app/loop.tsx`) stops every silent loop on a page, so play them only with `SilentLoop`. The graphics cards on the GPU rates (`public/art/gpu-*`, found by `components/app/gpus.ts`) are
+  models of the real ones, without NVIDIA's logo, which `apps/site/scripts/gpu-cards.py` builds and films in Blender: a GPU
+  added to the catalog needs a card there. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
   root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop
   app's packages aren't installed). Vercel builds previews of other branches; `main` is deployed by the release
@@ -243,8 +253,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
   buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
   entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Orders stay in Dodo: the webhook only
-  sends `skill bought` to PostHog (`skillSale`), and `/product/3d-animation-skill/thanks` only says what happens next. The home page's strip
-  (above the header) and popup (`components/christmas-offer.tsx`) show `SKILL_OFFER`, whose price rise after its last day must really happen.
+  sends `skill bought` to PostHog (`skillSale`), and `/product/3d-animation-skill/thanks` only says what happens next. `SKILL_OFFER` shows as
+  a tag on the sidebar's Pricing, the home page's popup and `/pricing`'s banner (`components/app/offer.tsx`), which say it's on the skill
+  and not on plans. Its price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
   and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no
@@ -292,8 +303,8 @@ stay in step.
 ## Product rules
 
 - rendr is a paid product, positioned first as a way to run a faceless YouTube channel in 3D with Claude or Codex, and second as
-  cloud rendering for AI agents. The home page, menus, pricing and blog lead with the channel, and always say that it's 3D; Blender rendering has its own
-  page. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
+  cloud rendering for AI agents. The home page leads with making 3D videos in the visitor's own agent, for such a channel; menus, pricing and blog lead with
+  the channel. All of them say that it's 3D, and Blender rendering has its own page. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
   Blender), so every mention of it says "coming soon" until it does. Customers bring their own Claude and Codex accounts;
   rendr never stores their credentials.
   - Claude runs through the Agent SDK on the user's existing Claude Code login and settings. This is a

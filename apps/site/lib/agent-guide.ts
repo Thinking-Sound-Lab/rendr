@@ -34,7 +34,7 @@ Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 
 export function agentGuide(origin: string, posts: readonly Pick<Post, "title" | "path" | "description">[] = []): string {
   return `# Rendr
 
-> Rendr makes 3D videos for faceless YouTube channels with an AI agent. Give Claude or Codex a topic, and it writes, animates and narrates each one in Blender on cloud NVIDIA GPUs. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
+> Rendr makes 3D videos for faceless YouTube channels with an AI agent. Connect it to Claude, ChatGPT, Codex or Cursor, give your agent a topic, and it writes, animates and narrates each one in Blender on cloud NVIDIA GPUs. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
 
 Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU infrastructure and managed ElevenLabs narration, music and sound effects. Customers do not need AWS credentials or an ElevenLabs key.
 
@@ -44,7 +44,7 @@ Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU inf
 - [Sign in](${origin}/login) — Approve the connection in the browser after checking the client and return address. Keep credentials out of prompts.
 - [Devices](${origin}/dashboard?tab=devices) — Review or revoke access. Connected agents can read and change projects in the signed-in account.
 
-For Codex, run \`codex mcp add rendr --url ${origin}/mcp\` then \`codex mcp login rendr\`. For the Claude CLI, run \`claude mcp add --transport http rendr ${origin}/mcp\` then authenticate through \`/mcp\`. Claude Code then offers the commands \`/rendr:animation\` and \`/rendr:gpu\`, which load these workflows in full. In other clients, ask for Rendr by name.
+For Codex, run \`codex mcp add rendr --url ${origin}/mcp\` then \`codex mcp login rendr\`. For the Claude CLI, run \`claude mcp add --transport http rendr ${origin}/mcp\` then authenticate through \`/mcp\`. Claude Code then offers the commands \`/rendr:animation\` and \`/rendr:gpu\`, which load these workflows in full. For Cursor (now Grok Build), add ${origin}/mcp to mcp.json. For ChatGPT on the web, add it under Plugins as a custom MCP server, which Business, Enterprise and Edu plans allow. In other clients, ask for Rendr by name.
 
 ## Create a 3D animation
 
@@ -67,7 +67,7 @@ Example prompt — “Use Rendr to plan a 30-second vertical Short about why a s
 
 Example prompt — “Use Rendr to check scene.blend for missing textures, estimate a single test frame and wait for my approval.”
 
-[Dashboard setup](${origin}/dashboard) includes the local CLI installer and sign-in instructions. The remote MCP server cannot read files on your computer. Use local Blender to inspect and pack the scene and its dependencies.
+[GPU setup](${origin}/dashboard?tab=gpu) includes the local CLI installer and sign-in instructions. The remote MCP server cannot read files on your computer. Use local Blender to inspect and pack the scene and its dependencies.
 
 Run \`rendr check scene.blend\` to inspect the file and \`rendr render scene.blend\` for an estimate. Only after spending approval, use \`rendr render scene.blend --yes\` to upload, render and download the results.
 

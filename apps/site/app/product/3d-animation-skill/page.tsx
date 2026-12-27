@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 
-import { Block } from "../../../components/blocks";
-import { CopyButton } from "../../../components/copy-button";
-import { FilmReel } from "../../../components/film";
-import { ProductPage } from "../../../components/product-page";
+import { FilmGrid } from "../../../components/app/film-grid";
+import { film } from "../../../components/app/films.ts";
+import { Points, Prompts } from "../../../components/app/page";
+import { Table } from "../../../components/app/plan-cards";
+import { ProductPage } from "../../../components/app/product-page";
+import { ButtonLink, Part } from "../../../components/app/shell";
 import { BUY_SKILL } from "../../../lib/onboarding.ts";
 import { PAGES, shareImage } from "../../../lib/pages.ts";
 import { skillPrompt } from "../../../lib/prompt.ts";
@@ -51,43 +53,28 @@ const questions = [
 ];
 
 export default function Page() {
+  const buy = <ButtonLink main href={BUY_SKILL}>{`Buy the skill, ${SKILL_PRICE}`}</ButtonLink>;
   return (
-    <ProductPage page="skill" sticker="pencil" title="Teach your AI agent 3D animation"
+    <ProductPage page="skill" title="Teach your AI agent 3D animation"
       lede={`Two skills for Claude or Codex. Describe a video, and your agent writes it, builds it in Blender on your computer, animates it and edits it. ${SKILL_PRICE}, once.`}
-      actions={<><a className="btn btn-ink" href={BUY_SKILL}>{`Buy the skill, ${SKILL_PRICE}`}</a><a className="btn" href="#included">See what’s inside</a></>}
-      visual={<><FilmReel skill /><p className="reel-note">Made with the same workflow, on Rendr’s cloud GPUs.</p></>}
+      actions={<>{buy}<ButtonLink href="#included">See what’s inside</ButtonLink></>}
+      visual={<FilmGrid skill films={["lights-out", "one-dollar", "railroad-on-fire", "coin-test"].map(film)} />} note="Made with the same workflow, on Rendr’s cloud GPUs."
       service="3D animation skill for AI agents" questions={questions}
       nodes={origin => [productNode(origin, { name: "Rendr 3D Animation skill", description: PAGES.skill.description, path: PAGES.skill.path, image: shareImage("skill"), cents: SKILL_CENTS })]}
-      close={{ title: "Make your first 3D animation", text: `${SKILL_PRICE} once, for the version on sale today. Install it and ask for something short.`, actions: <a className="btn btn-mark" href={BUY_SKILL}>{`Buy the skill, ${SKILL_PRICE}`}</a> }}>
-      <Block id="included" title="What’s in the zip" sticker="book" lede="Two skills your agent reads before it touches Blender, so it works like a small studio instead of guessing.">
-        <ol className="points">{included.map(([name, text]) => <li key={name}><h3>{name}</h3> <span>{text}</span></li>)}</ol>
-      </Block>
-
-      <Block id="choose" title="You choose how it’s made" sticker="gpu"
-        lede="For each video, your agent asks who provides the voiceover and where Blender runs. Mix them however you like."
-        action={<a className="btn" href={PAGES.pricing.path}>See Rendr plans</a>}>
-        <div className="price-panel table-scroll" tabIndex={0} role="region" aria-label="Your own computer and Rendr compared">
-          <table className="price-table compare-table">
-            <thead><tr><th scope="col"><span className="visually-hidden">Compare</span></th><th scope="col">On your own</th><th scope="col">With Rendr</th></tr></thead>
-            <tbody>{compare.map(([label, own, rendr]) => <tr key={label}><th scope="row">{label}</th><td>{own}</td><td>{rendr}</td></tr>)}</tbody>
-          </table>
-        </div>
-      </Block>
-
-      <Block id="install" title="Install it in a minute" sticker="plug" lede="The zip holds a folder for each skill. Let your agent put them in place, or do it yourself.">
+      close={{ title: "Make your first 3D animation", text: `${SKILL_PRICE} once, for the version on sale today. Install it and ask for something short.`, actions: buy }}>
+      <Part id="included" title="What’s in the zip" lede="Two skills your agent reads before it touches Blender, so it works like a small studio instead of guessing.">
+        <Points items={included} />
+      </Part>
+      <Part id="choose" title="You choose how it’s made" lede="For each video, your agent asks who provides the voiceover and where Blender runs. Mix them however you like."
+        action={<ButtonLink href={PAGES.pricing.path}>See Rendr plans</ButtonLink>}>
+        <Table label="Your own computer and Rendr compared" head={["", "On your own", "With Rendr"]} rows={compare} />
+      </Part>
+      <Part id="install" title="Install it in a minute" lede="The zip holds a folder for each skill. Let your agent put them in place, or do it yourself.">
         <InstallSkill />
-      </Block>
-
-      <Block id="ideas" title="Three to start with" sticker="film" lede="Keep the first one short, so you see a finished video soon.">
-        <div className="prompt-grid">
-          {ideas.map(([name, idea]) => (
-            <div className="sample-line" key={name}>
-              <div className="sample-top"><h3>{name}</h3><CopyButton text="Copy prompt" value={skillPrompt(idea)} className="sample-copy" /></div>
-              <p>{idea}</p>
-            </div>
-          ))}
-        </div>
-      </Block>
+      </Part>
+      <Part id="ideas" title="Three to start with" lede="Keep the first one short, so you see a finished video soon.">
+        <Prompts items={ideas.map(([name, idea]) => ({ name, idea, prompt: skillPrompt(idea) }))} />
+      </Part>
     </ProductPage>
   );
 }

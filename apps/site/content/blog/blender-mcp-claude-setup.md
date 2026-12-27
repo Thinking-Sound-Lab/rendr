@@ -4,7 +4,7 @@ description: Three ways to connect Claude to Blender with MCP: the official conn
 date: 2026-12-19
 tag: AI agents
 cover: /blog/blender-mcp.jpg
-coverAlt: A train platform at sunset, half drawn in ink and half as the finished Blender render
+coverAlt: A train platform at sunset, rendered in Blender
 related: /product/blender-mcp
 ---
 

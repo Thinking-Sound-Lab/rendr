@@ -6,8 +6,8 @@ export const SKILL_CENTS = 1_500;
 export const SKILL_PRICE = `$${SKILL_CENTS / 100}`;
 
 /**
- * The Christmas offer the home page's strip and popup show (components/christmas-offer.tsx), which stop showing by
- * themselves once December 31 is over everywhere. They say the price goes up then, so it must: raise SKILL_CENTS and
+ * The Christmas offer: the sidebar's tag, the home page's popup and /pricing's banner (components/app/offer.tsx), which stop
+ * showing by themselves once December 31 is over everywhere. They say the price goes up then, so it must: raise SKILL_CENTS and
  * Dodo's price to REGULAR_CENTS on January 1, and take the offer out.
  */
 const REGULAR_CENTS = 3_000;

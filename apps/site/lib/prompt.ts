@@ -3,6 +3,11 @@ export function shortPrompt(idea: string): string {
   return `Use Rendr to create a vertical 3D Short. ${idea} Ask before spending credits.`;
 }
 
+/** The same for a scene with no story or narrator. */
+export function scenePrompt(idea: string): string {
+  return `Use Rendr to build and render a 3D scene in Blender. ${idea} Ask before spending credits.`;
+}
+
 /** The same for the 3D animation skill, which asks its own questions about voice and cost. */
 export function skillPrompt(idea: string): string {
   return `Use the rendr-3d-animation skill. ${idea}`;

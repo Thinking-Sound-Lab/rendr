@@ -4,7 +4,7 @@ description: Nine Cycles settings that shorten render times, in the order to try
 date: 2026-12-19
 tag: Blender
 cover: /blog/faster-renders.jpg
-coverAlt: A motion-blurred train rendered in Blender, over comic speed lines
+coverAlt: A motion-blurred train at a platform, rendered in Blender
 related: /product/blender-cloud-rendering
 ---
 

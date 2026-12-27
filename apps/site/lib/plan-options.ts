@@ -1,18 +1,6 @@
-import { PLAN_IDS, PLANS, PRICES, type Currency, type Plan, type Subscription } from "@rendr/core/account";
+import { PLAN_IDS, PLANS, type Subscription } from "@rendr/core/account";
 
-/** What a plan gives, line by line: the same list wherever the site shows the plans, the paywall included. */
-export function planPoints(id: Plan, currency: Currency): string[] {
-  const { credits } = PRICES[currency][id];
-  const { gpus } = PLANS[id];
-  return [
-    `About ${credits / 100} finished Shorts`,
-    `${credits.toLocaleString("en-US")} credits a month`,
-    gpus === 1 ? "1 GPU at a time" : `Up to ${gpus} GPUs at once`,
-    "AI voiceover, scripts & captions",
-  ];
-}
-
-/** Keep the dashboard shortcuts and the actions on each plan card in sync. */
+/** What an account may do about plans, the same for the dashboard's links, the actions on Billing's cards and onboarding. */
 export function planOptions(sub: Subscription | undefined, now = Date.now()) {
   const ended = sub && sub.until <= now;
   const current = sub && !ended && (sub.status === "active" || sub.status === "cancelled") ? sub : undefined;

@@ -208,7 +208,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   page shows. Give every page `pageMetadata`'s whole `openGraph`: a page that sets its own loses the one it would inherit,
   image included. A blog post is one Markdown file in
   `content/blog/`, read while the site is built (`lib/blog.ts` describes its header), which puts it on `/blog`, in the
-  sitemap, `/feed.xml` and `/llms.txt`. `test/pages.test.ts` checks titles, descriptions, links and covers. The home page and `/pricing`, which show prices,
+  sitemap, `/feed.xml` and `/llms.txt`. One with `layout: guide` is a step-by-step guide in one column, with prompts to copy and the
+  pictures and clips each step made (`components/app/guide.tsx`, whose top says how its Markdown is written), which are in
+  `public/blog/<its address>/`. `test/pages.test.ts` checks titles, descriptions, links, covers and guides' files. The home page and `/pricing`, which show prices,
   are built once per currency (`app/home/[currency]`), and `middleware.ts` serves each visitor theirs at `/` and
   `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`GPU_RATES` in `components/prices.tsx`); the Terms say the
   home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr, or made from one

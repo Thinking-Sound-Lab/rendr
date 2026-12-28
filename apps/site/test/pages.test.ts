@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { allPosts, headingId, parsePost } from "../lib/blog.ts";
 import { PAGES } from "../lib/pages.ts";
+import { sizeOf } from "../lib/pictures.ts";
 import { breadcrumbNode, faqNode, jsonLd, metadataFor } from "../lib/seo.ts";
 
 const site = new URL("../", import.meta.url);
@@ -45,15 +46,40 @@ test("posts have a cover, a product page and links that lead somewhere", () => {
     assert.match(post.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, post.slug);
     assert.ok(existsSync(at(`public${post.cover}`)), `${post.slug}: ${post.cover}`);
     assert.ok(addresses.has(post.related), `${post.slug}: ${post.related}`);
-    const links = [...post.body.matchAll(/\]\(([^)]+)\)/g)].map(([, href]) => href!);
+    const headings = new Set([...post.body.matchAll(/^##+ (.+)$/gm)].map(([, text]) => `#${headingId(text!)}`));
+    const links = [...post.body.matchAll(/(!?)\[[^\]]*\]\(([^)]+)\)/g)].filter(([, picture]) => !picture).map(([, , href]) => href!);
     for (const href of links) {
-      if (href.startsWith("/")) assert.ok(addresses.has(href), `${post.slug} links to ${href}`);
+      if (href.startsWith("/")) assert.ok(addresses.has(href.split("?")[0]!), `${post.slug} links to ${href}`);
+      else if (href.startsWith("#")) assert.ok(headings.has(href), `${post.slug} links to ${href}`);
       else assert.match(href, /^https:\/\//, `${post.slug} links to ${href}`);
     }
     assert.ok(links.filter(href => href.startsWith("/")).length >= 3, `${post.slug} links to fewer than three of the site's pages`);
     assert.equal(new Set(post.headings.map(heading => heading.id)).size, post.headings.length, `${post.slug} has two headings with one address`);
     assert.ok(!/^# /m.test(post.body.replace(/^```[\s\S]*?^```/gm, "")), `${post.slug} has a second title`);
   }
+});
+
+test("a guide has the pictures and clips it shows, and no others", () => {
+  const guides = posts.filter(post => post.guide);
+  assert.ok(guides.length > 0);
+  for (const { path, slug, body, guide } of guides) {
+    const files = [...body.matchAll(/!\[([^\]]*)\]\((\S+?)(?: "[^"]*")?\)/g)].flatMap(([, alt, file]) => {
+      assert.ok(alt, `${slug}: ${file} has no description`);
+      // A clip shows its still until it plays.
+      return file!.endsWith(".mp4") ? [file!, file!.replace(/mp4$/, "jpg")] : [file!];
+    });
+    assert.deepEqual([...new Set(files)].sort(), readdirSync(at(`public${path}`)).sort(), slug);
+    for (const file of files) if (/\.(jpg|png)$/.test(file)) assert.ok(sizeOf(readFileSync(at(`public${path}/${file}`))), `${slug}: ${file} is a JPEG or a PNG`);
+    // Its answers are shown, and given to search engines, as plain text.
+    for (const { q, a } of guide!.questions) assert.ok(q && a && !/[*`[\]]/.test(a), `${slug}: ${q}`);
+  }
+});
+
+test("a picture's size is read from its file", () => {
+  const guide = "public/blog/3d-story-short-with-ai-and-blender";
+  assert.deepEqual(sizeOf(readFileSync(at(`${guide}/hero.jpg`))), { width: 1600, height: 568 });
+  assert.deepEqual(sizeOf(readFileSync(at(`${guide}/voice.png`))), { width: 1600, height: 294 });
+  assert.equal(sizeOf(readFileSync(at(`${guide}/voice.mp3`))), undefined);
 });
 
 test("links in the site's own pages lead somewhere", () => {
@@ -80,6 +106,18 @@ test("a post with a missing or wrong detail stops the build and says which", () 
   assert.throws(() => parsePost("a", post({ tag: "News" })), /needs a tag, one of/);
   assert.throws(() => parsePost("a", "Hello."), /between two --- lines/);
   assert.equal(headingId("Don’t stop: 4 tips!"), "dont-stop-4-tips");
+  assert.throws(() => parsePost("a", post({ layout: "wide" })), /has a layout that isn't guide/);
+  assert.throws(() => parsePost("a", post({ layout: "guide" })), /is a guide, so it needs its questions/);
+});
+
+test("a guide's questions and small print are read apart from its steps", () => {
+  const file = (end: string) => `---\ntitle: A title\ndescription: About it\ndate: 2026-12-19\ntag: YouTube\ncover: /blog/a.jpg\ncoverAlt: A picture\nrelated: /product\nlayout: guide\n---\n\n![A farm at night](a.jpg "A farm")\n\n## Step 1\n\nDo it.\n\n### How\n\nLike this.\n\n## Questions?\n\n### Is it hard?\n\nNo.\n\n### Is it free?\n\nYes.\n${end}`;
+  const { guide } = parsePost("a", file("\n---\n\nA made-up story.\n"));
+  assert.equal(guide!.steps, `![A farm at night](a.jpg "A farm")\n\n## Step 1\n\nDo it.\n\n### How\n\nLike this.`);
+  assert.equal(guide!.asked, "Questions?");
+  assert.deepEqual(guide!.questions, [{ q: "Is it hard?", a: "No." }, { q: "Is it free?", a: "Yes." }]);
+  assert.equal(guide!.smallPrint, "A made-up story.");
+  assert.equal(parsePost("a", file("")).guide!.smallPrint, undefined);
 });
 
 test("structured data can't close its script tag, and lists what it's given", () => {

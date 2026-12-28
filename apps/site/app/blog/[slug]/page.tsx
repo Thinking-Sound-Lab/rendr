@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { Guide } from "../../../components/app/guide";
 import { Breadcrumbs, Close } from "../../../components/app/page";
 import { PostGrid, PostMeta } from "../../../components/app/posts";
 import css from "../../../components/app/reading.module.css";
@@ -10,7 +11,7 @@ import { Icon } from "../../../components/icons";
 import { PostBody } from "../../../components/markdown";
 import { allPosts, AUTHOR, longDate, type Post } from "../../../lib/blog.ts";
 import { PAGES, PRODUCT_PAGES, shareImage } from "../../../lib/pages.ts";
-import { breadcrumbNode, jsonLd, pageMetadata } from "../../../lib/seo.ts";
+import { breadcrumbNode, faqNode, jsonLd, pageMetadata } from "../../../lib/seo.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 
 /** Every post is built with the site; any other address is a 404. */
@@ -46,15 +47,20 @@ export default async function Page({ params }: Props) {
   // Posts about the same part of rendr first.
   const others = posts.filter(each => each !== post).sort((a, b) => Number(b.related === post.related) - Number(a.related === post.related)).slice(0, 3);
   const share = `url=${encodeURIComponent(url)}`;
+  const data = jsonLd(origin, [
+    breadcrumbNode(origin, trail),
+    {
+      "@type": "BlogPosting", "@id": `${url}#post`, headline: post.title, description: post.description, url, mainEntityOfPage: url,
+      image: [origin + post.cover], datePublished: post.date, dateModified: post.updated, articleSection: post.tag, inLanguage: "en",
+      author: { "@type": "Organization", name: AUTHOR, url: `${origin}/` }, publisher: { "@id": `${origin}/#org` },
+    },
+    ...(post.guide ? [faqNode(post.guide.questions)] : []),
+  ]);
+  const more = <Part id="more" title="More from the blog" action={<ButtonLink href={PAGES.blog.path}>All posts</ButtonLink>}><PostGrid posts={others} /></Part>;
+  // A guide has its own way on at its end.
+  if (post.guide) return <AppShell jsonLd={data}><Guide post={post} guide={post.guide} above={<Breadcrumbs trail={trail} />} />{more}</AppShell>;
   return (
-    <AppShell jsonLd={jsonLd(origin, [
-      breadcrumbNode(origin, trail),
-      {
-        "@type": "BlogPosting", "@id": `${url}#post`, headline: post.title, description: post.description, url, mainEntityOfPage: url,
-        image: [origin + post.cover], datePublished: post.date, dateModified: post.updated, articleSection: post.tag, inLanguage: "en",
-        author: { "@type": "Organization", name: AUTHOR, url: `${origin}/` }, publisher: { "@id": `${origin}/#org` },
-      },
-    ])}>
+    <AppShell jsonLd={data}>
       <article className={css.page}>
         <header>
           <Breadcrumbs trail={trail} />
@@ -85,7 +91,7 @@ export default async function Page({ params }: Props) {
           </div>
         </div>
       </article>
-      <Part id="more" title="More from the blog" action={<ButtonLink href={PAGES.blog.path}>All posts</ButtonLink>}><PostGrid posts={others} /></Part>
+      {more}
       {post.related === PAGES.faceless.path ? <Close origin={origin} /> : (
         <Close origin={origin} title="Give your agent a cloud GPU">Connect Rendr to your agent, describe what you want to see, and review the estimate before anything renders.</Close>
       )}

@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 24, 2026"
+      updated="December 29, 2026"
       contents={contents}
       summary={
         <p>
@@ -62,8 +62,8 @@ export default function PrivacyPage() {
             Dodo Payments&apos; references for the checkout and the payment.
           </li>
           <li>
-            <b>The 3D animation skill.</b> If you buy it, we give Dodo Payments your account&apos;s email address and id. It collects your
-            billing details, emails your download and shows us the order. The skill&apos;s files send us nothing.
+            <b>The 3D animation skill.</b> We use your account id to check Dodo Payments for an existing purchase before offering checkout or a download.
+            If you buy the skill, we also give Dodo your email address. It collects your billing details, emails your receipt and hosts the download. The skill&apos;s files send us nothing.
           </li>
           <li>
             <b>Your GPU work.</b> The machines you start: their type, when they started and stopped, and what they cost.

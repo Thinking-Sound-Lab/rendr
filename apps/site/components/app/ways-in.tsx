@@ -29,3 +29,9 @@ export function BarWays() {
   if (useSignedIn()) return <a className={css.button} href="/dashboard">Dashboard</a>;
   return <><a className={css.quiet} href="/login">Sign in</a><a className={css.button} href="/dashboard">Get started</a></>;
 }
+
+/** On public pages the session cookie is only a hint. The signed-in page checks Dodo before offering a purchase. */
+export function SkillLabel({ price }: { price?: string }) {
+  if (useSignedIn()) return "Access the skill";
+  return price ? `Buy the skill, ${price}` : "Buy the skill";
+}

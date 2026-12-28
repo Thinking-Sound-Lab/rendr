@@ -1,14 +1,17 @@
 import { PLAN_IDS, PLANS } from "@rendr/core/account";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 
 import { PlanCard, POPULAR, SkillCard } from "../../../../components/app/plan-cards";
 import cards from "../../../../components/app/plan-cards.module.css";
 import { AppShell, ButtonLink, Message } from "../../../../components/app/shell";
+import { SkillAccessHead } from "../../../../components/app/skill-access";
 import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
 import { param } from "../../../../lib/next-path.ts";
 import { canCheckOut, CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
+import { skillAccess, SKILL_THANKS } from "../../../../lib/skill.ts";
 import { SKILL_PRICE } from "../../../../lib/skill-price.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { buySkill, choosePlan } from "../actions.ts";
@@ -44,22 +47,30 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
   // Dodo adds the checkout's outcome to the address it sends people back to.
   const failed = ["failed", "cancelled"].includes(param(query.status) ?? "");
   const waiting = notice === "pending" && !failed;
-  const skill = !signingIn;
+  const showNotice = failed || notice === "error" || notice === "busy";
+  const access = signingIn || waiting ? "none" : (await skillAccess(user.id)).state;
+  const skill = !signingIn && access === "none";
   const currency = visitorCurrency(request);
   const skillCard = skill && <SkillCard><form action={buySkill}><button type="submit" className={cards.choose}>Buy the skill</button></form></SkillCard>;
 
   return (
     <AppShell sidebar={false} account={<SignOut email={user.email} />}>
       <section className={cards.page} aria-labelledby="page-title">
-        <Steps at={2} of={2} />
-        <h1 id="page-title">{waiting ? "Almost there" : skill ? "Choose how to start" : "Choose your plan"}</h1>
-        <p className={cards.lede}>
-          {waiting
-            ? "Dodo Payments sent you back to rendr. We're waiting for them to confirm your plan."
-            : skill
-              ? "Subscribe to make finished 3D videos on our cloud GPUs, or buy the skill once and use your own computer."
-              : "Choose a plan, then you'll approve your sign-in. One monthly plan for finished 3D videos and Blender rendering. Cancel anytime in Billing."}
-        </p>
+        {access === "none" ? (
+          <>
+            <Steps at={2} of={2} />
+            <h1 id="page-title">{waiting ? "Almost there" : skill ? "Choose how to start" : "Choose your plan"}</h1>
+            <p className={cards.lede}>
+              {waiting
+                ? "Dodo Payments sent you back to rendr. We're waiting for them to confirm your plan."
+                : skill
+                  ? "Subscribe to make finished 3D videos on our cloud GPUs, or buy the skill once and use your own computer."
+                  : <>A monthly plan is required to connect to Rendr’s cloud services. Bought the standalone skill? <a href={SKILL_THANKS}>Download it here</a> to use it on your computer without connecting.</>}
+            </p>
+          </>
+        ) : (
+          <SkillAccessHead state={access} />
+        )}
 
         {waiting ? (
           <div className={css.waiting}>
@@ -67,8 +78,8 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
             <ButtonLink href={onboardingPath("plan", { next, buy })}>Choose a different plan</ButtonLink>
           </div>
         ) : (
-          <>
-            {(failed || notice === "error" || notice === "busy") && (
+          <PlanChoices optional={access !== "none"} showNotice={showNotice}>
+            {showNotice && (
               <div className={css.notice}>
                 <Message tone="bad">
                   {notice === "busy"
@@ -98,9 +109,21 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
               expire. No top-ups or automatic overages.
               {skill && ` The skill is ${SKILL_PRICE} in US dollars before tax, paid once. Every plan includes both skills, with updates.`}
             </small>
-          </>
+          </PlanChoices>
         )}
       </section>
     </AppShell>
+  );
+}
+
+/** Keep optional upgrades out of the download flow. Show a plan checkout error immediately if one came back. */
+function PlanChoices({ optional, showNotice, children }: { optional: boolean; showNotice: boolean; children: ReactNode }) {
+  if (!optional) return children;
+  return (
+    <details className={css.optional} open={showNotice}>
+      <summary>Compare optional cloud plans</summary>
+      <p className={cards.lede}>Plans include cloud rendering, AI voiceover and skill updates.</p>
+      {children}
+    </details>
   );
 }

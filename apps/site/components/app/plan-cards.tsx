@@ -10,6 +10,7 @@ import { GPU_RATES } from "../prices";
 import { gpuCard, gpuName } from "./gpus.ts";
 import { SilentLoop } from "./loop";
 import css from "./plan-cards.module.css";
+import { SkillLabel } from "./ways-in";
 
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -95,7 +96,7 @@ export function PlanCards({ currency }: { currency: Currency }) {
           <a className={css.choose} href={`/dashboard?tab=billing#plan-${id}`}>Get {PLANS[id].name}</a>
         </PlanCard>
       ))}
-      <SkillCard><a className={css.choose} href={BUY_SKILL}>Buy the skill</a></SkillCard>
+      <SkillCard><a className={css.choose} href={BUY_SKILL}><SkillLabel /></a></SkillCard>
     </div>
   );
 }

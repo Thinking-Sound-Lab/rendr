@@ -6,10 +6,12 @@ import { Points, Prompts } from "../../../components/app/page";
 import { Table } from "../../../components/app/plan-cards";
 import { ProductPage } from "../../../components/app/product-page";
 import { ButtonLink, Part } from "../../../components/app/shell";
+import { SkillLabel } from "../../../components/app/ways-in";
 import { BUY_SKILL } from "../../../lib/onboarding.ts";
 import { PAGES, shareImage } from "../../../lib/pages.ts";
 import { skillPrompt } from "../../../lib/prompt.ts";
 import { metadataFor, productNode } from "../../../lib/seo.ts";
+import { SKILL_THANKS } from "../../../lib/skill.ts";
 import { SKILL_CENTS, SKILL_PRICE } from "../../../lib/skill-price.ts";
 import { FIRST_IDEA, InstallSkill } from "./install";
 
@@ -48,16 +50,16 @@ const questions = [
   { q: "What do I need on my computer?", a: "Blender, Python 3 and FFmpeg. All three are free. The stickman skill needs Blender 5 or newer and a few free Python packages. Your agent checks for them before it starts and asks before it installs anything." },
   { q: "Do I need to know Blender?", a: "No. Your agent writes the Blender scripts and runs them. It helps to look closely at the previews and say what you’d change." },
   { q: "How long does a video take to render?", a: "It depends on the scene and your graphics card, from minutes to many hours. Your agent times one frame and tells you before the full render. Start with 10 to 15 seconds." },
-  { q: "How do I get the file?", a: "Sign in with Google, choose the skill beside the monthly plans and pay. Dodo Payments, who take the payment, then email a download link to the address you signed in with. It’s one zip file with both skills." },
+  { q: "How do I get the file?", a: "Sign in with the Google account you used to buy the skill. Choose Download your skill to get both skills in one ZIP. You can also open the customer portal from your Dodo Payments receipt." },
   { q: "Can I sell the videos I make?", a: "Yes. Your videos are yours, including paid and client work. The skill’s files are for you only, so please don’t share or resell them." },
 ];
 
 export default function Page() {
-  const buy = <ButtonLink main href={BUY_SKILL}>{`Buy the skill, ${SKILL_PRICE}`}</ButtonLink>;
+  const buy = <ButtonLink main href={BUY_SKILL}><SkillLabel price={SKILL_PRICE} /></ButtonLink>;
   return (
     <ProductPage page="skill" title="Teach your AI agent 3D animation"
       lede={`Two skills for Claude or Codex. Describe a video, and your agent writes it, builds it in Blender on your computer, animates it and edits it. ${SKILL_PRICE}, once.`}
-      actions={<>{buy}<ButtonLink href="#included">See what’s inside</ButtonLink></>}
+      actions={<>{buy}<ButtonLink href={SKILL_THANKS}>Already bought it?</ButtonLink></>}
       visual={<FilmGrid skill films={["lights-out", "one-dollar", "railroad-on-fire", "coin-test"].map(film)} />} note="Made with the same workflow, on Rendr’s cloud GPUs."
       service="3D animation skill for AI agents" questions={questions}
       nodes={origin => [productNode(origin, { name: "Rendr 3D Animation skill", description: PAGES.skill.description, path: PAGES.skill.path, image: shareImage("skill"), cents: SKILL_CENTS })]}

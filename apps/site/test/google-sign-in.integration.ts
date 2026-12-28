@@ -5,6 +5,8 @@ import { createServer, type Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import next from "next";
 
+import { SKILL_DOWNLOAD, SKILL_THANKS } from "../lib/skill.ts";
+
 async function listen(t: TestContext, server: Server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -17,7 +19,7 @@ async function listen(t: TestContext, server: Server) {
 function location(response: Response) {
   const url = response.headers.get("location");
   assert(url, `Expected redirect, got HTTP ${response.status}`);
-  return new URL(url);
+  return new URL(url, response.url);
 }
 
 // Run after next build. Only the Supabase token endpoint is simulated. The form, server
@@ -97,7 +99,18 @@ test("Google sign-in preserves return paths through the form, callback and retry
     assert.equal(location(response).href, site.origin + "/dashboard");
   });
 
+  await t.test("the skill download requires sign-in even with a successful checkout URL", async () => {
+    const response = await fetch(new URL(SKILL_DOWNLOAD, site), { redirect: "manual" });
+    assert.equal(location(response).pathname, "/login");
+    assert.equal(location(response).searchParams.get("next"), SKILL_DOWNLOAD);
+    const thanks = await fetch(new URL(SKILL_THANKS + "?status=succeeded&payment_id=pay_test", site));
+    const html = await thanks.text();
+    assert.match(html, /Sign in to download/);
+    assert.doesNotMatch(html, /Download your skill/);
+  });
+
   for (const destination of [
+    SKILL_THANKS,
     "/device?code=BCDF-GHJK",
     "/oauth/authorize?state=abc&redirect_uri=https%3A%2F%2Fclient.example%2Fcallback",
   ]) {

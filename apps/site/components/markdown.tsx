@@ -6,7 +6,7 @@ import { headingId } from "../lib/blog.ts";
 import css from "./app/reading.module.css";
 
 /** The words in a rendered heading, for its address. */
-function words(node: ReactNode): string {
+export function words(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(words).join("");
   return node && typeof node === "object" && "props" in node ? words((node.props as { children?: ReactNode }).children) : "";

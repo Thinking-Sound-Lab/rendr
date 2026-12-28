@@ -26,9 +26,10 @@ function subscribe(listener: () => void) {
 
 /**
  * A silent loop, playing while it's on screen. It stays its still for people who asked for less motion or less data, and
- * nothing is downloaded until it comes into view.
+ * nothing is downloaded until it comes into view. It's decoration, unless it has a `label`: then it's named for screen
+ * readers and has a video's controls.
  */
-export function SilentLoop({ src, poster, width, height, className, priority = false }: { src: string; poster: string; width: number; height: number; className?: string; priority?: boolean }) {
+export function SilentLoop({ src, poster, width, height, className, priority = false, label }: { src: string; poster: string; width: number; height: number; className?: string; priority?: boolean; label?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = ref.current;
@@ -52,7 +53,7 @@ export function SilentLoop({ src, poster, width, height, className, priority = f
       changed();
     };
   }, []);
-  return <video ref={ref} className={className} src={src} poster={poster} width={width} height={height} muted loop playsInline preload={priority ? "metadata" : "none"} tabIndex={-1} aria-hidden="true" />;
+  return <video ref={ref} className={className} src={src} poster={poster} width={width} height={height} muted loop playsInline preload={priority ? "metadata" : "none"} {...(label ? { controls: true, "aria-label": label } : { tabIndex: -1, "aria-hidden": true })} />;
 }
 
 /** Stops every loop on the page, and starts them again. It's in the root layout, and shows only where loops play. */

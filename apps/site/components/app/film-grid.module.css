@@ -3,15 +3,12 @@
 .kinds button:hover { background: #e2dfd9; }
 .kinds button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 
-.wall { columns: 4; column-gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wall li { margin-bottom: 12px; break-inside: avoid; }
-/* A handful sit in a row instead, all one height, so no column is left empty. */
-.wall[data-few] { display: flex; flex-wrap: wrap; gap: 12px; columns: auto; }
-.wall[data-few] li { flex: 0 1 calc(25% - 9px); margin: 0; }
-.wall[data-few] li:has([style*="16 / 9"]) { flex: 1 1 calc(50% - 6px); }
-.wall button { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: #dedad3; color: #fff; font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
-.wall video { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1); }
-.wall button:hover video { transform: scale(1.03); }
+.wall { margin: 0; padding: 0; list-style: none; }
+.wall li { min-width: 0; }
+.wall li[data-wide] button { aspect-ratio: 16 / 9; }
+.wall button { position: relative; aspect-ratio: 9 / 16; display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: #dedad3; color: #fff; font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
+.wall video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+@media (hover: hover) { .wall button:hover video { transform: scale(1.03); } }
 .wall span { position: absolute; inset: auto 0 0; display: grid; gap: 3px; padding: 40px 15px 14px; background: linear-gradient(transparent, rgba(8, 6, 4, 0.72)); }
 .wall b { font-size: 16.5px; font-weight: 560; letter-spacing: -0.015em; line-height: 1.2; }
 
@@ -31,14 +28,27 @@
 .close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: inherit; cursor: pointer; }
 .close:hover { background: #fff; box-shadow: 0 0 0 1px var(--edge); }
 
-@media (max-width: 1080px) { .wall { columns: 3; } .wall[data-few] li { flex-basis: calc(33.333% - 8px); } }
+/* Keep video layers out of fragmented columns on mobile WebKit. The buttons reserve each
+   row's height before the video loads, including when the in-app browser blocks playback. */
+@media (max-width: 860px) {
+  .wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 8px; }
+  .wall li[data-wide] { grid-column: 1 / -1; }
+  /* Give an unpaired final Short the whole row, with a shorter preview. */
+  .wall li:last-child:nth-child(odd of :not([data-wide])) { grid-column: 1 / -1; }
+  .wall li:last-child:nth-child(odd of :not([data-wide])) button { aspect-ratio: 6 / 7; }
+}
+@media (min-width: 861px) {
+  .wall { columns: 4; column-gap: 12px; }
+  .wall li { margin-bottom: 12px; break-inside: avoid; }
+  .wall:not([data-few]) li:not([data-wide]) button { aspect-ratio: var(--crop, 9 / 16); }
+  /* A handful sit in a row instead, so no column is left empty. */
+  .wall[data-few] { display: flex; flex-wrap: wrap; gap: 12px; columns: auto; }
+  .wall[data-few] li { flex: 0 1 calc(25% - 9px); margin: 0; }
+  .wall[data-few] li[data-wide] { flex: 1 1 calc(50% - 6px); }
+}
+@media (min-width: 861px) and (max-width: 1080px) { .wall { columns: 3; } .wall[data-few] li { flex-basis: calc(33.333% - 8px); } }
 @media (max-width: 720px) {
   .kinds { margin-inline: -16px; padding-inline: 16px; }
-  .wall { columns: 2; column-gap: 8px; }
-  .wall li { margin-bottom: 8px; }
-  .wall[data-few] { gap: 8px; }
-  .wall[data-few] li { flex-basis: calc(50% - 4px); }
-  .wall[data-few] li:has([style*="16 / 9"]) { flex-basis: 100%; }
   .wall span { padding: 34px 11px 11px; font-size: 13px; }
   .wall b { font-size: 15px; }
   .viewer > div { grid-template-columns: minmax(0, 1fr); }

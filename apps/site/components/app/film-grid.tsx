@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 
 import { scenePrompt, shortPrompt, skillPrompt } from "../../lib/prompt.ts";
 import { CopyButton } from "../copy-button";
@@ -26,8 +26,8 @@ export function FilmGrid({ films, filter = false, skill = false }: { films: read
       )}
       <ul className={css.wall} data-few={shown.length < 5 || undefined}>
         {shown.map(film => (
-          <li key={film.name}>
-            <button type="button" aria-label={`Watch ${film.title}`} style={{ aspectRatio: film.wide ? "16 / 9" : shown.length < 5 ? "9 / 16" : film.crop ?? "9 / 16" }}
+          <li key={film.name} data-wide={film.wide || undefined} style={{ "--crop": film.crop } as CSSProperties}>
+            <button type="button" aria-label={`Watch ${film.title}`}
               onClick={() => { setOpen(film); dialog.current?.showModal(); }}>
               <Loop film={film} />
               <span><b>{film.title}</b>{film.kind}</span>

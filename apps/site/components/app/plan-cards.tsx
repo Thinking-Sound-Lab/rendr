@@ -2,7 +2,6 @@ import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES, type Currency, type 
 import { MACHINES } from "@rendr/core/catalog";
 import type { ReactNode } from "react";
 
-import { BUY_SKILL } from "../../lib/onboarding.ts";
 import { PAGES } from "../../lib/pages.ts";
 import { SKILL_PRICE } from "../../lib/skill-price.ts";
 import { Icon } from "../icons";
@@ -10,6 +9,7 @@ import { GPU_RATES } from "../prices";
 import { gpuCard, gpuName } from "./gpus.ts";
 import { SilentLoop } from "./loop";
 import css from "./plan-cards.module.css";
+import { SkillLink } from "./skill-link";
 
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -95,7 +95,7 @@ export function PlanCards({ currency }: { currency: Currency }) {
           <a className={css.choose} href={`/dashboard?tab=billing#plan-${id}`}>Get {PLANS[id].name}</a>
         </PlanCard>
       ))}
-      <SkillCard><a className={css.choose} href={BUY_SKILL}>Buy the skill</a></SkillCard>
+      <SkillCard><SkillLink cardClass={css.choose} /></SkillCard>
     </div>
   );
 }

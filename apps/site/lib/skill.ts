@@ -1,6 +1,10 @@
+import type { Subscription } from "@rendr/core/account";
 import type DodoPayments from "dodopayments";
+import { APIConnectionError, APIConnectionTimeoutError, APIError } from "dodopayments";
 
 import { client } from "./dodo.ts";
+import { planOptions } from "./plan-options.ts";
+import { SKILL_THANKS, type SkillAction } from "./skill-links.ts";
 
 /*
  * The 3D animation skill (a zip of two: rendr-3d-animation and stickman), sold once beside the plans (app/(account)/welcome/plan), to a signed-in account. It's one Dodo
@@ -11,14 +15,71 @@ import { client } from "./dodo.ts";
  * entitlement's current file, so a new version is a new product, never a new file on the old one.
  */
 
-/** Where Dodo sends a buyer back to, with `payment_id` and `status` added. */
-export const SKILL_THANKS = "/product/3d-animation-skill/thanks";
+export type SkillAccess =
+  | { state: "none" | "processing" | "unavailable" }
+  | { state: "ready"; url: string };
+
+/** A later subscription never replaces the standalone copy the buyer owns. */
+export function skillAction(state: SkillAccess["state"], subscription?: Subscription, now = Date.now()): SkillAction {
+  if (state === "ready") return "download";
+  if (state !== "none") return state;
+  const { current, canChoose } = planOptions(subscription, now);
+  return current ? "included" : canChoose ? "buy" : "billing";
+}
+
+/** Never log SDK messages, responses or request URLs. They can contain buyer data and signed links. */
+export function skillErrorCode(error: unknown): string {
+  if (error instanceof APIConnectionTimeoutError) return "timeout";
+  if (error instanceof APIConnectionError) return "connection";
+  if (error instanceof APIError && typeof error.status === "number") return `http-${error.status}`;
+  if (error instanceof SyntaxError || error instanceof TypeError) return "invalid-response";
+  return "unexpected";
+}
+
+/**
+ * Dodo keeps the orders, including purchases made before the site offered downloads. Its payment search
+ * matches substrings in several fields, so check the exact account id we put on the one-time checkout.
+ * The payment's own grant gives the version bought, even after the product on sale changes.
+ * Only the download route uses the temporary URL. Never cache it or put it in a page.
+ */
+export async function skillAccess(userId: string, fetchFn?: typeof fetch): Promise<SkillAccess> {
+  if (!userId) return { state: "unavailable" };
+  try {
+    const dodo = client(fetchFn).withOptions({ fetchOptions: { cache: "no-store" }, timeout: 5000, maxRetries: 0 });
+    // Dodo supports searching payment metadata with q, which this SDK version doesn't yet name.
+    const query = { q: userId, page_size: 100 };
+    let state: "none" | "processing" | "unavailable" = "none";
+    for await (const payment of dodo.payments.list(query)) {
+      if (payment.metadata?.skill_user_id !== userId || payment.subscription_id || payment.subscription_ids?.length) continue;
+      if (payment.refund_status === "full") continue;
+      if (payment.status === "processing" && state === "none") state = "processing";
+      if (payment.status !== "succeeded") continue;
+
+      // A paid order without a working download needs help, never another checkout.
+      state = "unavailable";
+      if (payment.dispute_status && !["dispute_won", "dispute_cancelled"].includes(payment.dispute_status)) continue;
+      const customer = payment.customer.customer_id;
+      for await (const grant of dodo.customers.listEntitlementGrants(customer, { integration_type: "digital_files" })) {
+        if (grant.customer_id !== customer || !grant.payment_id || grant.payment_id !== payment.payment_id ||
+            grant.integration_type !== "digital_files" || grant.status !== "Delivered" || grant.revoked_at) continue;
+        const file = grant.digital_product_delivery?.files.find(f => f.filename === "rendr-skills.zip");
+        if (file && new URL(file.download_url).protocol === "https:") return { state: "ready", url: file.download_url };
+      }
+    }
+    return { state };
+  } catch (error) {
+    console.error("rendr: couldn't verify the skill purchase with Dodo", skillErrorCode(error));
+    return { state: "unavailable" };
+  }
+}
 
 /** A checkout page for the skill, billed to the buyer's account email. Tests pass `fetch` to see what's sent. */
-export async function skillCheckout(origin: string, buyer: { id: string; email: string }, fetchFn?: typeof fetch): Promise<string> {
+export async function skillCheckout(origin: string, buyer: { id: string; email: string }, fetchFn?: typeof fetch): Promise<string | undefined> {
   const product = process.env.DODO_SKILL_PRODUCT_ID?.trim();
   if (!product) throw new Error("DODO_SKILL_PRODUCT_ID isn't set. See apps/site/.env.example.");
   if (!buyer.email) throw new Error("The account has no email to send the skill to.");
+  // A tab opened before the payment may still have a Buy button.
+  if ((await skillAccess(buyer.id, fetchFn)).state !== "none") return undefined;
   const session = await client(fetchFn).checkoutSessions.create({
     product_cart: [{ product_id: product, quantity: 1 }],
     customer: { email: buyer.email },

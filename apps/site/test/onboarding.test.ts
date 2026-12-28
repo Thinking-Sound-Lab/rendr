@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HEARD_FROM, type Account, type Subscription } from "@rendr/core/account";
-import { BUY_SKILL, canCheckOut, endsAtSignIn, onboardingNext, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
+import { canCheckOut, endsAtSignIn, onboardingNext, onboardingPath, onboardingStep } from "../lib/onboarding.ts";
+import { BUY_SKILL } from "../lib/skill-links.ts";
 
 const NOW = 100;
 const sub: Subscription = {

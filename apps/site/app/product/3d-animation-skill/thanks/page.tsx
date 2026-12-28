@@ -2,36 +2,40 @@ import type { Metadata } from "next";
 
 import { PageHead, Paste } from "../../../../components/app/page";
 import { AppShell, ButtonLink, Part } from "../../../../components/app/shell";
+import { portal, SkillAccessHead, support } from "../../../../components/app/skill-access";
 import { param } from "../../../../lib/next-path.ts";
-import { BUY_SKILL } from "../../../../lib/onboarding.ts";
 import { skillPrompt } from "../../../../lib/prompt.ts";
+import { skillAccess } from "../../../../lib/skill.ts";
+import { BUY_SKILL, SKILL_THANKS } from "../../../../lib/skill-links.ts";
+import { currentUser } from "../../../../lib/user.ts";
 import { FIRST_IDEA, InstallSkill } from "../install";
 
 export const metadata: Metadata = { title: "Your 3D animation skill · rendr", robots: { index: false }, referrer: "no-referrer" };
 
-const support = <a href="mailto:support@thinkingsoundlab.com">support@thinkingsoundlab.com</a>;
-
-/**
- * Where Dodo's checkout sends a buyer back to. It only says what happens next, from the `status` in the address: Dodo
- * itself emails the download, and only for a payment that went through.
- */
-export default async function ThanksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const status = param((await searchParams).status);
-  if (status === "failed" || status === "cancelled") {
-    return (
-      <AppShell>
-        <PageHead title="That payment didn’t go through" lede={<>You haven’t bought the skill yet. Try again, or write to {support} if your bank says otherwise.</>}
-          actions={<ButtonLink main href={BUY_SKILL}>Try again</ButtonLink>} />
-      </AppShell>
-    );
+/** The return URL is only a hint. The signed-in account's order decides whether there's a download. */
+async function Purchase({ status }: { status?: string }) {
+  const user = await currentUser();
+  if (!user) {
+    return <PageHead title="Find your 3D animation skill"
+      lede={<>Sign in with the Google account you used at checkout. You can also open the {portal} from your receipt.</>}
+      actions={<ButtonLink main href={`/login?next=${SKILL_THANKS}`}>Sign in to download</ButtonLink>} />;
   }
-  const paid = status === "succeeded";
+  const { state } = await skillAccess(user.id);
+  if (state !== "none") return <SkillAccessHead state={state} />;
+  if (status === "failed" || status === "cancelled") {
+    return <PageHead title="That payment didn’t go through"
+      lede={<>If your bank shows a charge, {support} before trying again.</>}
+      actions={<ButtonLink main href={BUY_SKILL}>Try again</ButtonLink>} />;
+  }
+  return <PageHead title="We haven’t found your order yet"
+    lede={<>We checked {user.email}. If you just paid, wait a minute and check again. You can also open the {portal} with your purchase email or {support}.</>}
+    actions={<ButtonLink main href={SKILL_THANKS}>Check again</ButtonLink>} />;
+}
+
+export default async function ThanksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <AppShell>
-      <PageHead title={paid ? "Check your email" : "Your payment is processing"}
-        lede={paid
-          ? <>Thank you. Dodo Payments is sending your download link to the email you signed in with. If it isn’t there in a few minutes, look in spam, then write to {support}.</>
-          : <>Some payments take a while to clear. Dodo Payments emails your download link once yours does. Questions? Write to {support}.</>} />
+      <Purchase status={param((await searchParams).status)} />
       <Part id="install" title="Install it" lede="You need Blender, Python 3 and FFmpeg on your computer. All three are free, and your agent can check for them.">
         <InstallSkill />
       </Part>

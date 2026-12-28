@@ -18,6 +18,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // The pages with prices, and the account pages: the API signs in with rendr's keys.
-  matcher: ["/", "/pricing", "/home/:path*", "/oauth/authorize", "/product/3d-animation-skill/thanks", "/dashboard/:path*", "/welcome/:path*", "/device/:path*", "/login", "/auth/:path*"],
+  // The pages with prices, and the account pages: the skill status route uses the same website session.
+  matcher: ["/", "/pricing", "/home/:path*", "/oauth/authorize", "/api/skill", "/product/3d-animation-skill/thanks", "/dashboard/:path*", "/welcome/:path*", "/device/:path*", "/login", "/auth/:path*"],
 };

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
+import type { Subscription } from "@rendr/core/account";
+import { APIConnectionError, APIConnectionTimeoutError } from "dodopayments";
+
+import { BUY_SKILL, SKILL_DOWNLOAD, SKILL_LINKS } from "../lib/skill-links.ts";
 import { SKILL_CENTS, SKILL_OFFER } from "../lib/skill-price.ts";
-import { skillAccess, skillCheckout, skillSale } from "../lib/skill.ts";
+import { skillAccess, skillAction, skillCheckout, skillErrorCode, skillSale } from "../lib/skill.ts";
 
 const BUYER = { id: "mia", email: "mia@example.com" };
 
@@ -136,4 +140,35 @@ test("processing payments, disputes and provider failures block checkout without
   };
   assert.equal(await skillCheckout("https://rendr.example", BUYER, offline), undefined);
   assert.deepEqual(methods, ["GET"]);
+});
+
+test("public skill links keep the original ZIP available to buyers who later subscribe", () => {
+  const sub: Subscription = {
+    subscriptionId: "sub", customerId: "customer", plan: "pro",
+    status: "active", cancelling: false, credits: 0, until: 200,
+  };
+  const link = (state: Parameters<typeof skillAction>[0], plan?: Subscription) => SKILL_LINKS[skillAction(state, plan, 100)];
+  assert.deepEqual(link("none"), { label: "Buy the skill", href: BUY_SKILL });
+  assert.deepEqual(link("ready"), { label: "Download the skill", href: SKILL_DOWNLOAD });
+  assert.deepEqual(link("ready", sub), link("ready"));
+  assert.deepEqual(link("none", sub), { label: "Included in your plan", href: "/dashboard?tab=gpu#setup" });
+  assert.equal(link("none", { ...sub, status: "cancelled" }), SKILL_LINKS.included);
+  assert.equal(link("none", { ...sub, status: "cancelled", until: 100 }), SKILL_LINKS.buy);
+  assert.equal(link("none", { ...sub, status: "on_hold" }), SKILL_LINKS.billing);
+  assert.equal(link("processing", sub), SKILL_LINKS.processing);
+  assert.equal(link("unavailable"), SKILL_LINKS.unavailable);
+});
+
+test("skill verification logs the cause without buyer details or Dodo links", async t => {
+  settings(t);
+  const log = t.mock.method(console, "error", () => {});
+  for (const status of [401, 429, 503]) {
+    const failure = async () => Response.json({ message: BUYER.email, link: file.download_url }, { status });
+    assert.equal((await skillAccess(BUYER.id, failure)).state, "unavailable");
+    assert.deepEqual(log.mock.calls.at(-1)?.arguments, ["rendr: couldn't verify the skill purchase with Dodo", `http-${status}`]);
+  }
+  assert.equal(skillErrorCode(new APIConnectionTimeoutError({ message: BUYER.email })), "timeout");
+  assert.equal(skillErrorCode(new APIConnectionError({ message: file.download_url })), "connection");
+  assert.equal(skillErrorCode(new SyntaxError(file.download_url)), "invalid-response");
+  assert.equal(skillErrorCode(new Error(BUYER.email)), "unexpected");
 });

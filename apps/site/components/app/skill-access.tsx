@@ -1,4 +1,5 @@
-import { SKILL_DOWNLOAD, SKILL_THANKS, type SkillAccess } from "../../lib/skill.ts";
+import type { SkillAccess } from "../../lib/skill.ts";
+import { SKILL_DOWNLOAD, SKILL_THANKS } from "../../lib/skill-links.ts";
 import { PageHead } from "./page";
 import { ButtonLink } from "./shell";
 

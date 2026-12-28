@@ -256,8 +256,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
   entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Orders stay in Dodo: the webhook only
   sends `skill bought` to PostHog (`skillSale`). The paywall, checkout action and `/product/3d-animation-skill/thanks`
-  check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). `/dashboard/skill` checks
-  again for a fresh download of the version bought. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` shows as
+  check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skill
+  pages ask `/api/skill` which action to show. A standalone purchase keeps its download even after the buyer subscribes.
+  `/dashboard/skill` checks again for a fresh download of the version bought. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` shows as
   a tag on the sidebar's Pricing, the home page's popup and `/pricing`'s banner (`components/app/offer.tsx`), which say it's on the skill
   and not on plans. Its price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`

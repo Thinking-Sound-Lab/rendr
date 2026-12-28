@@ -1,0 +1,15 @@
+/** Public pages share these destinations. Only the download route can issue a temporary Dodo link. */
+export const SKILL_THANKS = "/product/3d-animation-skill/thanks";
+export const SKILL_DOWNLOAD = "/dashboard/skill";
+export const BUY_SKILL = "/welcome/plan?buy=skill";
+
+export const SKILL_LINKS = {
+  buy: { label: "Buy the skill", href: BUY_SKILL },
+  download: { label: "Download the skill", href: SKILL_DOWNLOAD },
+  included: { label: "Included in your plan", href: "/dashboard?tab=gpu#setup" },
+  billing: { label: "Check your plan", href: "/dashboard?tab=billing" },
+  processing: { label: "Check payment", href: SKILL_THANKS },
+  unavailable: { label: "Check purchase", href: SKILL_THANKS },
+} as const;
+
+export type SkillAction = keyof typeof SKILL_LINKS;

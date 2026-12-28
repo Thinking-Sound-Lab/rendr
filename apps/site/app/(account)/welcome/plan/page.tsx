@@ -11,7 +11,8 @@ import { accountStore } from "../../../../lib/accounts.ts";
 import { visitorCurrency } from "../../../../lib/currency.ts";
 import { param } from "../../../../lib/next-path.ts";
 import { canCheckOut, CHECKOUT_NEXT, endsAtSignIn, ONBOARDING, onboardingPath, onboardingStep } from "../../../../lib/onboarding.ts";
-import { skillAccess, SKILL_THANKS } from "../../../../lib/skill.ts";
+import { skillAccess, skillAction } from "../../../../lib/skill.ts";
+import { SKILL_LINKS, SKILL_THANKS } from "../../../../lib/skill-links.ts";
 import { SKILL_PRICE } from "../../../../lib/skill-price.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { buySkill, choosePlan } from "../actions.ts";
@@ -33,6 +34,13 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
   const [account, request, query, jar] = await Promise.all([accountStore().account(user.id), headers(), searchParams, cookies()]);
   const step = onboardingStep(account);
   const buying = param(query.buy) === "skill" && canCheckOut(account);
+  // A bookmarked Buy link (or a click before hydration) can still arrive after the buyer subscribes.
+  // Preserve subscription returns and device approvals, which have their own destination.
+  if (!step && !buying && param(query.buy) === "skill" && !query.subscription && !query.next) {
+    const { state } = await skillAccess(user.id);
+    const action = skillAction(state, account?.subscription);
+    if (action !== "buy") redirect(SKILL_LINKS[action].href);
+  }
   // An account with a prepaid balance from before plans skips the paywall, unless it came to buy the skill.
   if (step !== "plan" && !(step === undefined && buying)) {
     // Paid: on to the destination of the checkout chosen last, which a reused checkout's address may not name.

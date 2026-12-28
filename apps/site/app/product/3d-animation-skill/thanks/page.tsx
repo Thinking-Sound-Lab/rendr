@@ -4,9 +4,9 @@ import { PageHead, Paste } from "../../../../components/app/page";
 import { AppShell, ButtonLink, Part } from "../../../../components/app/shell";
 import { portal, SkillAccessHead, support } from "../../../../components/app/skill-access";
 import { param } from "../../../../lib/next-path.ts";
-import { BUY_SKILL } from "../../../../lib/onboarding.ts";
 import { skillPrompt } from "../../../../lib/prompt.ts";
-import { skillAccess, SKILL_THANKS } from "../../../../lib/skill.ts";
+import { skillAccess } from "../../../../lib/skill.ts";
+import { BUY_SKILL, SKILL_THANKS } from "../../../../lib/skill-links.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { FIRST_IDEA, InstallSkill } from "../install";
 

@@ -7,10 +7,11 @@ import { redirect } from "next/navigation";
 
 import { accountStore } from "../../../lib/accounts.ts";
 import { safeNext } from "../../../lib/next-path.ts";
-import { BUY_SKILL, canCheckOut, CHECKOUT_NEXT, ONBOARDING, onboardingNext, onboardingPath } from "../../../lib/onboarding.ts";
+import { canCheckOut, CHECKOUT_NEXT, ONBOARDING, onboardingNext, onboardingPath } from "../../../lib/onboarding.ts";
 import { track } from "../../../lib/posthog.ts";
 import { siteOrigin } from "../../../lib/site.ts";
-import { skillCheckout, SKILL_THANKS } from "../../../lib/skill.ts";
+import { skillCheckout, skillErrorCode } from "../../../lib/skill.ts";
+import { BUY_SKILL, SKILL_THANKS } from "../../../lib/skill-links.ts";
 import { subscriptions } from "../../../lib/subscriptions.ts";
 import { currentUser } from "../../../lib/user.ts";
 
@@ -48,13 +49,13 @@ export async function buySkill(): Promise<void> {
   const user = await currentUser();
   if (!user) redirect(`/login?${new URLSearchParams({ next: BUY_SKILL })}`);
   const account = await accountStore().account(user.id);
-  if (!canCheckOut(account)) redirect(onboardingNext(account, { buy: "skill" }));
+  if (!canCheckOut(account)) redirect(BUY_SKILL);
   let destination: string | undefined;
   try {
     destination = await skillCheckout(await siteOrigin(), user);
     if (destination) await track({ event: EVENTS.skillCheckout, userId: user.id });
   } catch (error) {
-    console.error("rendr: couldn't start a skill checkout", error);
+    console.error("rendr: couldn't start a skill checkout", skillErrorCode(error));
     redirect(onboardingPath("plan", { buy: "skill", subscription: "error" }));
   }
   redirect(destination ?? SKILL_THANKS);

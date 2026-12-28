@@ -1,6 +1,10 @@
+import type { Subscription } from "@rendr/core/account";
 import type DodoPayments from "dodopayments";
+import { APIConnectionError, APIConnectionTimeoutError, APIError } from "dodopayments";
 
 import { client } from "./dodo.ts";
+import { planOptions } from "./plan-options.ts";
+import { SKILL_THANKS, type SkillAction } from "./skill-links.ts";
 
 /*
  * The 3D animation skill (a zip of two: rendr-3d-animation and stickman), sold once beside the plans (app/(account)/welcome/plan), to a signed-in account. It's one Dodo
@@ -11,13 +15,26 @@ import { client } from "./dodo.ts";
  * entitlement's current file, so a new version is a new product, never a new file on the old one.
  */
 
-/** Where Dodo sends a buyer back to, with `payment_id` and `status` added. */
-export const SKILL_THANKS = "/product/3d-animation-skill/thanks";
-export const SKILL_DOWNLOAD = "/dashboard/skill";
-
 export type SkillAccess =
   | { state: "none" | "processing" | "unavailable" }
   | { state: "ready"; url: string };
+
+/** A later subscription never replaces the standalone copy the buyer owns. */
+export function skillAction(state: SkillAccess["state"], subscription?: Subscription, now = Date.now()): SkillAction {
+  if (state === "ready") return "download";
+  if (state !== "none") return state;
+  const { current, canChoose } = planOptions(subscription, now);
+  return current ? "included" : canChoose ? "buy" : "billing";
+}
+
+/** Never log SDK messages, responses or request URLs. They can contain buyer data and signed links. */
+export function skillErrorCode(error: unknown): string {
+  if (error instanceof APIConnectionTimeoutError) return "timeout";
+  if (error instanceof APIConnectionError) return "connection";
+  if (error instanceof APIError && typeof error.status === "number") return `http-${error.status}`;
+  if (error instanceof SyntaxError || error instanceof TypeError) return "invalid-response";
+  return "unexpected";
+}
 
 /**
  * Dodo keeps the orders, including purchases made before the site offered downloads. Its payment search
@@ -50,8 +67,8 @@ export async function skillAccess(userId: string, fetchFn?: typeof fetch): Promi
       }
     }
     return { state };
-  } catch {
-    console.error("rendr: couldn't verify the skill purchase with Dodo");
+  } catch (error) {
+    console.error("rendr: couldn't verify the skill purchase with Dodo", skillErrorCode(error));
     return { state: "unavailable" };
   }
 }

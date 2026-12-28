@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import next from "next";
 
-import { SKILL_DOWNLOAD, SKILL_THANKS } from "../lib/skill.ts";
+import { SKILL_DOWNLOAD, SKILL_THANKS } from "../lib/skill-links.ts";
 
 async function listen(t: TestContext, server: Server) {
   server.listen(0, "127.0.0.1");
@@ -100,6 +100,9 @@ test("Google sign-in preserves return paths through the form, callback and retry
   });
 
   await t.test("the skill download requires sign-in even with a successful checkout URL", async () => {
+    const status = await fetch(new URL("/api/skill", site), { redirect: "error" });
+    assert.match(status.headers.get("cache-control") ?? "", /no-store/);
+    assert.deepEqual(await status.json(), { action: "buy" });
     const response = await fetch(new URL(SKILL_DOWNLOAD, site), { redirect: "manual" });
     assert.equal(location(response).pathname, "/login");
     assert.equal(location(response).searchParams.get("next"), SKILL_DOWNLOAD);

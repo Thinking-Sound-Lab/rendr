@@ -30,9 +30,6 @@ export function onboardingStep(
   return undefined;
 }
 
-/** Where buying the 3D animation skill starts: the paywall, where it's sold beside the plans, with the skill picked out. */
-export const BUY_SKILL = `${ONBOARDING.plan}?buy=skill`;
-
 /**
  * Whether the paywall's checkouts, a plan's and the skill's, are open to an account: it has said where it heard of rendr
  * and has no plan, which would already include the skill. That's everyone the paywall stops, and also an account with a

@@ -6,12 +6,10 @@ import { Points, Prompts } from "../../../components/app/page";
 import { Table } from "../../../components/app/plan-cards";
 import { ProductPage } from "../../../components/app/product-page";
 import { ButtonLink, Part } from "../../../components/app/shell";
-import { SkillLabel } from "../../../components/app/ways-in";
-import { BUY_SKILL } from "../../../lib/onboarding.ts";
+import { SkillLink } from "../../../components/app/skill-link";
 import { PAGES, shareImage } from "../../../lib/pages.ts";
 import { skillPrompt } from "../../../lib/prompt.ts";
 import { metadataFor, productNode } from "../../../lib/seo.ts";
-import { SKILL_THANKS } from "../../../lib/skill.ts";
 import { SKILL_CENTS, SKILL_PRICE } from "../../../lib/skill-price.ts";
 import { FIRST_IDEA, InstallSkill } from "./install";
 
@@ -55,15 +53,14 @@ const questions = [
 ];
 
 export default function Page() {
-  const buy = <ButtonLink main href={BUY_SKILL}><SkillLabel price={SKILL_PRICE} /></ButtonLink>;
   return (
     <ProductPage page="skill" title="Teach your AI agent 3D animation"
       lede={`Two skills for Claude or Codex. Describe a video, and your agent writes it, builds it in Blender on your computer, animates it and edits it. ${SKILL_PRICE}, once.`}
-      actions={<>{buy}<ButtonLink href={SKILL_THANKS}>Already bought it?</ButtonLink></>}
+      actions={<SkillLink recovery />}
       visual={<FilmGrid skill films={["lights-out", "one-dollar", "railroad-on-fire", "coin-test"].map(film)} />} note="Made with the same workflow, on Rendr’s cloud GPUs."
       service="3D animation skill for AI agents" questions={questions}
       nodes={origin => [productNode(origin, { name: "Rendr 3D Animation skill", description: PAGES.skill.description, path: PAGES.skill.path, image: shareImage("skill"), cents: SKILL_CENTS })]}
-      close={{ title: "Make your first 3D animation", text: `${SKILL_PRICE} once, for the version on sale today. Install it and ask for something short.`, actions: buy }}>
+      close={{ title: "Make your first 3D animation", text: `${SKILL_PRICE} once, for the version on sale today. Install it and ask for something short.`, actions: <SkillLink /> }}>
       <Part id="included" title="What’s in the zip" lede="Two skills your agent reads before it touches Blender, so it works like a small studio instead of guessing.">
         <Points items={included} />
       </Part>

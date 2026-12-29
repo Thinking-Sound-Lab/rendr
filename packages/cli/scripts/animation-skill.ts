@@ -25,7 +25,8 @@ export const SKILL_NAME = "rendr-3d-animation";
 export const SOLD_SKILLS = [SKILL_NAME, "stickman"] as const;
 const cli = join(import.meta.dirname, "..");
 const SHARED = ["agents", "references", "scripts"];
-const filter = (source: string) => !/__pycache__|\.DS_Store/.test(source);
+// Nothing Python, Finder or a film drawn in the stickman skill's example left behind.
+const filter = (source: string) => !/__pycache__|\.DS_Store|stickman[\\/]example[\\/]build/.test(source);
 
 /** Builds the zip in `into` and returns its path. */
 export function buildAnimationSkill(into: string): string {

@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""scenes.py - put the scene joins on the narration's own words, before anything is built.
+"""scenes.py - put the scenes on the narration's own words, before anything is built.
 
   scenes.py words.json plan.txt --out scenes.json [--script draft.txt]     (--script also writes words.fixed.json)
 
-words.json : [{"w","start","end"}, ...] or {"words":[...]} (any word-timed transcript of the FINAL voice file).
+words.json : [{"w","start","end"}, ...] or {"words":[...]}: the word times of the FINAL voice file (rendr_audio.py or voice.py writes them).
 plan.txt   : one scene per line:  id | first words of the scene | place | what we see (free text)
              The first words must appear in the narration in order; two or three words are enough.
 --script puts the SCRIPT's spelling on the recogniser's times (it hears "hardest" for "hottest"); use words.fixed.json for captions.
-Writes id, start/end seconds, global frames and the frames to render (with crossfade handles), and warns when the rhythm
-leaves the measured range of the five reference Shorts (scene 0.9-11.8 s, median 3.0-4.7 s, 10-18 joins a minute,
-join on the start of a clause 72-100 % of the time)."""
+Writes id, start and end seconds and frames, and warns when the rhythm leaves the measured range of the five reference
+Shorts (scene 0.9-11.8 s, median 3.0-4.7 s, 10-18 joins a minute, join on the start of a clause 72-100 % of the time).
+A join is no cut: the camera travels from one place into the next around it (film.js, "leave" and "arrive")."""
 import json, re, sys, argparse, statistics as st
 
-FPS, XF = 30, 8          # crossfade length in frames (measured 6-9)
+FPS = 30
 norm = lambda w: re.sub(r"[^a-z0-9]", "", w.lower())
 
 
 def load_words(p):
     d = json.load(open(p)); d = d.get('words', d) if isinstance(d, dict) else d
-    return [dict(w=(x.get('w') or x.get('word')).strip(), start=float(x['start']), end=float(x['end'])) for x in d]
+    return [dict(w=(x.get('w') or x.get('word')).strip(), start=float(x['start']), end=float(x['end'])) if isinstance(x, dict) else dict(w=x[0].strip(), start=float(x[1]), end=float(x[2])) for x in d]
 
 
 def respell(W, text):
@@ -51,11 +51,10 @@ def main():
     end = W[-1]['end'] + a.tail; T = [0.] + [round(W[s['word']]['start'] + .07, 3) for s in S[1:]] + [end]          # joins land just after the word starts
     for i, s in enumerate(S):
         s['start'], s['end'] = round(T[i], 3), round(T[i + 1], 3); s['f0'], s['f1'] = round(T[i] * FPS), round(T[i + 1] * FPS)
-        s['render'] = [s['f0'] - (XF // 2 if i else 0), s['f1'] + (XF // 2 if i < len(S) - 1 else 0)]
         s['line'] = ' '.join(x['w'] for x in W[s['word']:(S[i + 1]['word'] if i + 1 < len(S) else None)])
-    json.dump(dict(fps=FPS, crossfade=XF, duration=round(end, 3), frames=S[-1]['f1'], scenes=S), open(a.out, 'w'), indent=1)
+    json.dump(dict(fps=FPS, duration=round(end, 3), frames=S[-1]['f1'], scenes=S), open(a.out, 'w'), indent=1)
     D = [s['end'] - s['start'] for s in S]; cl = [W[s['word'] - 1]['w'][-1] in '.?!,;:"' for s in S[1:]]
-    for s, d in zip(S, D): print(f"{s['id']:10s} {s['start']:6.2f}-{s['end']:6.2f} {d:5.2f}s  frames {s['render'][0]}-{s['render'][1]}  {s['line'][:70]}" + ('   <- LONG: plan 2-4 places or events inside this one flight' if d > 6 else '   <- under 0.9 s' if d < .9 else ''))
+    for s, d in zip(S, D): print(f"{s['id']:10s} {s['start']:6.2f}-{s['end']:6.2f} {d:5.2f}s  frames {s['f0']}-{s['f1']}  {s['line'][:70]}" + ('   <- LONG: plan 2-4 places or events inside this one flight' if d > 6 else '   <- under 0.9 s' if d < .9 else ''))
     jpm = len(cl) / end * 60; med = st.median(D); print(f'\n{len(S)} scenes, median {med:.1f}s, {jpm:.0f} joins/min, {100 * sum(cl) / max(1, len(cl)):.0f}% of the joins start a clause, video {end:.1f}s')
     if not 8 <= jpm <= 20: print('WARN joins/min outside 10-18')
     if cl and sum(cl) / len(cl) < .5: print('WARN fewer than half of the joins start a clause')

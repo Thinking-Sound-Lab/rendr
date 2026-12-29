@@ -1,7 +1,7 @@
 # The five biggest Shorts, beat by beat
 
 Measured 2026-12-24 from the downloaded files (1080x1920, 30 fps). Join times were checked by eye on 4-5 fps sheets of every
-second. "Join" = the moment one scene crossfades into the next.
+second. "Join" = the moment one scene melts into the next, in 4-6 frames, while both cameras keep moving. Measured again on 2026-12-29, frame by frame: most joins are a new angle, not a trip (`look.md`, "Camera").
 Use this to learn how a beat is staged. Never reuse a line, a character, a prop design or a shot from it.
 
 | | views | likes | length | words | syl/s | scenes | median scene | camera moving | luma p5/50/95 | saturation |
@@ -114,4 +114,4 @@ The jar is a real recorded instrument with eight dragons and toads; the collapsi
 Hits: gambling window 17.0M, roller-coaster loop 16.8M, cashiers and lottery tickets 15.3M, target fixation 15.2M, grave bell 14.7M, burglar who moved furniture an inch 12.7M, pink cell 12.1M, 82 holes in a cart 12.0M, second draw wins 10.5M, cannonballs 10.4M.
 Misses: slot machines .2M ("You just watched..."), painkillers .4M ("How do painkillers know..."), WWI tree .6M, selling memories .7M (pure fiction), tree that kills 1.1M, flushing in space 1.3M, prison tunnel 1.4M, knight's loophole 1.7M, samurai bomb 2.0M.
 Length, pace and sentence shape are the same in both lists. The five uploaded from Nov 17 on all sit at .6-2.5M, after a run of 7-36M in the weeks before, so part of that fall may be the channel or the slower posting and not the idea.
-Nothing measured shows how the channel builds its videos. Online guides claim three.js, Blender or AI-video routes; they describe their authors' own methods.
+Nothing measured shows how the channel builds its videos.

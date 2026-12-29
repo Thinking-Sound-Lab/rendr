@@ -147,8 +147,8 @@ request. It accepts remote tokens only on `/mcp`. The regular CLI and stdio serv
 
 The installer and `pnpm cli:link` provide four skills. Use `rendr` for setup, `rendr-gpu` for a Blender
 asset, scene or render, `rendr-animation` for an entire video from a prompt, and `stickman` for a story Short with
-flat ink-drawn people in a 3D world. In Claude Code, type `/stickman`. It runs on your computer, so the remote
-connection doesn't have it. Try “Use rendr-animation to
+flat ink-drawn people in a 3D world, drawn in your own browser without Blender. In Claude Code, type `/stickman`. It runs
+on your computer, so the remote connection doesn't have it. Try “Use rendr-animation to
 make a silent 10-second close-up of a clock mechanism in two shots.” The agent can read the same instructions
 with `rendr guide gpu` or `rendr guide animation`.
 

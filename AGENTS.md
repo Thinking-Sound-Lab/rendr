@@ -228,10 +228,15 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   recording is timed on their computer (`scripts/align-voice.py`). Their own Blender runs each step as a project machine
   would: fresh, headless, with factory settings and scripts off (`scripts/local-blender.py`,
   `references/local-blender.md`). The skill's Blender scripts run on both, so they must work on a user's older Blender
-  as well as the cloud's. `skills/stickman` (`/stickman`) makes one format of story Short. Its scripts call the rendr
-  command for the voice, music and final render, priced from `whoami --json` in the account's own units;
-  `references/own-computer.md` covers people who use their own. It works on the user's files, so the remote MCP server doesn't
-  offer it. A new skill goes in `scripts/link.ts`, `scripts/install.sh` and the desktop app's toolbox. `pnpm cli:link`
+  as well as the cloud's. `skills/stickman` (`/stickman`) makes one format of story Short, without Blender or a cloud GPU: its
+  `kit/` (three.js, vendored in `kit/vendor`, and people, moves, props, places, light and camera built on it) draws the film
+  in the browser already on the user's computer. `scripts/film.py` serves the kit and the film's folder on 127.0.0.1, opens
+  that browser headless with an empty profile and collects the frames; it uses only Python's own library.
+  `scripts/sound.py` composes a tune and mixes. Its scripts call the rendr command for the voice and music, priced from
+  `whoami --json` in the account's own units; `references/own-computer.md` covers people who use their own. `example/` is a film
+  to copy from; what it makes goes to `example/build/`, which is ignored by git and left out of every build. CI has no
+  graphics card, so after changing the kit, draw the example and look at it (`film.py draft`, `film.py sheet`).
+  The skill works on the user's files, so the remote MCP server doesn't offer it. A new skill goes in `scripts/link.ts`, `scripts/install.sh` and the desktop app's toolbox. `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skills into Claude Code and Codex.
   Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
   2 wrong usage. Waits stop at 90 s, before agents' shell tools give up; longer work takes `--no-wait`.

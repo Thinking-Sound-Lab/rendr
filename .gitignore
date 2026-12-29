@@ -1,5 +1,6 @@
 node_modules/
 __pycache__/
+packages/cli/skills/stickman/example/build/
 .next/
 *.tsbuildinfo
 .rendr/

@@ -90,7 +90,7 @@ for (const target of targets) {
 
   for (const file of ["rendr.mjs", "rendr-mcp.mjs"]) copyFileSync(join(bundles, file), join(root, "lib", file));
   for (const script of RUNTIME_FILES) copyFileSync(join(core, script), join(root, script));
-  for (const folder of ["skill", "skills"]) cpSync(join(cli, folder), join(root, folder), { recursive: true, filter: source => !source.includes("__pycache__") });
+  for (const folder of ["skill", "skills"]) cpSync(join(cli, folder), join(root, folder), { recursive: true, filter: source => !/__pycache__|stickman[\\/]example[\\/]build/.test(source) });
   copyFileSync(join(cli, "scripts", "install.sh"), join(root, "install"));
   writeFileSync(join(root, "VERSION"), `${version}\n`);
   writeFileSync(

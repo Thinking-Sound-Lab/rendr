@@ -1,0 +1,5 @@
+{
+  "tune": { "key": "F major", "bpm": 126, "seed": 2, "plan": [[0, "busy"], [3.4, "strut"]] },
+  "air": [["sea", 0, 6], ["gulls", 0, 6]],
+  "effects": [["thud", 0.8], ["clatter", 0.84, { "db": -6 }], ["creak", 2.0], ["crowd laugh", 3.7, { "for": 1.4 }]]
+}

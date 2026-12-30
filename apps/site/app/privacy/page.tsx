@@ -120,8 +120,7 @@ export default function PrivacyPage() {
           <li>To notify you of important changes to your account or the service.</li>
           <li>
             To email you news about rendr, such as new features. Every one of these emails has a link that stops them. Before December 30,
-            2026 this policy said we don&apos;t send marketing email. If you signed up while it said so, we&apos;ll first write to tell you
-            about this change, and you can say no before we send you any news.
+            2026 this policy said we don&apos;t send marketing email.
           </li>
           <li>To meet our legal, tax and accounting obligations.</li>
         </ul>

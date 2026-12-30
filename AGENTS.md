@@ -327,8 +327,7 @@ stay in step.
   rendr's own look rather than imitating an Anthropic app.
 - News by email (new features, offers) goes out as a Resend broadcast with Resend's unsubscribe link, from thinkingsoundlab.com, never as
   single sends, which ignore who has unsubscribed. Give Resend only email addresses, and add new accounts without touching anyone who
-  unsubscribed. People who signed up before 2026-12-30 were promised no marketing email: tell them about the change, and give them time
-  to say no, before the first news. Show the user the text and the number of people, and send only once they say so.
+  unsubscribed. Show the user the text and the number of people, and send only once they say so.
 - Prices: each catalog machine has `onDemandUsdPerHour` (what AWS charges rendr) and `usdPerHour` (what the customer
   pays; every price a customer sees, and what the meter charges). A machine is charged for its whole life, boot and
   idle included. Top-ups are $10 to $1,000, through Dodo (merchant of record), with tax added at checkout.

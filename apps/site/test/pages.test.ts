@@ -47,19 +47,27 @@ test("posts have a cover, a product page and links that lead somewhere", () => {
     assert.ok(existsSync(at(`public${post.cover}`)), `${post.slug}: ${post.cover}`);
     assert.ok(addresses.has(post.related), `${post.slug}: ${post.related}`);
     const headings = new Set([...post.body.matchAll(/^##+ (.+)$/gm)].map(([, text]) => `#${headingId(text!)}`));
-    const links = [...post.body.matchAll(/(!?)\[[^\]]*\]\(([^)]+)\)/g)].filter(([, picture]) => !picture).map(([, , href]) => href!);
+    const links = postLinks(post.body);
     for (const href of links) {
+      if (post.guide && href.startsWith(`${post.path}/`) && href.endsWith(".pdf")) {
+        assert.ok(readFileSync(at(`public${href}`)).subarray(0, 5).equals(Buffer.from("%PDF-")), href);
+        continue;
+      }
       if (href.startsWith("/")) assert.ok(addresses.has(href.split("?")[0]!), `${post.slug} links to ${href}`);
       else if (href.startsWith("#")) assert.ok(headings.has(href), `${post.slug} links to ${href}`);
       else assert.match(href, /^https:\/\//, `${post.slug} links to ${href}`);
     }
-    assert.ok(links.filter(href => href.startsWith("/")).length >= 3, `${post.slug} links to fewer than three of the site's pages`);
+    assert.ok(links.filter(href => addresses.has(href.split("?")[0]!)).length >= 3, `${post.slug} links to fewer than three of the site's pages`);
     assert.equal(new Set(post.headings.map(heading => heading.id)).size, post.headings.length, `${post.slug} has two headings with one address`);
     assert.ok(!/^# /m.test(post.body.replace(/^```[\s\S]*?^```/gm, "")), `${post.slug} has a second title`);
   }
 });
 
-test("a guide has the pictures and clips it shows, and no others", () => {
+function postLinks(body: string) {
+  return [...body.matchAll(/(!?)\[[^\]]*\]\(([^)]+)\)/g)].filter(([, picture]) => !picture).map(([, , href]) => href!);
+}
+
+test("a guide has the media and PDFs it uses, and no other files", () => {
   const guides = posts.filter(post => post.guide);
   assert.ok(guides.length > 0);
   for (const { path, slug, body, guide } of guides) {
@@ -68,6 +76,9 @@ test("a guide has the pictures and clips it shows, and no others", () => {
       // A clip shows its still until it plays.
       return file!.endsWith(".mp4") ? [file!, file!.replace(/mp4$/, "jpg")] : [file!];
     });
+    for (const href of postLinks(body)) {
+      if (href.startsWith(`${path}/`) && href.endsWith(".pdf")) files.push(href.slice(path.length + 1));
+    }
     assert.deepEqual([...new Set(files)].sort(), readdirSync(at(`public${path}`)).sort(), slug);
     for (const file of files) if (/\.(jpg|png)$/.test(file)) assert.ok(sizeOf(readFileSync(at(`public${path}/${file}`))), `${slug}: ${file} is a JPEG or a PNG`);
     // Its answers are shown, and given to search engines, as plain text.

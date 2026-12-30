@@ -257,9 +257,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   and where Blender runs; `references/rendr.md` sends anyone who picks rendr's to subscribe, then hands over to
   `rendr guide animation`. Keep `animation-skill`'s own files out of `packages/cli/skill` and `skills`, which the free command ships. Dodo
   delivers it: one product (`DODO_SKILL_PRODUCT_ID`) with the zip as a Digital Files entitlement, emailed to the buyer.
-  Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
-  buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
-  entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Orders stay in Dodo: the webhook only
+  Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). To sell a changed
+  skill, keep the product and `DODO_SKILL_PRODUCT_ID`: make a new Digital Files entitlement with the new zip, under the same name
+  (`rendr-skills.zip`, which is how `skillAccess` finds it), and attach it to the product in place of the old one. Never remove a
+  file from an entitlement someone has bought: Dodo deletes it for past buyers too, whatever its guide says (seen on
+  2026-12-30), and it can't be put back. Orders stay in Dodo: the webhook only
   sends `skill bought` to PostHog (`skillSale`). The paywall, checkout action and `/product/3d-animation-skill/thanks`
   check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skill
   pages ask `/api/skill` which action to show. A standalone purchase keeps its download even after the buyer subscribes.

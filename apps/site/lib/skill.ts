@@ -11,8 +11,9 @@ import { SKILL_THANKS, type SkillAction } from "./skill-links.ts";
  * product with the zip attached (`pnpm skill:build`), so Dodo takes the payment, emails the buyer their download, lets
  * them fetch it again and takes the download away on a refund. Dodo keeps the orders; the webhook only counts each sale (skillSale).
  *
- * Buyers keep the version they bought, and plans get the updates (through the rendr command). Dodo always hands out an
- * entitlement's current file, so a new version is a new product, never a new file on the old one.
+ * Buyers keep the version they bought, and plans get the updates (through the rendr command). A new version is a new
+ * entitlement on the same product, with its zip under the same name. Removing a file from an entitlement takes it from the
+ * people who bought it too.
  */
 
 export type SkillAccess =
@@ -94,7 +95,7 @@ export async function skillCheckout(origin: string, buyer: { id: string; email: 
 
 /**
  * The sale in one of Dodo's verified webhooks: a one-time payment from a checkout made above, which names the buyer. The
- * product isn't checked, so a sale still counts after DODO_SKILL_PRODUCT_ID moves on to a new version of the skill.
+ * product isn't checked, so a sale still counts if DODO_SKILL_PRODUCT_ID ever changes.
  */
 export function skillSale(payload: unknown): { paymentId: string; userId: string; cents: number; currency: string } | undefined {
   const { type, data } = payload as { type?: unknown; data?: Partial<DodoPayments.Payment> };

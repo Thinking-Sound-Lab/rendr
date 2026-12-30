@@ -325,9 +325,12 @@ stay in step.
   - Codex runs through `codex app-server` on the user's `codex login`. Offer only models from `model/list`.
 - Anthropic's branding rules for Agent SDK products: call it "Claude" (never "Claude Code") and keep
   rendr's own look rather than imitating an Anthropic app.
-- News by email (new features, offers) goes out as a Resend broadcast with Resend's unsubscribe link, from thinkingsoundlab.com, never as
-  single sends, which ignore who has unsubscribed. Give Resend only email addresses, and add new accounts without touching anyone who
-  unsubscribed. Show the user the text and the number of people, and send only once they say so.
+- News by email (new features, offers) goes out through Resend, from support@thinkingsoundlab.com, as a broadcast with Resend's unsubscribe
+  link. Give Resend only email addresses, and add new accounts without touching anyone who unsubscribed. Broadcasts stop while the Resend
+  account, which rendr shares with older products, is over its plan's contact limit. The first news (2026-12-30) therefore went out as
+  single emails whose link writes to support@: Resend doesn't check single emails against who has unsubscribed, so before any news, leave
+  out everyone who asked there to stop, and mark them unsubscribed in Resend. Show the user the text and the number of people, and send
+  only once they say so.
 - Prices: each catalog machine has `onDemandUsdPerHour` (what AWS charges rendr) and `usdPerHour` (what the customer
   pays; every price a customer sees, and what the meter charges). A machine is charged for its whole life, boot and
   idle included. Top-ups are $10 to $1,000, through Dodo (merchant of record), with tax added at checkout.

@@ -281,7 +281,7 @@ def report(voice, fx, bed, air, out, talking):
     if db(q[j]) - db(v) < -34: print(f'WARN tune and air nearly stop at {j * .1:.1f} s: a listener hears that as a hole')
     if talking.any():
         edge = np.flatnonzero(np.diff(np.r_[1, talking.astype(int), 1])); gaps = sorted(((b - a) / SR, a / SR) for a, b in zip(edge[::2], edge[1::2]) if a > 0 and b < n - SR // 5)[::-1]
-        if gaps and gaps[0][0] > .36: print('WARN the voice pauses for', ', '.join(f'{g:.2f} s at {t:.1f} s' for g, t in gaps[:4] if g > .36) + ': voice.py tighten closes pauses')
+        if gaps and gaps[0][0] > .36: print('WARN the voice pauses for', ', '.join(f'{g:.2f} s at {t:.1f} s' for g, t in gaps[:4] if g > .36) + ': voice.py closes pauses')
         ef = envelope(fx, .05); on = talking & (ef > .002)
         if on.any(): print(f'effects stay {np.percentile(db_all(envelope(voice, .1)[on]) - db_all(ef[on]), 2):.1f} dB or more under the words')
 

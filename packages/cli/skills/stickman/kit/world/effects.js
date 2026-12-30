@@ -132,7 +132,7 @@ export class Mist {
 }
 /** What can't be seen inside a gate: a sheet of shadow. */
 export const shade = (w, h, col = '#0d0814') => new V.Mesh(new V.PlaneGeometry(w, h), new V.MeshBasicMaterial({ color: col, fog: false, side: V.DoubleSide }))
-/** Coins thrown up into the lens. from(i): where each leaves; to(): the lens. like: a Pour, whose coins these are. */
+/** Coins thrown up into the lens. from: [x, y, z] where they leave; to: [x, y, z] of the lens. like: a Pour, whose coins these are. */
 export class Fling {
   constructor(like, { n = 90, t, from, to, last = 0.34 }) {
     const r = seeded(41); Object.assign(this, { t }); const g = like.mesh.geometry; this.mesh = new V.InstancedMesh(g, like.mesh.material, n); this.mesh.frustumCulled = false; const ink = new V.InstancedMesh(smooth(g), inkMaterial(0.016), n); ink.instanceMatrix = this.mesh.instanceMatrix; ink.frustumCulled = false; this.mesh.add(ink)

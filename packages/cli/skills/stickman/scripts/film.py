@@ -60,7 +60,7 @@ class Session:
 
     def __init__(self, folder, job, frames=(), on_frame=None):
         self.folder, self.job, self.frames, self.on_frame = pathlib.Path(folder), job, list(frames), on_frame
-        self.events, self.about = queue.Queue(), None
+        self.events, self.about, self.served = queue.Queue(), None, set()
 
     def file_of(self, path):
         """The file behind an address: the kit, the fonts or the film's folder, and nothing outside them."""
@@ -90,7 +90,7 @@ class Session:
                 if path == '/job': return self.answer(200, json.dumps(me.job).encode(), 'application/json')
                 if path == '/frames': return self.answer(200, json.dumps(me.pick()).encode(), 'application/json')
                 f = me.file_of(path)
-                if f: return self.answer(200, f.read_bytes(), TYPES.get(f.suffix.lower(), 'application/octet-stream'))
+                if f: me.served.add(f); return self.answer(200, f.read_bytes(), TYPES.get(f.suffix.lower(), 'application/octet-stream'))
                 if path != '/favicon.ico': me.events.put(('log', f'{path} is not there'))
                 self.answer(404)
 
@@ -174,7 +174,7 @@ def look(a):
     def pick(about):
         fps, n = about['fps'], about['frames']; at = [float(x) for x in a.seconds]
         if a.scene: s = scene_of(about, a.scene); at += [s['start'] + (s['end'] - s['start']) * (i + .5) / a.count for i in range(a.count)]
-        if a.joins: at += [s['start'] + d for s in about['scenes'][1:] for d in (-.4, -.15, 0, .15, .4)]
+        if a.joins: at += [s['start'] + d for s in about['scenes'][1:] if not s.get('on') for d in (-.4, -.15, 0, .15, .4)]
         if a.cuts: at += [c['t'] + d for c in about['cuts'] for d in (-.4, -.12, 0, .12, .5)]
         return [min(n - 1, max(0, round(x * fps))) for x in at or [n / fps * (i + .5) / 10 for i in range(10)]]
 
@@ -207,11 +207,14 @@ def speeds(a):
         print(f"{len(cuts)} cuts, the first at {cuts[0]:.1f} s; shots of " + ', '.join(f'{x:.1f}' for x in long) + ' s (the references: the opening 3-12 s, then 3-4 s on average)')
 
 
-def fingerprint(folder, options):
+def fingerprint(folder, options, served=()):
+    """Changes when the film would look different: with its code, its numbers, or a picture or font it has asked for."""
     h = hashlib.sha256(json.dumps(options, sort_keys=True).encode())
     for root in (SKILL / 'kit', folder):
         for f in sorted(root.rglob('*')):
             if f.is_file() and f.suffix in ('.js', '.json', '.mjs') and 'build' not in f.relative_to(root).parts and 'node_modules' not in f.parts: h.update(str(f.relative_to(root)).encode()); h.update(f.read_bytes())
+    for f in sorted(served):
+        if f.suffix.lower() not in ('.js', '.json', '.mjs') and f.is_file(): h.update(f.name.encode()); h.update(f.read_bytes())
     return h.hexdigest()
 
 
@@ -223,28 +226,28 @@ def encode(frames, fps, out):
 
 def draw(a):
     small = a.command == 'draft'; folder, film = split(a.film); ff()
-    options = dict(film=film, scale=.5 if small else 1, samples=a.samples or (8 if small else None)); mark = fingerprint(folder, options)
+    options = dict(film=film, scale=.5 if small else 1, samples=a.samples or (8 if small else None))
     store = folder / 'build' / ('draft-frames' if small else 'frames'); store.mkdir(parents=True, exist_ok=True); note = store / 'drawn-from.json'
     known = json.loads(note.read_text()) if note.exists() else {}; old = known.get('mark'); part = a.scene or a.start is not None or a.stop is not None
     began, todo, done = time.time(), [], []
 
     def pick(about):
-        n, fps = about['frames'], about['fps']; want = range(n)
+        mark = fingerprint(folder, options, list(s.served)); n, fps = about['frames'], about['fps']; want = range(n)
         if part:
             lo, hi = (0 if a.start is None else a.start), (n / fps if a.stop is None else a.stop)
             if a.scene: q = scene_of(about, a.scene); lo, hi = q['start'] - .5, q['end'] + .5  # the trips into it and out of it, too
             want = range(max(0, round(lo * fps)), min(n, round(hi * fps)))
-        elif old != mark:
+        elif old != mark or a.again:
             for f in store.glob('*.jpg'): f.unlink()
         for f in store.glob('*.jpg'):
             if int(f.stem) >= n: f.unlink()
         # Drawing a part again after a change: those frames go first, so that stopping and going on works the same way. The rest is kept, and noted as drawn before the change, so that the next part is drawn again too.
-        kept = ({int(f.stem) for f in store.glob('*.jpg')} if old != mark else set(known.get('older', []))) if part or old == mark else set()
+        kept = ({int(f.stem) for f in store.glob('*.jpg')} if old != mark else set(known.get('older', []))) if part or old == mark and not a.again else set()
         if part:
-            for i in kept & set(want): (store / f'{i:06d}.jpg').unlink(missing_ok=True)
+            for i in set(want) if a.again else kept & set(want): (store / f'{i:06d}.jpg').unlink(missing_ok=True)
             kept -= set(want)
         note.write_text(json.dumps(dict(mark=mark, older=sorted(kept))))
-        todo[:] = [i for i in range(n) if not (store / f'{i:06d}.jpg').exists()] if not part else [i for i in want if a.again or not (store / f'{i:06d}.jpg').exists()]
+        todo[:] = [i for i in want if not (store / f'{i:06d}.jpg').exists()]
         print(f'{n} frames, {n - len(todo)} are there already' if len(todo) < n else f'{n} frames', file=sys.stderr); return todo
 
     def save(i, jpg):
@@ -253,7 +256,7 @@ def draw(a):
 
     s = Session(folder, dict(kind='frames', **options), on_frame=save); s.pick = lambda: pick(s.about)
     try: s.run(seconds=a.seconds)
-    except Stop: print(f'{len(done)} frames drawn, {len(todo) - len(done)} to go: run the same command again', file=sys.stderr); sys.exit(3)
+    except Stop: print(f'{len(done)} frames drawn, {len(todo) - len(done)} to go: run the same command again' + (', without --again' if a.again else ''), file=sys.stderr); sys.exit(3)
     n, fps = s.about['frames'], s.about['fps']; missing = [i for i in range(n) if not (store / f'{i:06d}.jpg').exists()]
     if missing: print(f'this part is drawn. {len(missing)} of {n} frames were never drawn: run it without --scene, --from and --to', file=sys.stderr); return
     out = out_of(a, folder, 'draft.mp4' if small else 'film-silent.mp4'); encode(store, fps, out); print(f'{out}  {n / fps:.2f} s, {len(done)} frames drawn in {(time.time() - began) / 60:.1f} min')
@@ -266,7 +269,7 @@ def main():
     q = sub.add_parser('still'); q.add_argument('film'); q.add_argument('second', type=float); q.add_argument('--captions', action='store_true'); q.add_argument('--samples', type=int, default=48); q.add_argument('--out'); q.set_defaults(run=still)
     q = sub.add_parser('speeds'); q.add_argument('film'); q.set_defaults(run=speeds)
     for name in ('draft', 'render'):
-        q = sub.add_parser(name); q.add_argument('film'); q.add_argument('--scene'); q.add_argument('--from', dest='start', type=float); q.add_argument('--to', dest='stop', type=float); q.add_argument('--again', action='store_true', help='draw this part again even if nothing changed'); q.add_argument('--samples', type=int); q.add_argument('--seconds', type=float); q.add_argument('--out'); q.set_defaults(run=draw)
+        q = sub.add_parser(name); q.add_argument('film'); q.add_argument('--scene'); q.add_argument('--from', dest='start', type=float); q.add_argument('--to', dest='stop', type=float); q.add_argument('--again', action='store_true', help='draw it again even if nothing changed'); q.add_argument('--samples', type=int); q.add_argument('--seconds', type=float); q.add_argument('--out'); q.set_defaults(run=draw)
     a = p.parse_args(); a.run(a)
 
 

@@ -46,7 +46,7 @@ const DRIFT = [{ from: [-3, 1.03], to: [3, 0.97] }, { from: [3, 0.98], to: [-3, 
 
 const objectOf = (o) => (o.isObject3D ? o : o.group || o.mesh)
 const listOf = (x) => (x == null ? [] : Array.isArray(x) ? x.flatMap(listOf) : [x])
-const freeAll = (o) => o.traverse((q) => { q.geometry?.dispose(); for (const m of listOf(q.material)) { m.map?.dispose(); m.dispose() } })
+const freeAll = (o) => o.traverse((q) => { q.geometry?.dispose(); for (const m of listOf(q.material)) { m.map?.dispose(); m.dispose() } if (q.isInstancedMesh) q.dispose() })
 
 /** What a mood entry is at second t: a name, a mood, a function of time, or [[second, mood, seconds it takes], ...]. */
 const moodAt = (m, t) => {
@@ -138,7 +138,7 @@ class Part {
     this.cuts = []; this.seen = () => [0]; this.mood = () => def.mood
     if (typeof keys === 'function') { this.cam = keys; return }
     if (!Array.isArray(keys)) keys = [keys]
-    if (keys.length === 1) keys = [keys[0], keys[0]]
+    if (keys.length === 1) keys = [{ ...keys[0], t: start }, { ...keys[0], t: end, cut: undefined }] // one key: it stays there
     const a = start - 0.2, b = end + 0.2 // it is on its way before it is seen and after
     keys = keys.map((k, j) => ({ ...k, t: k.t ?? a + ((b - a) * j) / (keys.length - 1) }))
     const { at, seen, cuts, mood } = shots(keys, def.round ? circle : glide, { hand: def.hand ?? 1 })
@@ -201,9 +201,9 @@ export function take(base, pieces) {
  *  timing: scenes.json, from scripts/scenes.py. words: words.fixed.json. scenes: { id: what is in it }. A scene that is another scene's id goes on in the same flight.
  *  samples: pictures averaged in a frame. captions: false, or your own [[text, second], ...]. */
 export function film({ timing, words = [], scenes, samples = 28, shutter = 0.42, captions: caps, caption = {}, size = [1080, 1920], look = {} }) {
-  const fps = timing.fps || 30, parts = [], T = timing.scenes
+  const fps = timing.fps || 30, parts = [], T = timing.scenes, names = [] // names: every scene of the timing, also the ones that go on in another one's flight
   for (const s of T) {
-    const def = scenes[s.id], last = parts.at(-1)
+    const def = scenes[s.id], last = parts.at(-1); names.push({ id: s.id, start: s.start, end: s.end, missing: def == null, on: typeof def === 'string' })
     if (def == null) { parts.push({ id: s.id, start: s.start, end: s.end, missing: true }); continue }
     if (typeof def === 'string') { if (!last || last.id !== def) throw new Error(`scene "${s.id}" goes on from "${def}", but "${last?.id}" is before it`); last.end = s.end; continue }
     parts.push({ id: s.id, start: s.start, end: s.end, def })
@@ -254,12 +254,15 @@ export function film({ timing, words = [], scenes, samples = 28, shutter = 0.42,
   const lay = (part, t, n, k) => { const [a, b, u] = part ? part.seen(t) : [0]; const put = (shot, q) => { const cv2 = shoot(part, t, n, shot); c.globalAlpha = q; c.drawImage(cv2, 0, 0); c.globalAlpha = 1 }; if (b == null || k < 1) put(b != null && u > 0.5 ? b : a, k); else { put(a, 1); put(b, u) } }
   let empty
   const blank = () => { empty ??= document.createElement('canvas'); empty.width = picture.W; empty.height = picture.H; const e = empty.getContext('2d'); e.fillStyle = '#5b5f78'; e.fillRect(0, 0, picture.W, picture.H); return empty }
-  /** Lets go of scenes that are long over, so that a film of twenty scenes fits in the graphics card. */
-  const tidy = (seen) => { for (const p of live) if (p !== shown && !seen.some((i) => abs(i - p.i) < 2)) { p.close(); live.delete(p) } }
+  /** Lets go of scenes that are long over, and of places no later scene plays in, so that a film of twenty scenes fits in the graphics card. A place that is needed again after all is built again. */
+  const tidy = (seen) => {
+    for (const p of live) if (p !== shown && !seen.some((i) => abs(i - p.i) < 2)) { p.close(); live.delete(p) }
+    for (const [f, made] of sets) if (!known.some((p) => p?.def.set === f && (live.has(p) || p.i > seen.at(-1)))) { for (const o of made.all) { const g = objectOf(o); if (g) freeAll(g) } sets.delete(f) }
+  }
 
   return {
     fps, frames: timing.frames ?? round(parts.at(-1).end * fps), size, list, journey,
-    scenes: parts.map((p) => ({ id: p.id, start: p.start, end: p.end, missing: !!p.missing })),
+    scenes: names,
     /** Where the picture changes inside a scene, and for how many frames both are seen. */
     cuts: known.flatMap((p) => p?.cuts || []),
     /** Gets the picture ready. scale 0.5: a draft at half the size. */

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -40,7 +41,10 @@ test("the skill names every script and guide it has, and keeps nobody's own fold
   for (const folder of ["scripts", "references"]) {
     for (const file of readdirSync(join(skill, folder)).filter((name) => /\.(py|md)$/.test(name))) {
       assert.ok(guide.includes(`${folder}/${file}`), file);
-      assert.ok(!readFileSync(join(skill, folder, file), "utf8").includes(homedir()), file);
+      const text = readFileSync(join(skill, folder, file), "utf8");
+      assert.ok(!text.includes(homedir()), file);
+      // One way to find FFmpeg, so that a computer that can draw a film can also check it.
+      assert.equal(text.includes("which('ffmpeg')"), file === "film.py", file);
     }
   }
 });
@@ -111,6 +115,21 @@ test("a camera key with `cut` begins a new shot, seen together with the old one 
   assert.deepEqual(flown.at(-1), [2, 0]); // a film without cuts flies as before
 });
 
+test("a scene that goes on in another one's flight keeps its own name, and one camera key is enough", async (t) => {
+  // The page's import map, for Node: where the kit finds three.js.
+  const vendor = (file: string) => pathToFileURL(join(skill, "kit/vendor", file)).href;
+  const hooks = registerHooks({ resolve: (name, context, next) => name === "three" ? next(vendor("three.module.js"), context) : name.startsWith("three/addons/") ? next(vendor(name.split("/").at(-1)!), context) : next(name, context) });
+  t.after(() => hooks.deregister());
+  const { film, view } = await load("stage.js");
+  const timing = { fps: 30, scenes: [{ id: "hook", start: 0, end: 2 }, { id: "guards", start: 2, end: 5 }, { id: "end", start: 5, end: 7 }, { id: "later", start: 7, end: 8 }] };
+  for (const more of [{}, { t: 5.5 }, { t: 5.5, cut: 5 }]) {
+    const made = film({ timing, scenes: { hook: { camera: [view([0, 1, 0], 8, 0, 5), view([0, 1, 0], 6, 20, 5)] }, guards: "hook", end: { camera: { ...view([0, 1, 0], 8, 0, 5), ...more } } } });
+    assert.deepEqual(made.scenes.map((s: any) => [s.id, s.start, s.end, s.on, s.missing]), [["hook", 0, 2, false, false], ["guards", 2, 5, true, false], ["end", 5, 7, false, false], ["later", 7, 8, false, true]]);
+    assert.ok(made.speeds().every((v: number) => Number.isFinite(v)));
+    assert.deepEqual(made.cuts, []);
+  }
+});
+
 test("the guide to the kit names everything a film can use", async () => {
   const text = guide();
   const [{ MOVES }, { FACES }, { HATS }, props] = await Promise.all(["moves.js", "stick.js", "people.js", "props.js"].map(load)) as [any, any, any, any];
@@ -174,21 +193,23 @@ test("after a change every part asked for is drawn again, and the rest of the fi
 import sys, types; sys.path.insert(0, sys.argv[1])
 import pathlib, film
 class Drawing:                                                          # a film of 90 frames, drawn without a browser
-    def __init__(self, folder, job, on_frame=None): self.about, self.save = dict(frames=90, fps=30, scenes=[]), on_frame
+    def __init__(self, folder, job, on_frame=None): self.about, self.save, self.served = dict(frames=90, fps=30, scenes=[]), on_frame, {folder / 'film.js', folder / 'wall.png'}
     def run(self, seconds=None):
         L = list(self.pick()); print(len(L), end=' ')
         for i in L: self.save(i, b'x')
 film.Session, film.encode, film.ff = Drawing, lambda *a: None, lambda: 'ffmpeg'
 root = pathlib.Path(sys.argv[2])
-def render(start=None, stop=None): film.draw(types.SimpleNamespace(command='render', film=str(root / 'film.js'), samples=None, scene=None, start=start, stop=stop, again=False, seconds=None, out=None))
+def render(start=None, stop=None, again=False): film.draw(types.SimpleNamespace(command='render', film=str(root / 'film.js'), samples=None, scene=None, start=start, stop=stop, again=again, seconds=None, out=None))
 sys.stderr = open(sys.argv[2] + '/log', 'w'); out = sys.stdout
 class Counts:                                                            # only the counts, not where the film is
     def write(self, s): out.write(s if s.strip().isdigit() or s == ' ' else '')
     def flush(self): out.flush()
 sys.stdout = Counts()
-render(); (root / 'film.js').write_text('// two'); render(1, 2); render(2, 3); render(1, 2); render(); (root / 'film.js').write_text('// three'); render()
+(root / 'wall.png').write_bytes(b'stone'); (root / 'cover.jpg').write_bytes(b'one'); render(); (root / 'film.js').write_text('// two'); render(1, 2); render(2, 3); render(1, 2); render(); (root / 'film.js').write_text('// three'); render()
+(root / 'cover.jpg').write_bytes(b'two'); render(); (root / 'wall.png').write_bytes(b'wood'); render()          # a picture the film doesn't use, and one it does
+render(1, 2, again=True); render(again=True)
 `, scripts, root], env);
-  assert.equal(drawn.stdout.trim().replace(/ +/g, " "), "90 30 30 0 0 90", drawn.stderr);
+  assert.equal(drawn.stdout.trim().replace(/ +/g, " "), "90 30 30 0 0 90 0 90 30 90", drawn.stderr);
 });
 
 test("long pauses in a recording are closed, and its words stay on their sounds", { skip: skipSound }, () => {
@@ -206,6 +227,18 @@ for i, w in enumerate(words):                                          # every w
 print(gaps, cut, round(float(words[0]['start']), 2), round(float(len(out) / SR - words[-1]['end']), 1), bool(V.even(out, words).max() <= .71))
 `, scripts]);
   assert.equal(result.stdout.trim(), "[0.09, 0.28, 0.5] 2 0.05 0.3 True", result.stderr);
+});
+
+test("a recording is never written over by the voice made from it", { skip: skipSound }, (t) => {
+  const { root } = computer(t, PLAN);
+  for (const [recording, words] of [["voice.wav", "raw.json"], ["mine.wav", "words.json"]] as const) {
+    writeFileSync(join(root, recording), "a recording"); writeFileSync(join(root, words), "[]");
+    const result = spawnSync("python3", ["-B", join(scripts, "voice.py"), recording, words, "--out", "."], { encoding: "utf8", cwd: root });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /would be written over: choose another folder/);
+    assert.deepEqual([readFileSync(join(root, recording), "utf8"), readFileSync(join(root, words), "utf8")], ["a recording", "[]"]);
+    for (const file of [recording, words]) rmSync(join(root, file));
+  }
 });
 
 test("the mix never goes silent, keeps effects under the words and refuses what it doesn't know", { skip: skipSound }, () => {

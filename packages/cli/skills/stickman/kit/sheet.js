@@ -57,11 +57,11 @@ export function wardrobe(ch) {
 }
 
 /** Pictures of a film side by side, each with its frame and second. */
-export function contact(film, frames, { cols, wide, samples = 8 } = {}) {
+export function contact(film, frames, { cols, wide, samples = 8, text = true } = {}) {
   cols ??= min(frames.length, frames.length > 12 ? 8 : 5); wide ??= frames.length <= 3 ? 540 : frames.length <= 10 ? 432 : 300
   const rows = ceil(frames.length / cols); let cv, c, h
   frames.forEach((f, i) => {
-    const p = film.draw(f, { samples }); h ??= round((wide * p.height) / p.width)
+    const p = film.draw(f, { samples, text }); h ??= round((wide * p.height) / p.width)
     if (!cv) [cv, c] = paper(cols * wide, rows * h, '#222')
     const x = (i % cols) * wide, y = floor(i / cols) * h; c.drawImage(p, x, y, wide, h); c.lineWidth = 5; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.font = '20px Franklin'; c.textAlign = 'left'; const s = `${(f / film.fps).toFixed(2)} s`; c.strokeText(s, x + 10, y + 28); c.fillStyle = '#fff'; c.fillText(s, x + 10, y + 28)
   })

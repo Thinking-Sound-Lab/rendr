@@ -84,6 +84,8 @@ def even(y, W):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('recording'); p.add_argument('words'); p.add_argument('--out', required=True); p.add_argument('--pause', type=float, default=.28); p.add_argument('--speed', type=float, default=1.); p.add_argument('--hold', default=''); a = p.parse_args()
     if not .9 <= a.speed <= 1.25: sys.exit('--speed: between .9 and 1.25. For more than that, ask for a faster reading')
+    for given, made in ((a.recording, 'voice.wav'), (a.words, 'words.json')):          # never over what the user gave: a recording can't be made again
+        if os.path.realpath(given) == os.path.realpath(f'{a.out}/{made}') or os.path.exists(f'{a.out}/{made}') and os.path.exists(given) and os.path.samefile(given, f'{a.out}/{made}'): sys.exit(f'{given} would be written over: choose another folder for --out')
     y = read(a.recording, a.speed); W = [dict(w, start=w['start'] / a.speed, end=w['end'] / a.speed) for w in load_words(a.words)]
     if not W or W[-1]['start'] > len(y) / SR: sys.exit(f'{a.words} does not belong to {a.recording}: its words run past the end')
     W = on_sound(W, y); was = max([q['start'] - p['end'] for p, q in zip(W, W[1:])] or [0]); y, W, cut = tighten(W, y, a.pause, holds(a.hold, W)); y = even(y, W); os.makedirs(a.out, exist_ok=True)

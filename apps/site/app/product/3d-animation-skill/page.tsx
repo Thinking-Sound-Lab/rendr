@@ -20,7 +20,7 @@ const included = [
   ["A director’s workflow", "Script, storyboard, art, animation, sound and edit, in order. Your agent shows you the script and previews before it renders."],
   ["Craft guides", "How to open a story, frame a shot, time a movement, source props, build people and mix sound, written for an agent to follow."],
   ["A Shorts script library", "Notes on what makes popular story and explainer Shorts work, so your agent has more to go on than a blank page."],
-  ["A story Short format", "With stickman, one strange act and its hidden reason, told in about a minute by flat ink-drawn people in a lit 3D world. It comes with the character kit, scene timer and checks."],
+  ["A story Short format", "With stickman, one strange act and its hidden reason, told in about a minute by flat ink-drawn people in a lit 3D world. It draws in your browser, without Blender, and comes with a kit of people, moves, props and places."],
   ["Blender and video scripts", "Tools that build and render the scene, make camera moves, time your voice recording to the picture and check the final file."],
 ] as const;
 
@@ -45,7 +45,7 @@ const questions = [
   { q: "I have a Rendr plan. Should I buy this?", a: "No. Your plan already includes both skills, with your own Blender and voice as options, and their updates." },
   { q: "Which AI agents does it work with?", a: "Claude and Codex, and other agents that load SKILL.md files. To build on your computer, the agent must be able to run commands there, as Claude does in a terminal or its desktop app, and as Codex does. You bring your own account." },
   { q: "Does it work with ChatGPT?", a: "Yes, through Codex, which you can sign in to with your ChatGPT account. A chat in the browser can’t open Blender on your computer." },
-  { q: "What do I need on my computer?", a: "Blender, Python 3 and FFmpeg. All three are free. The stickman skill needs Blender 5 or newer and a few free Python packages. Your agent checks for them before it starts and asks before it installs anything." },
+  { q: "What do I need on my computer?", a: "Blender, Python 3 and FFmpeg. All three are free. The stickman skill doesn’t need Blender: it uses Chrome, Edge, Brave or Chromium and a few free Python packages. Your agent checks for them before it starts and asks before it installs anything." },
   { q: "Do I need to know Blender?", a: "No. Your agent writes the Blender scripts and runs them. It helps to look closely at the previews and say what you’d change." },
   { q: "How long does a video take to render?", a: "It depends on the scene and your graphics card, from minutes to many hours. Your agent times one frame and tells you before the full render. Start with 10 to 15 seconds." },
   { q: "How do I get the file?", a: "Sign in with the Google account you used to buy the skill. Choose Download your skill to get both skills in one ZIP. You can also open the customer portal from your Dodo Payments receipt." },

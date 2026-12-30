@@ -4,15 +4,11 @@
   check_video.py final.mp4 [--words words.json] [--scenes scenes.json] [--json out.json]
 Prints size, length, picture (brightness, colour, movement, hard cuts, black or frozen frames), captions, loudness, and the seconds
 kept after the last word. The ranges in references/profile.json came from this same script run on the five references."""
-import argparse, json, os, re, subprocess, sys, shutil
+import argparse, json, os, re, subprocess, sys
 import numpy as np, cv2
 HERE = os.path.dirname(os.path.abspath(__file__)); PF = os.path.join(HERE, '..', 'references', 'profile.json')
-
-
-def ff():
-    for p in (os.environ.get('FFMPEG'), '.venv/bin/ffmpeg', shutil.which('ffmpeg')):
-        if p and os.path.exists(p): return p
-    sys.exit('ffmpeg not found: set FFMPEG=/path/to/ffmpeg')
+sys.path.insert(0, HERE)
+from film import ff
 
 
 def measure(v, words=None):

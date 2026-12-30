@@ -17,10 +17,11 @@ test("the zip rendr sells holds both skills in folders agents can load, and its 
   execFileSync("unzip", ["-q", zip, "-d", root]);
   const files = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).trim().split("\n");
   assert.ok(files.every(file => file.startsWith(`${BUNDLE_NAME}/`)));
-  assert.ok(!files.some(file => /__pycache__|\.DS_Store/.test(file)));
+  assert.ok(!files.some(file => /__pycache__|\.DS_Store|example\/build/.test(file)));
   for (const file of [
     "README.md", `${SKILL_NAME}/references/rendr.md`, `${SKILL_NAME}/scripts/local-blender.py`, `${SKILL_NAME}/scripts/align-voice.py`,
-    "stickman/references/own-computer.md", "stickman/scripts/cutout_kit.py", "stickman/fonts/LibreFranklin-Black.ttf",
+    "stickman/references/own-computer.md", "stickman/scripts/film.py", "stickman/kit/index.js", "stickman/kit/vendor/three-LICENSE.txt",
+    "stickman/example/film.js", "stickman/fonts/LibreFranklin-Black.ttf",
   ]) assert.ok(files.includes(`${BUNDLE_NAME}/${file}`), file);
 
   // Claude takes names of 64 characters and descriptions of 1,024 at most, and the folder must have the skill's name.

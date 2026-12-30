@@ -228,10 +228,15 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   recording is timed on their computer (`scripts/align-voice.py`). Their own Blender runs each step as a project machine
   would: fresh, headless, with factory settings and scripts off (`scripts/local-blender.py`,
   `references/local-blender.md`). The skill's Blender scripts run on both, so they must work on a user's older Blender
-  as well as the cloud's. `skills/stickman` (`/stickman`) makes one format of story Short. Its scripts call the rendr
-  command for the voice, music and final render, priced from `whoami --json` in the account's own units;
-  `references/own-computer.md` covers people who use their own. It works on the user's files, so the remote MCP server doesn't
-  offer it. A new skill goes in `scripts/link.ts`, `scripts/install.sh` and the desktop app's toolbox. `pnpm cli:link`
+  as well as the cloud's. `skills/stickman` (`/stickman`) makes one format of story Short, without Blender or a cloud GPU: its
+  `kit/` (three.js, vendored in `kit/vendor`, and people, moves, props, places, light and camera built on it) draws the film
+  in the browser already on the user's computer. `scripts/film.py` serves the kit and the film's folder on 127.0.0.1, opens
+  that browser headless with an empty profile and collects the frames; it uses only Python's own library.
+  `scripts/sound.py` composes a tune and mixes. Its scripts call the rendr command for the voice and music, priced from
+  `whoami --json` in the account's own units; `references/own-computer.md` covers people who use their own. `example/` is a film
+  to copy from; what it makes goes to `example/build/`, which is ignored by git and left out of every build. CI has no
+  graphics card, so after changing the kit, draw the example and look at it (`film.py draft`, `film.py sheet`).
+  The skill works on the user's files, so the remote MCP server doesn't offer it. A new skill goes in `scripts/link.ts`, `scripts/install.sh` and the desktop app's toolbox. `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skills into Claude Code and Codex.
   Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
   2 wrong usage. Waits stop at 90 s, before agents' shell tools give up; longer work takes `--no-wait`.
@@ -252,9 +257,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   and where Blender runs; `references/rendr.md` sends anyone who picks rendr's to subscribe, then hands over to
   `rendr guide animation`. Keep `animation-skill`'s own files out of `packages/cli/skill` and `skills`, which the free command ships. Dodo
   delivers it: one product (`DODO_SKILL_PRODUCT_ID`) with the zip as a Digital Files entitlement, emailed to the buyer.
-  Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). Dodo hands past
-  buyers an entitlement's current file, so never replace it: sell a changed skill as a new Dodo product with its own
-  entitlement, and point `DODO_SKILL_PRODUCT_ID` at it. Orders stay in Dodo: the webhook only
+  Buyers get no updates, and subscribers do (the rendr command's own skills, through `rendr update`). To sell a changed
+  skill, keep the product and `DODO_SKILL_PRODUCT_ID`: make a new Digital Files entitlement with the new zip, under the same name
+  (`rendr-skills.zip`, which is how `skillAccess` finds it), and attach it to the product in place of the old one. Never remove a
+  file from an entitlement someone has bought: Dodo deletes it for past buyers too, whatever its guide says (seen on
+  2026-12-30), and it can't be put back. Orders stay in Dodo: the webhook only
   sends `skill bought` to PostHog (`skillSale`). The paywall, checkout action and `/product/3d-animation-skill/thanks`
   check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skill
   pages ask `/api/skill` which action to show. A standalone purchase keeps its download even after the buyer subscribes.

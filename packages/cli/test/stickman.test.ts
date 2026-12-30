@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 
 const skill = join(import.meta.dirname, "../skills/stickman");
 const scripts = join(skill, "scripts");
+const example = join(skill, "example");
 const python = (args: string[], env: NodeJS.ProcessEnv = {}) =>
   spawnSync("python3", ["-B", ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 const skip = python(["--version"]).status !== 0 ? "Python 3 unavailable" : false;
+const skipSound = python(["-c", "import numpy"]).status !== 0 ? "numpy unavailable" : false;
 
 const PLAN = {
-  balanceMicros: 0, subscription: { credits: 400, creditsPerHour: { "g6.xlarge": 60 } },
+  balanceMicros: 0, subscription: { credits: 400 },
   audioRates: { unit: "credits", narrationPer600Characters: 5, effectPer5Seconds: 1, musicPer30Seconds: 6 },
 };
 const PREPAID = {
@@ -20,15 +24,15 @@ const PREPAID = {
   audioRates: { unit: "USD", narrationPer600Characters: 0.1, effectPer5Seconds: 0.02, musicPer30Seconds: 0.12 },
 };
 
-/** A folder with a stand-in `rendr` that answers only `whoami --json`, and empty stand-ins for the video packages. */
+/** A folder with a stand-in `rendr` that answers only `whoami --json`, and empty stand-ins for the sound packages. */
 function computer(t: TestContext, me: unknown): { root: string; env: NodeJS.ProcessEnv } {
   const root = mkdtempSync(join(tmpdir(), "rendr-stickman-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, "bin"), packages = join(root, "packages");
-  for (const folder of [bin, packages, join(packages, "PIL")]) mkdirSync(folder);
+  for (const folder of [bin, packages]) mkdirSync(folder);
   writeFileSync(join(root, "me.json"), JSON.stringify(me));
   writeFileSync(join(bin, "rendr"), `#!/bin/sh\n[ "$*" = "whoami --json" ] && exec cat '${join(root, "me.json")}'\necho "unexpected: $*" >&2\nexit 1\n`, { mode: 0o755 });
-  for (const name of ["cv2", "numpy", "soundfile", "librosa", "PIL/Image", "PIL/ImageDraw", "PIL/ImageFont", "PIL/__init__"]) writeFileSync(join(packages, `${name}.py`), "");
+  for (const name of ["numpy", "soundfile", "librosa"]) writeFileSync(join(packages, `${name}.py`), "");
   return { root, env: { PATH: `${bin}${delimiter}${process.env.PATH}`, PYTHONPATH: packages } };
 }
 
@@ -37,7 +41,10 @@ test("the skill names every script and guide it has, and keeps nobody's own fold
   for (const folder of ["scripts", "references"]) {
     for (const file of readdirSync(join(skill, folder)).filter((name) => /\.(py|md)$/.test(name))) {
       assert.ok(guide.includes(`${folder}/${file}`), file);
-      assert.ok(!readFileSync(join(skill, folder, file), "utf8").includes(homedir()), file);
+      const text = readFileSync(join(skill, folder, file), "utf8");
+      assert.ok(!text.includes(homedir()), file);
+      // One way to find FFmpeg, so that a computer that can draw a film can also check it.
+      assert.equal(text.includes("which('ffmpeg')"), file === "film.py", file);
     }
   }
 });
@@ -45,24 +52,12 @@ test("the skill names every script and guide it has, and keeps nobody's own fold
 test("scenes are timed on the narration's words, in the script's spelling", { skip }, (t) => {
   const root = mkdtempSync(join(tmpdir(), "rendr-stickman-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const example = join(scripts, "example_data");
   cpSync(join(example, "words.json"), join(root, "words.json"));
   const timed = python([join(scripts, "scenes.py"), join(root, "words.json"), join(example, "plan.txt"), "--script", join(example, "script.txt"), "--out", join(root, "scenes.json")]);
   assert.equal(timed.status, 0, timed.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(root, "scenes.json"), "utf8")), JSON.parse(readFileSync(join(example, "scenes.json"), "utf8")));
   const checked = python([join(scripts, "check_script.py"), join(example, "script.txt"), "--lines"]);
   assert.equal(checked.status, 0, checked.stderr);
-});
-
-test("the cloud render is priced in what the account pays in, and nothing starts without --pay", { skip }, (t) => {
-  for (const [me, price] of [[PLAN, /7 credits to 8 credits .* Stops at 200 credits\. The account has 400 credits/], [PREPAID, /\$0\.16 to \$0\.19 .* Stops at \$5\.00\. The account has \$25\.00/]] as const) {
-    const { root, env } = computer(t, me);
-    const args = [join(scripts, "cloud_render.py"), join(scripts, "example_scene.py"), join(scripts, "example_data", "scenes.json"), join(root, "out")];
-    const plan = python(args, env);
-    assert.match(plan.stdout, price, plan.stderr);
-    assert.match(plan.stderr, /Nothing started/);
-    assert.match(python([...args, "--machine", "g9.huge"], env).stderr, /g9\.huge/);
-  }
 });
 
 test("the voice is priced in what the account pays in, and nothing is sent without --pay", { skip }, (t) => {
@@ -73,89 +68,9 @@ test("the voice is priced in what the account pays in, and nothing is sent witho
   }
 });
 
-/** A stand-in rendr with one project, kept in state.json: runs end as `plan` says, and frames appear when status asks. */
-const FAKE = String.raw`#!/usr/bin/env python3
-import json, os, sys
-root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); path = os.path.join(root, 'state.json')
-S = json.load(open(path)); q = [x for x in sys.argv[1:] if x != '--json']; S['calls'].append(q)
-opt = lambda k: q[q.index(k) + 1] if k in q else None
-def end(v, code=0):
-    json.dump(S, open(path, 'w'))
-    if v is not None: print(json.dumps(v))
-    sys.exit(code)
-def run(action, **more):
-    r = dict(runId='r%d' % len(S['runs']), projectId='p-20261225-000000-abcd', action=action, done=True, ok=True, **more); S['runs'].append(r); return r
-if q[0] == 'whoami': end(S['me'])
-if q[1] == 'init': end(run('init'))
-if q[1] == 'upload':
-    S['uploads'] += 1; end(dict(pending=['a.py'] if S['uploads'] < 3 else []))
-if q[1] == 'exec':
-    r = run('exec'); s = os.path.basename(opt('--script'))[:-3]; r.update(stdout='BUILT ' + s, done=False); S['runs'][-1] = dict(r, done=True); end(r)
-if q[1] == 'render':
-    a, b = map(int, opt('--frames').split('-')); stopped = S['stop_renders'] > 0; S['stop_renders'] -= 1
-    r = run('render', frames=[a, (a + b) // 2 if stopped else b])
-    if stopped: r.update(ok=False, failure='cancelled')
-    end(r)
-if q[1] == 'status':
-    r = next(x for x in S['runs'] if x['runId'] == opt('--run')) if opt('--run') else S['runs'][-1]
-    if opt('--out') and r.get('frames'):
-        os.makedirs(opt('--out'), exist_ok=True)
-        here = lambda f: os.path.join(opt('--out'), '%04d.jpg' % f)
-        left = [f for f in range(r['frames'][0], r['frames'][1] + 1) if not os.path.exists(here(f))]
-        for f in left[:10]: open(here(f), 'w').close()
-        # As rendr: a finished render isn't done until its frames are here, but a stopped one is.
-        r = dict(r, done=not r['ok'] or len(left) <= 10, render=dict(downloadsPending=len(left) > 10))
-    end(r, 0 if r['ok'] else 1)
-if q[1] == 'stop': end(dict(machines=['i-1']))
-end(None, 1)
-`;
-
-test("a cloud render finishes its upload, replaces a stopped run, keeps to its machine and always switches it off", { skip }, (t) => {
-  const { root, env } = computer(t, PLAN);
-  const state = join(root, "state.json"), out = join(root, "out");
-  writeFileSync(join(root, "bin", "rendr"), FAKE, { mode: 0o755 });
-  writeFileSync(join(root, "packages", "cv2.py"), "class _I:\n    shape = (1920, 1080, 3)\n    def mean(self): return 90\ndef imread(p): return _I()\n");
-  writeFileSync(state, JSON.stringify({ me: PLAN, calls: [], runs: [], uploads: 0, stop_renders: 1 }));
-  const calls = (name: string) => (JSON.parse(readFileSync(state, "utf8")).calls as string[][]).filter((call) => call[1] === name);
-  const render = (...more: string[]) => python([join(scripts, "cloud_render.py"), join(scripts, "example_scene.py"), join(scripts, "example_data", "scenes.json"), out, "--only", "laugh", ...more], env);
-
-  const first = render("--pay");
-  assert.equal(first.status, 1, first.stdout + first.stderr);
-  assert.match(first.stdout, /FAILED: cancelled[\s\S]*machine off[\s\S]*MISSING/);
-  assert.equal(calls("upload").length, 3, "the upload goes on until nothing is pending");
-  assert.equal(calls("exec").length, 1, "a slow build is waited for, not paid for again");
-
-  assert.equal(readdirSync(join(out, "raw", "laugh")).length, 28, "every frame it rendered is downloaded, a few a call");
-  for (const frame of ["0110", "0127"]) rmSync(join(out, "raw", "laugh", `${frame}.jpg`));
-
-  // A crash can leave the machine on: past the cap it goes off before anything else, downloads included.
-  const before = JSON.parse(readFileSync(state, "utf8")).calls.length;
-  assert.match(render("--pay", "--cap", "0").stdout, /CAP of 0 credits reached[\s\S]*machine off/);
-  const since = (JSON.parse(readFileSync(state, "utf8")).calls as string[][]).slice(before).map((call) => call[1] ?? call[0]);
-  assert.deepEqual(since.slice(0, 3), ["whoami", "stop", "status"]);
-
-  const second = render("--pay");
-  assert.equal(second.status, 0, second.stdout + second.stderr);
-  assert.deepEqual(calls("render").map((call) => call[call.indexOf("--frames") + 1]), ["100-154", "128-154"]);
-  for (const call of [...calls("init"), ...calls("exec"), ...calls("render")]) assert.equal(call[call.indexOf("--machine") + 1], "g6.xlarge");
-  assert.equal(calls("init").length, 1);
-  assert.equal(calls("stop").length, 3);
-
-  // Asking what a redo costs leaves the finished frames where assemble.py finds them.
-  const quote = render("--again");
-  assert.match(quote.stdout, /1 scenes, 55 frames/);
-  assert.equal(readdirSync(join(out, "film", "laugh")).length, 55);
-  assert.equal(readFileSync(join(out, "film", "laugh", "00154.png"), "utf8"), "");
-
-  // Nothing paid starts once the cap is reached, and the machine still goes off.
-  const capped = render("--again", "--pay", "--cap", "0");
-  assert.match(capped.stdout, /CAP of 0 credits reached[\s\S]*machine off/);
-  assert.equal(calls("render").length, 2);
-});
-
 test("music that couldn't be made or fitted is refused before anything is paid", { skip }, (t) => {
   const { root, env } = computer(t, PLAN);
-  const example = join(scripts, "example_data"), out = join(root, "out");
+  const out = join(root, "out");
   writeFileSync(join(root, "score.txt"), "Playful celesta.");
   const music = (...more: string[]) => python([join(scripts, "rendr_audio.py"), "music", join(root, "score.txt"), out, "--scenes", join(example, "scenes.json"), "--words", join(example, "words.fixed.json"), ...more], env);
   writeFileSync(join(root, "packages", "numpy.py"), "from math import ceil\n");
@@ -174,4 +89,180 @@ esac
   writeFileSync(join(root, "spoken.txt"), "He ran.");
   assert.match(python([join(scripts, "rendr_audio.py"), "voice", join(root, "spoken.txt"), out, "--pay"], env).stderr, /sent audio narration prod-1/);
   assert.equal(JSON.parse(readFileSync(join(out, "claim.json"), "utf8")).claim, "token-1");
+});
+
+const load = (file: string): Promise<Record<string, any>> => import(pathToFileURL(join(skill, "kit", file)).href);
+const guide = () => readFileSync(join(skill, "references", "kit.md"), "utf8");
+const names = (text: string, name: string) => new RegExp(`(?<![A-Za-z])${name}(?![A-Za-z])`).test(text);
+
+test("a camera key with `cut` begins a new shot, seen together with the old one for a few frames", async () => {
+  const { shots } = await load("world/shots.js");
+  const flown: any[] = [];
+  const fly = (keys: any[], options: any) => { flown.push([keys.length, options.on]); return (t: number) => `${keys[0].name}@${t}`; };
+  const keys = [{ t: 0, name: "a" }, { t: 5, name: "a2" }, { t: 5, name: "b", cut: 5, mood: "gold" }, { t: 8 }, { t: 8, name: "c", cut: 0 }, { t: 9 }];
+  const film = shots(keys, fly);
+  assert.deepEqual(flown, [[2, 0.3], [2, 0.3], [2, 0.3]]);
+  assert.deepEqual(film.cuts, [{ t: 5, melt: 5 }, { t: 8, melt: 0 }]);
+  const seen = Array.from({ length: 270 }, (_, i) => film.seen(i / 30));
+  assert.deepEqual(seen.flatMap((s, i) => (s.length > 1 ? [i] : [])), [148, 149, 150, 151, 152]); // five frames round second 5, none at 8
+  assert.deepEqual(seen[150], [0, 1, 0.5]);
+  assert.deepEqual([seen[239], seen[240]], [[1], [2]]);
+  assert.equal(film.at(5.02, 0), "a@5.02"); // the old shot flies on while it goes
+  assert.deepEqual([film.mood(0), film.mood(1), film.mood(2)], [undefined, "gold", "gold"]);
+  assert.throws(() => shots([{ t: 0 }, { t: 5 }, { t: 5, cut: 5 }], fly), /second one/);
+  assert.throws(() => shots([{ t: 0 }, { t: 5 }, { t: 5, cut: 5 }, { t: 2 }], fly), /a camera key at 2 s comes after one at 5 s .* said twice/);
+  shots([{ t: 0 }, { t: 5 }], fly);
+  assert.deepEqual(flown.at(-1), [2, 0]); // a film without cuts flies as before
+});
+
+test("a scene that goes on in another one's flight keeps its own name, and one camera key is enough", async (t) => {
+  // The page's import map, for Node: where the kit finds three.js.
+  const vendor = (file: string) => pathToFileURL(join(skill, "kit/vendor", file)).href;
+  const hooks = registerHooks({ resolve: (name, context, next) => name === "three" ? next(vendor("three.module.js"), context) : name.startsWith("three/addons/") ? next(vendor(name.split("/").at(-1)!), context) : next(name, context) });
+  t.after(() => hooks.deregister());
+  const { film, view } = await load("stage.js");
+  const timing = { fps: 30, scenes: [{ id: "hook", start: 0, end: 2 }, { id: "guards", start: 2, end: 5 }, { id: "end", start: 5, end: 7 }, { id: "later", start: 7, end: 8 }] };
+  for (const more of [{}, { t: 5.5 }, { t: 5.5, cut: 5 }]) {
+    const made = film({ timing, scenes: { hook: { camera: [view([0, 1, 0], 8, 0, 5), view([0, 1, 0], 6, 20, 5)] }, guards: "hook", end: { camera: { ...view([0, 1, 0], 8, 0, 5), ...more } } } });
+    assert.deepEqual(made.scenes.map((s: any) => [s.id, s.start, s.end, s.on, s.missing]), [["hook", 0, 2, false, false], ["guards", 2, 5, true, false], ["end", 5, 7, false, false], ["later", 7, 8, false, true]]);
+    assert.ok(made.speeds().every((v: number) => Number.isFinite(v)));
+    assert.deepEqual(made.cuts, []);
+  }
+});
+
+test("the guide to the kit names everything a film can use", async () => {
+  const text = guide();
+  const [{ MOVES }, { FACES }, { HATS }, props] = await Promise.all(["moves.js", "stick.js", "people.js", "props.js"].map(load)) as [any, any, any, any];
+  const things = Object.keys(props).filter((name) => typeof props[name] === "function");
+  // The rest needs a browser, so its names are read from the source.
+  const exported = (file: string) => [...readFileSync(join(skill, "kit", file), "utf8").matchAll(/^export (?:const|function|class) (\w+)/gm)].map((match) => match[1]!);
+  const moods = [...readFileSync(join(skill, "kit/world/mood.js"), "utf8").matchAll(/^ {2}(\w+): mood\(/gm)].map((match) => match[1]!);
+  assert.ok(moods.length > 5);
+  for (const name of [...Object.keys(MOVES), ...Object.keys(FACES), ...Object.keys(HATS), ...things, ...moods, ...exported("people.js").filter((name) => name !== "HATS"), ...exported("world/effects.js")]) {
+    assert.ok(names(text, name), `${name} is not in references/kit.md`);
+  }
+  // And what the guide's film imports is there.
+  const index = readFileSync(join(skill, "kit/index.js"), "utf8") + exported("world/build.js").join(" ") + exported("world/effects.js").join(" ") + things.join(" ");
+  for (const file of ["film.js", "people.js"]) {
+    for (const name of readFileSync(join(example, file), "utf8").match(/^import \{ (.+) \} from 'kit'/m)![1]!.split(", ")) assert.ok(names(index, name), `${file}: ${name}`);
+  }
+});
+
+test("everybody can do every move: the same height, no jumps and nothing that isn't a number", async () => {
+  const { MOVES, play } = await load("moves.js");
+  const { man, ruler, soldier, today, woman } = await load("people.js");
+  const { TALL } = await load("stick.js");
+  const numbers = (value: unknown): number[] => typeof value === "number" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(numbers) : [];
+  for (const who of [man(), woman(), ruler(), soldier(), today()]) {
+    assert.ok(Math.abs(who.legs + who.body.h + (who.headH ?? 0.94) - (who.sink ?? 0.12) - TALL) < 1e-6, who.name);
+    for (const [name, move] of Object.entries<any>(MOVES)) {
+      for (let t = 0; t <= move.dur; t += 1 / 30) assert.ok(numbers(move.f(t, who)).every(Number.isFinite), `${who.name}: ${name} at ${t}`);
+    }
+  }
+  // From one move into the next the hands travel; they never jump.
+  const who = man(), both = play([[0, "stand"], [1, "cheer"], [2, "point"]]);
+  let last = both.f(0.9, who).arms?.R?.to;
+  for (let t = 0.9; t < 2.5; t += 1 / 120) {
+    const to = both.f(t, who).arms?.R?.to;
+    if (last && to) assert.ok(Math.hypot(to[0] - last[0], to[1] - last[1]) < 0.4, `a jump at ${t.toFixed(2)}`);
+    last = to;
+  }
+});
+
+test("the film server gives out the kit and the film's folder, and nothing beside them", { skip }, (t) => {
+  const { root, env } = computer(t, PLAN);
+  mkdirSync(join(root, "film"));
+  writeFileSync(join(root, "film", "film.js"), "");
+  writeFileSync(join(root, "secret.txt"), "no");
+  const asked = python(["-c", `
+import sys; sys.path.insert(0, sys.argv[1])
+import film
+s = film.Session(sys.argv[2], {})
+for path in ('/film/film.js', '/kit/index.js', '/fonts/LibreFranklin-Black.ttf', '/film/../secret.txt', '/kit/../SKILL.md', '/film/', '/etc/passwd', '/scripts/film.py'): print(path, bool(s.file_of(path)))
+`, scripts, join(root, "film")], env);
+  assert.equal(asked.stdout, "/film/film.js True\n/kit/index.js True\n/fonts/LibreFranklin-Black.ttf True\n/film/../secret.txt False\n/kit/../SKILL.md False\n/film/ False\n/etc/passwd False\n/scripts/film.py False\n", asked.stderr);
+  const none = python([join(scripts, "film.py"), "look", join(example, "film.js"), "1"], { ...env, BROWSER_PATH: join(root, "none") });
+  assert.match(none.stderr, /BROWSER_PATH is .*none, which is not there/);
+  assert.match(python([join(scripts, "film.py"), "draft", join(root, "no.js")], env).stderr, /no\.js is not there/);
+});
+
+test("after a change every part asked for is drawn again, and the rest of the film is kept", { skip }, (t) => {
+  const { root, env } = computer(t, PLAN);
+  writeFileSync(join(root, "film.js"), "// one");
+  const drawn = python(["-c", `
+import sys, types; sys.path.insert(0, sys.argv[1])
+import pathlib, film
+class Drawing:                                                          # a film of 90 frames, drawn without a browser
+    def __init__(self, folder, job, on_frame=None): self.about, self.save, self.served = dict(frames=90, fps=30, scenes=[]), on_frame, {folder / 'film.js', folder / 'wall.png'}
+    def run(self, seconds=None):
+        L = list(self.pick()); print(len(L), end=' ')
+        for i in L: self.save(i, b'x')
+film.Session, film.encode, film.ff = Drawing, lambda *a: None, lambda: 'ffmpeg'
+root = pathlib.Path(sys.argv[2])
+def render(start=None, stop=None, again=False): film.draw(types.SimpleNamespace(command='render', film=str(root / 'film.js'), samples=None, scene=None, start=start, stop=stop, again=again, seconds=None, out=None))
+sys.stderr = open(sys.argv[2] + '/log', 'w'); out = sys.stdout
+class Counts:                                                            # only the counts, not where the film is
+    def write(self, s): out.write(s if s.strip().isdigit() or s == ' ' else '')
+    def flush(self): out.flush()
+sys.stdout = Counts()
+(root / 'wall.png').write_bytes(b'stone'); (root / 'cover.jpg').write_bytes(b'one'); render(); (root / 'film.js').write_text('// two'); render(1, 2); render(2, 3); render(1, 2); render(); (root / 'film.js').write_text('// three'); render()
+(root / 'cover.jpg').write_bytes(b'two'); render(); (root / 'wall.png').write_bytes(b'wood'); render()          # a picture the film doesn't use, and one it does
+render(1, 2, again=True); render(again=True)
+`, scripts, root], env);
+  assert.equal(drawn.stdout.trim().replace(/ +/g, " "), "90 30 30 0 0 90 0 90 30 90", drawn.stderr);
+});
+
+test("long pauses in a recording are closed, and its words stay on their sounds", { skip: skipSound }, () => {
+  const result = python(["-c", `
+import sys; sys.path.insert(0, sys.argv[1])
+import numpy as np, voice as V
+SR = V.SR; y = np.zeros(int(4.2 * SR)); W = []
+for i, (a, b) in enumerate([(.3, .6), (.7, 1.1), (2.0, 2.4), (3.3, 3.7)]):
+    t = np.arange(int((b - a) * SR)) / SR; y[int(a * SR):int(a * SR) + len(t)] = .4 * np.sin(2 * np.pi * (200 + 100 * i) * t)
+    W.append(dict(w='w%d' % i, start=a + .05, end=b - .04))          # as a transcriber hears them: a little off
+W = V.on_sound(W, y); out, words, cut = V.tighten(W, y, .28, V.holds('w2=.5', W))
+gaps = [round(float(q['start'] - p['end']), 2) for p, q in zip(words, words[1:])]
+for i, w in enumerate(words):                                          # every word is still its own tone, from its start to its end
+    x = out[int((w['start'] + .02) * SR):int((w['end'] - .02) * SR)]; f = np.fft.rfftfreq(len(x), 1 / SR)[np.abs(np.fft.rfft(x)).argmax()]; assert abs(f - 200 - 100 * i) < 5, (i, f)
+print(gaps, cut, round(float(words[0]['start']), 2), round(float(len(out) / SR - words[-1]['end']), 1), bool(V.even(out, words).max() <= .71))
+`, scripts]);
+  assert.equal(result.stdout.trim(), "[0.09, 0.28, 0.5] 2 0.05 0.3 True", result.stderr);
+});
+
+test("a recording is never written over by the voice made from it", { skip: skipSound }, (t) => {
+  const { root } = computer(t, PLAN);
+  for (const [recording, words] of [["voice.wav", "raw.json"], ["mine.wav", "words.json"]] as const) {
+    writeFileSync(join(root, recording), "a recording"); writeFileSync(join(root, words), "[]");
+    const result = spawnSync("python3", ["-B", join(scripts, "voice.py"), recording, words, "--out", "."], { encoding: "utf8", cwd: root });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /would be written over: choose another folder/);
+    assert.deepEqual([readFileSync(join(root, recording), "utf8"), readFileSync(join(root, words), "utf8")], ["a recording", "[]"]);
+    for (const file of [recording, words]) rmSync(join(root, file));
+  }
+});
+
+test("the mix never goes silent, keeps effects under the words and refuses what it doesn't know", { skip: skipSound }, () => {
+  const result = python(["-c", `
+import sys; sys.path.insert(0, sys.argv[1])
+import json, numpy as np, sound as S
+n = 6 * S.SR; t = np.arange(n) / S.SR; talk = ((t < 2) | ((t > 3) & (t < 5))) * .3 * np.sin(2 * np.pi * 220 * t) * (1 + .3 * np.sin(2 * np.pi * 5 * t))
+S.read = lambda path, channels=1: talk
+seen = {}; was = S.report; S.report = lambda voice, fx, bed, air, out, talking: (seen.update(voice=voice, fx=fx, bed=bed, out=out), was(voice, fx, bed, air, out, talking))
+S.mix({'voice': 'v.wav', 'tune': {'key': 'D minor', 'seed': 3, 'plan': [[0, 'full'], [3, 'thin']]}, 'air': [['wind', 0, 6]], 'effects': [['thud', 1], ['boom', 2.4]]}, '.', 6)
+at = lambda x, s: S.db(S.rms(x[int((s - .05) * S.SR):int((s + .15) * S.SR)]))
+print(json.dumps(dict(under=at(seen['voice'], 1) - at(seen['fx'], 1), free=at(seen['fx'], 2.45), quietest=min(at(seen['out'][:, 0], s) for s in np.arange(.1, 5.8, .1)))))
+S.mix({'effects': [['kazoo', 1]]}, '.', 6)
+`, scripts]);
+  const { under, free, quietest } = JSON.parse(result.stdout.split("\n").find((line) => line.startsWith("{")) ?? "{}");
+  assert.ok(under >= 8, `the effect is only ${under} dB under the word`);
+  assert.ok(free > -30, `between the words an effect is loud (${free} dB)`);
+  assert.ok(quietest > -55, `a hole of ${quietest} dB`);
+  assert.match(result.stderr, /"kazoo" is neither a file nor one of coin, /);
+});
+
+test("the example can be drawn as it is", () => {
+  const { scenes } = JSON.parse(readFileSync(join(example, "scenes.json"), "utf8"));
+  const film = readFileSync(join(example, "film.js"), "utf8");
+  for (const { id } of scenes) assert.match(film, new RegExp(`^ {4}${id}: `, "m"));
+  for (const file of ["words.fixed.json", "people.js", "sound.json"]) assert.ok(existsSync(join(example, file)));
 });

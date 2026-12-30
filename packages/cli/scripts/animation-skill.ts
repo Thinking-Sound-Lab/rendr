@@ -15,7 +15,7 @@ import { dirname, join, relative } from "node:path";
  *
  * They work without a rendr account: rendr-3d-animation's SKILL.md keeps the film's record in a file, and both send
  * people who choose rendr's voiceover or cloud GPU to subscribe. Dodo Payments delivers the zip to buyers, who
- * keep the version they bought: put a new zip on a new Dodo product (AGENTS.md, "The 3D animation skill").
+ * keep the version they bought: a new zip is a new entitlement on the same Dodo product (AGENTS.md, "The 3D animation skill").
  *
  * Usage: pnpm skill:build
  */
@@ -25,7 +25,8 @@ export const SKILL_NAME = "rendr-3d-animation";
 export const SOLD_SKILLS = [SKILL_NAME, "stickman"] as const;
 const cli = join(import.meta.dirname, "..");
 const SHARED = ["agents", "references", "scripts"];
-const filter = (source: string) => !/__pycache__|\.DS_Store/.test(source);
+// Nothing Python, Finder or a film drawn in the stickman skill's example left behind.
+const filter = (source: string) => !/__pycache__|\.DS_Store|stickman[\\/]example[\\/]build/.test(source);
 
 /** Builds the zip in `into` and returns its path. */
 export function buildAnimationSkill(into: string): string {

@@ -5,10 +5,11 @@
   python rendr_audio.py fit song.mp3 OUT --scenes ... --words ... [--stop ...] [--level ...]       refit a song you already have (free)
 
 voice -> OUT/voice_raw1.mp3, voice.wav (gaps trimmed, pace set, last word lifted) and words.json on the clock of voice.wav.
-  spoken.txt is the script with acting notes in [brackets]; notes are not spoken. --hold = about how many seconds of silence follow a word, for the reveal (rules#2 = the second "rules").
+  spoken.txt is the script with acting notes in [brackets]; notes are not spoken. --hold = about how many seconds of silence follow a word (rules#2 = the second "rules"), only where the user wants one.
 music -> OUT/score_raw1.mp3 and OUT/bed_score_raw1.wav, exactly as long as the film. score.txt: instruments, tempo and arc, at most 450 characters, no names.
   --stop word: silence from that word to the next scene, then the song comes back so that its own ending lands on the film's last word.
-  --level: dB per scene id, for a thin night or a full turn. assemble.py sets the overall level under the voice.
+    Only if the user asks: most people hear it as a hole.
+  --level: dB per scene id, for a thin night or a full turn. sound.py puts it under the voice.
 OUT/production keeps the Rendr record: use one OUT folder per film. Every paid take keeps its own number; nothing is overwritten.
 ASK FIRST: show the user the price and get a yes before --pay."""
 import argparse, json, os, re, shutil, subprocess, sys
@@ -16,7 +17,7 @@ import numpy as np, soundfile as sf, librosa
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); SR = 48000
 from check_script import syl, spoken
-from assemble import ff
+from film import ff
 A = argparse.ArgumentParser(); A.add_argument('kind', choices=['voice', 'music', 'fit']); A.add_argument('file'); A.add_argument('out'); A.add_argument('--voice', default='jeremy'); A.add_argument('--hold', default=''); A.add_argument('--rate', type=float, default=4.9, help='syllables a second over the whole take')
 A.add_argument('--scenes'); A.add_argument('--words'); A.add_argument('--stop'); A.add_argument('--level', default=''); A.add_argument('--brief', default='A one-minute vertical true story told by one fast, lively narrator. Flat ink-outlined cartoon people in a lit 3D world. The script is locked.'); A.add_argument('--pay', action='store_true')
 nz = lambda q: re.sub(r"[^a-z0-9']", '', q.lower().replace('’', "'")); pairs = lambda t: [(k.strip(), float(v)) for k, v in (q.split('=') for q in t.split(',') if q.strip())]
@@ -88,7 +89,7 @@ def finish_voice(a, mp3):
         while sil[z]: z += 1
         g, t0, t1 = (z - k) * h / SR, k * h / SR, z * h / SR; on.update({t1 + .01: t0} if g > .06 else {})
         if g > .12:
-            H = [v for t, v in hold.items() if t0 - .20 < t < t1 + .05]; keep = H[0] if H else min(.30, .13 + (g - .12) * .28)          # the format's gaps: .14-.30 s
+            H = [v for t, v in hold.items() if t0 - .20 < t < t1 + .05]; keep = H[0] if H else min(.28, .13 + (g - .12) * .28)          # the format's gaps: .14-.28 s
             if (c := int((g - keep) * SR)) > 0: m = (k + z) // 2 * h; cuts.append((m - c // 2, m + c - c // 2))
         k = z
     first = {min(range(len(W)), key=lambda i: abs(W[i]['start'] - t)): t for t in on}          # Rendr's word times run about .08 s late, up to .25 after a pause: put them back on the sound

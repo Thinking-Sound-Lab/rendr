@@ -1,6 +1,5 @@
 {
  "fps": 30,
- "crossfade": 8,
  "duration": 5.15,
  "frames": 154,
  "scenes": [
@@ -14,10 +13,6 @@
    "end": 3.47,
    "f0": 0,
    "f1": 104,
-   "render": [
-    0,
-    108
-   ],
    "line": "He loaded a ship with ice and sent it to the hottest island he could find."
   },
   {
@@ -30,10 +25,6 @@
    "end": 5.15,
    "f0": 104,
    "f1": 154,
-   "render": [
-    100,
-    154
-   ],
    "line": "The whole harbour burst out laughing."
   }
  ]

@@ -28,13 +28,14 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 29, 2026"
+      updated="December 30, 2026"
       contents={contents}
       summary={
         <p>
           In short: we keep your email, your balance and its history, your signed-in devices, and the files your agent works with, so rendr
           can run your GPU work and charge for it. We never see your card or your agent&apos;s sign-in. We don&apos;t sell your data, show you
-          ads, or use your files to train AI models. Write to us to see or delete what we hold.
+          other companies&apos; ads, or use your files to train AI models. We may email you news about rendr, which you can stop at any time.
+          Write to us to see or delete what we hold.
         </p>
       }
     >
@@ -116,10 +117,15 @@ export default function PrivacyPage() {
             and we limit how many sign-ins one network can start.
           </li>
           <li>To understand how rendr is used, such as how many people sign up, which plans they choose and which agents they use, and to improve it.</li>
-          <li>To notify you of important changes to your account or the service. We don&apos;t send marketing email.</li>
+          <li>To notify you of important changes to your account or the service.</li>
+          <li>
+            To email you news about rendr, such as new features. Every one of these emails has a link that stops them. Before December 30,
+            2026 this policy said we don&apos;t send marketing email. If you signed up while it said so, we&apos;ll first write to tell you
+            about this change, and you can say no before we send you any news.
+          </li>
           <li>To meet our legal, tax and accounting obligations.</li>
         </ul>
-        <p>We don&apos;t sell your information, use it for advertising, or use your files to train AI models.</p>
+        <p>We don&apos;t sell your information, share it with advertisers, or use your files to train AI models.</p>
       </Section>
 
       <Section id="processors" title="5. Who processes it">
@@ -143,12 +149,16 @@ export default function PrivacyPage() {
             through our website&apos;s address, in the United States, to show us how rendr is used.
           </li>
           <li>
+            <b>Resend</b> sends our emails, by way of Japan. In the United States it keeps your email address, the emails we send you and
+            whether you&apos;ve stopped our news.
+          </li>
+          <li>
             <b>Dodo Payments</b>: the merchant of record for payments to rendr. It handles payment, tax and receipts under its own privacy policy.
           </li>
         </ul>
         <p>
-          Your information is therefore stored and processed in the United States. We may also share information when the law requires it, or to
-          protect rendr, our customers or the public from harm.
+          Your information is therefore stored in the United States, and processed there except for sending email. We may also share
+          information when the law requires it, or to protect rendr, our customers or the public from harm.
         </p>
       </Section>
 
@@ -167,6 +177,7 @@ export default function PrivacyPage() {
             account. Unfinished uploads, up to 7 days.
           </li>
           <li>Our server&apos;s logs, {LOG_DAYS} days.</li>
+          <li>Your choice to stop our news, for as long as we send it, so that we don&apos;t write to you again.</li>
           <li>Records of signed-in devices and sign-ins, for as long as needed to keep accounts secure.</li>
         </ul>
       </Section>
@@ -185,6 +196,10 @@ export default function PrivacyPage() {
 
       <Section id="rights" title="9. Your choices and rights">
         <ul>
+          <li>
+            Stop news about rendr with the link in any of those emails, or by writing to us. We&apos;ll still email you when something important
+            changes in your account or the service.
+          </li>
           <li>Sign out any rendr command from the dashboard&apos;s Devices tab, and remove project files with the rendr command.</li>
           <li>
             Write to us to see the information we hold about you, correct it, get a copy, or have it deleted with your account. We&apos;ll answer

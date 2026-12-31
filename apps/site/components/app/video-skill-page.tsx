@@ -2,14 +2,11 @@ import { PAGES } from "../../lib/pages.ts";
 import { localSkillPrompt } from "../../lib/prompt.ts";
 import type { Question } from "../../lib/seo.ts";
 import { SKILL_PRICE } from "../../lib/skill-price.ts";
-import css from "./mcp.module.css";
-import { SilentLoop } from "./loop";
 import { Points, Prompts } from "./page";
 import { Table } from "./plan-cards";
-import { ProductPage } from "./product-page";
 import { ButtonLink, Part } from "./shell";
 import { SkillLink } from "./skill-link";
-import { SKILLS } from "./skills.ts";
+import { SkillPage } from "./skill-page";
 
 const compare = [
   ["Best for", "Tutorials, with something to show", "Tips, opinions and stories told to camera", "Matching a reel you already like"],
@@ -19,17 +16,18 @@ const compare = [
 ] as const;
 
 /**
- * A skill that edits a talking-head video the person filmed, with what's true of all three. Its pictures are an edit made with
+ * A skill that edits a talking-head video the person filmed, with what's true of all three. Its pictures (galleries.ts) are an edit made with
  * the skill's own tools, of a drawn silhouette: never show a film's character as the presenter, since these skills aren't for animation.
  */
-export function VideoSkillPage({ page, folder, title, lede, alts, steps, ideas, needs, questions, service, close }: {
+export function VideoSkillPage({ page, folder, use, about, makes = "Vertical 1080×1920 MP4", goodFor, steps, ideas, needs, questions, service, close }: {
   page: "cobalt" | "crimson" | "cutalike";
   /** The skill's name for agents. */
   folder: string;
-  title: string;
-  lede: string;
-  /** What the stills either side of the loop show. */
-  alts: readonly [before: string, after: string];
+  use: string;
+  about: string;
+  /** The files it makes. */
+  makes?: string;
+  goodFor: readonly string[];
   steps: readonly (readonly [title: string, text: string])[];
   ideas: readonly (readonly [name: string, idea: string])[];
   /** What it runs on, for "What does my computer need?". */
@@ -38,7 +36,6 @@ export function VideoSkillPage({ page, folder, title, lede, alts, steps, ideas, 
   service: string;
   close: string;
 }) {
-  const { cover } = SKILLS.find(skill => skill.page === page)!;
   const asked = [
     ...questions,
     { q: "Can it make a video without me on camera?", a: "No. It starts from a recording of someone talking. For videos nobody appears in, use Stickman stories or 3D animation." },
@@ -48,15 +45,8 @@ export function VideoSkillPage({ page, folder, title, lede, alts, steps, ideas, 
     { q: "Can I buy it without a plan?", a: `Yes, with our four other video skills: all five for ${SKILL_PRICE}, once. You keep the version you buy. A monthly plan adds updates, new skills and credits.` },
   ];
   return (
-    <ProductPage page={page} title={title} lede={lede}
-      actions={<><SkillLink /><ButtonLink href="#install">How to install it</ButtonLink></>}
-      visual={(
-        <div className={`${css.shots} ${css.three}`}>
-          <img src={cover.sides![0]} alt={alts[0]} width="400" height="711" />
-          <SilentLoop src={cover.loop} poster={cover.still} width={cover.width} height={cover.height} />
-          <img src={cover.sides![1]} alt={alts[1]} width="400" height="711" />
-        </div>
-      )} note="Made with the skill’s own tools. The silhouette is a stand-in for you: your edit uses the video you filmed."
+    <SkillPage page={page} use={use} about={about} facts={[["phone", makes], ["laptop", "Mac or Linux"]]} goodFor={goodFor}
+      note="Made with the skill’s own tools. The silhouette is a stand-in for you: your edit uses the video you filmed."
       service={service} questions={asked} guides={false}
       close={{ title: "Edit your next video with your agent", text: close, actions: <><SkillLink /><ButtonLink href={PAGES.pricing.path}>See plans</ButtonLink></> }}>
       <Part id="steps" title="How your edit gets made" lede="You bring the recording. Your agent makes the cuts and shows you the result.">
@@ -75,6 +65,6 @@ export function VideoSkillPage({ page, folder, title, lede, alts, steps, ideas, 
       <Part id="ideas" title="Three ways to start" lede="Change the file names to yours.">
         <Prompts items={ideas.map(([name, idea]) => ({ name, idea, prompt: localSkillPrompt(folder, idea) }))} />
       </Part>
-    </ProductPage>
+    </SkillPage>
   );
 }

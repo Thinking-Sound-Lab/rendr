@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
 /**
  * Copies `value`. With `text`, it's a button with that label (which says "Copied" for a moment); without, a
- * square icon button.
+ * square icon button, which can show another `icon` than two sheets.
  */
-export function CopyButton({ value, label, text, className }: { value: string; label?: string; text?: string; className?: string }) {
+export function CopyButton({ value, label, text, icon = "copy", className }: { value: string; label?: string; text?: string; icon?: IconName; className?: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function CopyButton({ value, label, text, className }: { value: string; l
           );
         }}
       >
-        <Icon name={status === "copied" ? "check" : status === "failed" ? "cross" : "copy"} />
+        <Icon name={status === "copied" ? "check" : status === "failed" ? "cross" : icon} />
         {text ? <span>{status === "copied" ? "Copied" : status === "failed" ? "Couldn't copy" : text}</span> : null}
       </button>
       <span className={status === "failed" && !text ? "copy-status is-error" : "copy-status"} role="status" aria-live="polite">

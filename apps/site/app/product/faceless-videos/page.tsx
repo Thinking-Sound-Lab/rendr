@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { FilmGrid } from "../../../components/app/film-grid";
 import { film, still } from "../../../components/app/films.ts";
 import { Features, Points, Prompts, Shot } from "../../../components/app/page";
-import { ProductPage } from "../../../components/app/product-page";
+import { ProductPage, ProductTop } from "../../../components/app/product-page";
 import { ButtonLink, Cards, Part } from "../../../components/app/shell";
 import { Icon } from "../../../components/icons";
 import { PAGES } from "../../../lib/pages.ts";
@@ -44,10 +44,10 @@ const questions = [
 
 export default function Page() {
   return (
-    <ProductPage page="faceless" title="Make faceless videos in 3D with AI"
+    <ProductPage page="faceless" top={<ProductTop page="faceless" title="Make faceless videos in 3D with AI"
       lede="Give your agent a topic. It writes the script, animates it in Blender, adds a narrator and music, and hands you a finished video. You never go on camera."
       actions={<><ButtonLink main href="/dashboard">Get started</ButtonLink><ButtonLink href="#ideas">See prompts</ButtonLink></>}
-      visual={<FilmGrid films={films} />} note="Made with Rendr. Open one to watch it with sound."
+      visual={<FilmGrid films={films} />} note="Made with Rendr. Open one to watch it with sound." />}
       service="Faceless videos in 3D" nodes={origin => films.map(each => videoNode(origin, { ...each, poster: still(each) }))} questions={questions}
       close={{ title: "Make your first faceless 3D video", text: "Start with a 20-second idea and one location. Read the script, approve the estimate, then watch the previews come in." }}>
       <Part id="direct" title="You direct, your agent animates" lede="Nothing is hidden behind a single Generate button. You see each step, and you can change it before the next one starts.">

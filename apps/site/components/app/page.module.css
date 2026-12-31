@@ -7,14 +7,14 @@
 .crumbs a { text-decoration: none; }
 .crumbs a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-.head { display: grid; justify-items: start; width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 26px; }
+.head { display: grid; justify-items: start; width: min(100% - var(--gutter), var(--column)); margin-inline: auto; padding-top: 26px; }
 .head h1 { max-width: 22em; margin-top: 22px; font-size: clamp(30px, 3.4vw, 42px); font-weight: 600; letter-spacing: -0.045em; line-height: 1.12; text-wrap: balance; }
 .head > p { max-width: 68ch; margin-top: 12px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .close .actions { justify-content: center; }
 .actions > :is(a, button) { min-height: 46px; }
 
-.visual { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 34px; }
+.visual { width: min(100% - var(--gutter), var(--column)); margin-inline: auto; padding-top: 34px; }
 .visual > p { margin-top: 14px; color: var(--soft); font-size: 13.5px; }
 
 .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -67,7 +67,7 @@
 .more b { font-size: 16.5px; font-weight: 560; letter-spacing: -0.02em; line-height: 1.3; }
 .more span { color: var(--soft); }
 
-.close { display: grid; justify-items: center; width: min(100% - var(--gutter), 1160px); margin: var(--between) auto 0; padding: clamp(40px, 5vw, 60px) 24px clamp(44px, 5.4vw, 64px); border: 1px solid var(--edge); border-radius: 20px; background: var(--sheet); text-align: center; }
+.close { display: grid; justify-items: center; width: min(100% - var(--gutter), var(--column)); margin: var(--between) auto 0; padding: clamp(40px, 5vw, 60px) 24px clamp(44px, 5.4vw, 64px); border: 1px solid var(--edge); border-radius: 20px; background: var(--sheet); text-align: center; }
 .close h2 { margin-top: 14px; font-size: clamp(26px, 3vw, 36px); font-weight: 600; letter-spacing: -0.045em; text-wrap: balance; }
 .close > p { max-width: 54ch; margin-top: 10px; color: var(--soft); font-size: 17px; text-wrap: pretty; }
 

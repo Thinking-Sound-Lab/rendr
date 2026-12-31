@@ -7,6 +7,7 @@ import { MACHINES } from "@rendr/core/catalog";
 
 import { SKILL_NAME, SOLD_SKILLS } from "../../../packages/cli/scripts/animation-skill.ts";
 import { FILMS, film, KINDS, LOOKS, loop, shots, still } from "../components/app/films.ts";
+import { GALLERIES } from "../components/app/galleries.ts";
 import { gpuCard } from "../components/app/gpus.ts";
 import { byOutput, pickedIn, search, SKILLS } from "../components/app/skills.ts";
 import { connection, WAYS } from "../lib/agents.ts";
@@ -32,11 +33,26 @@ test("the library is the five skills, and each output has some", () => {
   for (const { name, cover } of SKILLS) for (const file of [cover.loop, cover.still, ...(cover.sides ?? [])]) assert.ok(published(file), `${name}: ${file}`);
 });
 
+test("each skill's page starts with a loop, then shows other things it made", () => {
+  for (const { page, name, updated } of SKILLS) {
+    const [first, ...others] = GALLERIES[page];
+    assert.equal(first?.kind, "loop", name);
+    assert.ok(others.length >= 3 && others.length <= 4 && others.every(shot => shot.kind !== "loop"), name);
+    assert.equal(new Set(GALLERIES[page].map(shot => shot.still)).size, others.length + 1, `${name}: a picture twice`);
+    for (const { kind, label, alt, still, video, captions } of GALLERIES[page]) {
+      assert.ok(label && alt, name);
+      assert.equal(Boolean(video), kind !== "picture", `${name}: ${label}`);
+      for (const file of [still, video, captions]) if (file) assert.ok(published(file), `${name}: ${file}`);
+    }
+    assert.match(updated, /^20\d\d-\d\d-\d\d$/, name);
+  }
+});
+
 test("the video skills are for videos people film themselves, so none shows an animated film", () => {
   const films = FILMS.flatMap(item => [loop(item), still(item), ...shots(item.name)]);
-  for (const { name, cover, promise } of SKILLS.filter(skill => skill.output === "Video")) {
+  for (const { name, cover, promise, page } of SKILLS.filter(skill => skill.output === "Video")) {
     assert.match(promise, /talking-head/, name);
-    for (const file of [cover.loop, cover.still, ...(cover.sides ?? [])]) assert.ok(!films.includes(file), `${name}: ${file}`);
+    for (const file of [cover.loop, cover.still, ...(cover.sides ?? []), ...GALLERIES[page].flatMap(shot => [shot.still, shot.video ?? ""])]) assert.ok(!films.includes(file), `${name}: ${file}`);
   }
 });
 

@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 
 import { FilmGrid } from "../../../components/app/film-grid";
 import { FILMS } from "../../../components/app/films.ts";
+import { TOP_FILMS } from "../../../components/app/galleries.ts";
 import { Points, Prompts } from "../../../components/app/page";
 import { Table } from "../../../components/app/plan-cards";
-import { ProductPage } from "../../../components/app/product-page";
 import { ButtonLink, Part } from "../../../components/app/shell";
 import { SkillLink } from "../../../components/app/skill-link";
+import { SkillPage } from "../../../components/app/skill-page";
 import { PAGES, shareImage } from "../../../lib/pages.ts";
 import { skillPrompt } from "../../../lib/prompt.ts";
 import { metadataFor, productNode } from "../../../lib/seo.ts";
@@ -53,23 +54,22 @@ const questions = [
   { q: "Can I sell the videos I make?", a: "Yes. Your videos are yours, including paid and client work. The skills’ files are for you only, so please don’t share or resell them." },
 ];
 
-/** The Shorts at the top of the page, or the others. */
-const TOP = ["lights-out", "one-dollar", "railroad-on-fire", "coin-test"];
-const shown = (top: boolean) => FILMS.filter(({ name, wide }) => !wide && TOP.includes(name) === top);
+/** The Shorts that aren't in the gallery at the top. */
+const more = FILMS.filter(({ name, wide }) => !wide && !TOP_FILMS.some(top => top === name));
 
 export default function Page() {
   return (
-    <ProductPage page="skill" title="Teach your AI agent 3D animation"
-      lede={`Describe a video, and Claude or Codex writes it, builds it in Blender on your computer, animates it and edits it. ${SKILL_PRICE} once, with our four other video skills.`}
-      actions={<SkillLink recovery />}
-      visual={<FilmGrid skill films={shown(true)} />} note="Made with the same workflow, on Rendr’s cloud GPUs."
+    <SkillPage page="skill" use="Teach your AI agent to make 3D videos in Blender."
+      about="Describe a video, and Claude or Codex writes it, builds it in Blender on your computer, animates it and edits it. You approve the script and the previews before anything renders."
+      facts={[["phone", "Vertical or wide MP4"], ["laptop", "Uses your own Blender"]]} goodFor={["Story Shorts", "Explainers", "Product shots"]}
+      note="Made with the same workflow, on Rendr’s cloud GPUs."
       service="3D animation skill for AI agents" questions={questions}
       nodes={origin => [productNode(origin, { name: "Rendr skills for video: 3D animation, Stickman stories, Cobalt Reels, Crimson Studio Reels and Cutalike", description: PAGES.skill.description, path: PAGES.skill.path, image: shareImage("skill"), cents: SKILL_CENTS })]}
       close={{ title: "Make your first 3D animation", text: `All five skills are ${SKILL_PRICE} once, for the version on sale today. Install them and ask for something short.`, actions: <SkillLink /> }}>
       <Part id="included" title="What’s in the zip" lede="All five of our skills. Your agent reads one before it starts, so it works like a small studio instead of guessing.">
         <Points items={included} />
       </Part>
-      <Part id="films" title="More films made this way" lede="Open one to watch it with sound."><FilmGrid skill films={shown(false)} /></Part>
+      <Part id="films" title="More films made this way" lede="Open one to watch it with sound."><FilmGrid skill films={more} /></Part>
       <Part id="choose" title="You choose how it’s made" lede="For each video, your agent asks who provides the voiceover and where Blender runs. Mix them however you like."
         action={<ButtonLink href={PAGES.pricing.path}>See Rendr plans</ButtonLink>}>
         <Table label="Your own computer and Rendr compared" head={["", "On your own", "With Rendr"]} rows={compare} />
@@ -80,6 +80,6 @@ export default function Page() {
       <Part id="ideas" title="Three to start with" lede="Keep the first one short, so you see a finished video soon.">
         <Prompts items={ideas.map(([name, idea]) => ({ name, idea, prompt: skillPrompt(idea) }))} />
       </Part>
-    </ProductPage>
+    </SkillPage>
   );
 }

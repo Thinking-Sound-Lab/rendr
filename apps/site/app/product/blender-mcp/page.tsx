@@ -6,7 +6,7 @@ import { Demo } from "../../../components/app/demo";
 import { film } from "../../../components/app/films.ts";
 import css from "../../../components/app/page.module.css";
 import { Table } from "../../../components/app/plan-cards";
-import { ProductPage } from "../../../components/app/product-page";
+import { ProductPage, ProductTop } from "../../../components/app/product-page";
 import { ButtonLink, Cards, Part } from "../../../components/app/shell";
 import shell from "../../../components/app/shell.module.css";
 import { CopyButton } from "../../../components/copy-button";
@@ -46,11 +46,11 @@ const questions = [
 export default async function Page() {
   const url = `${await siteOrigin()}/mcp`;
   return (
-    <ProductPage page="mcp" title="A Blender MCP server that runs in the cloud"
+    <ProductPage page="mcp" top={<ProductTop page="mcp" title="A Blender MCP server that runs in the cloud"
       lede="Connect Claude, ChatGPT or Cursor with one URL. Your agent can build scenes, look at previews and render on NVIDIA GPUs, even if Blender isn’t on your computer."
       actions={<><CopyButton value={url} text="Copy MCP URL" className={`${shell.button} ${shell.primary}`} /><ButtonLink href="#connect">How to connect</ButtonLink></>}
       visual={<Demo film={film("train")} title="Your agent" logo={<Mark size={17} />} prompt="Use Rendr to build a train platform at sunset, then send an express train through it."
-        steps={["Scene built in Blender", "Preview frame checked", "Estimate approved"]} done="Your render is ready." />}
+        steps={["Scene built in Blender", "Preview frame checked", "Estimate approved"]} done="Your render is ready." />} />}
       service="Remote Blender MCP server" questions={questions}
       close={{ title: "Give your agent a Blender of its own", text: "Copy the URL, sign in once, and ask for a simple scene. Your agent shows you the estimate before it starts a GPU." }}>
       <Part id="connect" title="Connect your agent" lede="Add Rendr where your agent keeps its connectors. It sends you to Rendr to sign in the first time.">

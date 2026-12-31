@@ -6,9 +6,12 @@ import { portal, SkillAccessHead, support } from "../../../../components/app/ski
 import { param } from "../../../../lib/next-path.ts";
 import { skillPrompt } from "../../../../lib/prompt.ts";
 import { skillAccess } from "../../../../lib/skill.ts";
-import { BUY_SKILL, SKILL_THANKS } from "../../../../lib/skill-links.ts";
+import { BUY_CARD, BUY_SKILL, SKILL_THANKS } from "../../../../lib/skill-links.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { FIRST_IDEA, InstallSkill } from "../install";
+
+/** For someone who came from a skill's Download ZIP. It opens the price, not a checkout, in case they've just paid. */
+const notYet = <ButtonLink href={BUY_CARD}>Haven’t bought them yet?</ButtonLink>;
 
 export const metadata: Metadata = { title: "Your Rendr skills · rendr", robots: { index: false }, referrer: "no-referrer" };
 
@@ -18,7 +21,7 @@ async function Purchase({ status }: { status?: string }) {
   if (!user) {
     return <PageHead title="Find your Rendr skills"
       lede={<>Sign in with the Google account you used at checkout. You can also open the {portal} from your receipt.</>}
-      actions={<ButtonLink main href={`/login?next=${SKILL_THANKS}`}>Sign in to download</ButtonLink>} />;
+      actions={<><ButtonLink main href={`/login?next=${SKILL_THANKS}`}>Sign in to download</ButtonLink>{notYet}</>} />;
   }
   const { state } = await skillAccess(user.id);
   if (state !== "none") return <SkillAccessHead state={state} />;
@@ -29,7 +32,7 @@ async function Purchase({ status }: { status?: string }) {
   }
   return <PageHead title="We haven’t found your order yet"
     lede={<>We checked {user.email}. If you just paid, wait a minute and check again. You can also open the {portal} with your purchase email or {support}.</>}
-    actions={<ButtonLink main href={SKILL_THANKS}>Check again</ButtonLink>} />;
+    actions={<><ButtonLink main href={SKILL_THANKS}>Check again</ButtonLink>{notYet}</>} />;
 }
 
 export default async function ThanksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

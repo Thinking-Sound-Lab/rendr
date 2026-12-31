@@ -41,11 +41,13 @@ const SIGNED_IN: readonly Entry[] = [
 /**
  * The frame of every page: a bar across the top with the logo, the menus and a search, over the page itself. The public pages
  * have the skill's offer above it while that runs, and the ways in at its end. A signed-in person's pages put `account` there
- * instead, and their menus stay in the dashboard. `bare` leaves only the logo and `account`, for the paywall.
+ * instead, and their menus stay in the dashboard. `bare` leaves only the logo and `account`, for the paywall. `wide` gives the page
+ * more room, for a skill's two halves.
  */
-export function AppShell({ current, bare = false, account, jsonLd, children }: {
+export function AppShell({ current, bare = false, wide = false, account, jsonLd, children }: {
   current?: Section;
   bare?: boolean;
+  wide?: boolean;
   account?: ReactNode;
   /** The page's structured data, from lib/seo.ts's jsonLd(). */
   jsonLd?: string;
@@ -54,7 +56,7 @@ export function AppShell({ current, bare = false, account, jsonLd, children }: {
   const home = account && !bare ? "/dashboard" : "/";
   const entries = account ? SIGNED_IN : PUBLIC;
   return (
-    <div className={account ? `${css.app} ${css.inside}` : css.app}>
+    <div className={account ? `${css.app} ${css.inside}` : css.app} data-wide={wide || undefined}>
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />}
       <a className="skip" href="#main">Skip to content</a>
       {!account && <OfferBar />}

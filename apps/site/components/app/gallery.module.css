@@ -1,0 +1,27 @@
+/* The left half of a skill's page: skill-page.module.css puts it beside the price. */
+.gallery { min-width: 0; }
+.gallery > p { margin-top: 14px; color: var(--soft); font-size: 13.5px; text-wrap: pretty; }
+
+/* Something tall in the middle of a wider box, over a blurred copy of itself */
+.stage, .small button > span { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); justify-items: center; overflow: hidden; }
+.stage > :is(img, video), .small img { position: relative; display: block; width: auto; max-width: 100%; height: 100%; aspect-ratio: 9 / 16; object-fit: cover; }
+.gallery .blur { position: absolute; inset: 0; width: 100%; max-width: none; filter: blur(36px) brightness(0.5); transform: scale(1.25); }
+.small .blur { filter: blur(9px) brightness(0.6); }
+
+.stage { aspect-ratio: 1; border: 1px solid var(--edge); border-radius: 20px; background: var(--sheet); }
+
+.small { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin: 16px 0 0; padding: 0; list-style: none; }
+.small button { display: block; width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--edge); border-radius: 14px; background: var(--sheet); color: var(--soft); font: 500 12.5px/1 var(--sans); text-align: left; cursor: pointer; }
+.small button:hover { border-color: var(--edge-strong); color: var(--ink); }
+.small button[aria-current] { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); color: var(--ink); }
+.small button > span { aspect-ratio: 4 / 3; }
+.small i { position: absolute; left: 7px; bottom: 7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--on-bright); color: var(--ink); }
+.small b { display: block; overflow: hidden; padding: 9px 10px 10px; font-weight: inherit; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 1020px) { .stage { aspect-ratio: 4 / 3; } }
+@media (max-width: 720px) {
+  .stage { aspect-ratio: 4 / 5; }
+  /* The small pictures slide, so each stays big enough to tap. */
+  .small { display: flex; margin-inline: -16px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
+  .small li { flex: none; width: 104px; }
+}

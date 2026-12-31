@@ -5,7 +5,8 @@
 .app {
   --round: 14px;
   --bar: 64px;
-  /* Both sides of the page together, and the space above each part. */
+  /* How wide a page gets, both of its sides together, and the space above each part. */
+  --column: 1160px;
   --gutter: 64px;
   --between: clamp(60px, 7vw, 92px);
   min-height: 100dvh;
@@ -15,6 +16,8 @@
   font-size: 15px;
   line-height: 1.55;
 }
+
+.app[data-wide] { --column: 1380px; }
 
 .app :focus-visible { outline: 2px solid var(--orange-deep); outline-offset: 2px; }
 .app dialog:focus-visible { outline: none; }
@@ -65,14 +68,14 @@
 .main { min-width: 0; overflow-x: clip; outline: none; }
 
 /* What pages are built from */
-.part { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: var(--between); }
+.part { width: min(100% - var(--gutter), var(--column)); margin-inline: auto; padding-top: var(--between); }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-bottom: 20px; }
 .head h2 { font-size: clamp(23px, 2.3vw, 28px); font-weight: 600; letter-spacing: -0.035em; text-wrap: balance; }
 .head p { max-width: 74ch; margin-top: 6px; color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
 
 /* A signed-in person's pages */
 .inside { --between: clamp(48px, 5vw, 68px); }
-.title { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 34px; }
+.title { width: min(100% - var(--gutter), var(--column)); margin-inline: auto; padding-top: 34px; }
 .title h1 { font-size: 27px; font-weight: 580; letter-spacing: -0.035em; }
 .title p { margin-top: 6px; color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
 
@@ -105,7 +108,7 @@
 .questions h3 { font-size: 16.5px; }
 .questions details > p { max-width: 74ch; margin: -4px 0 20px 2px; color: var(--soft); font-size: 15.5px; }
 
-.footer { width: min(100% - var(--gutter), 1160px); margin: calc(var(--between) + 12px) auto 0; padding: 34px 0 30px; border-top: 1px solid var(--edge); font-size: 14px; }
+.footer { width: min(100% - var(--gutter), var(--column)); margin: calc(var(--between) + 12px) auto 0; padding: 34px 0 30px; border-top: 1px solid var(--edge); font-size: 14px; }
 .links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 20px; }
 .links nav { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; }
 .links p { margin-bottom: 2px; font-weight: 560; }

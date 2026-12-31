@@ -26,6 +26,8 @@ export interface Skill {
   /** Whether its card says it's new. */
   isNew?: boolean;
   agents: readonly { id: AgentId; name: string }[];
+  /** The day its files last changed, which its page shows. Set it whenever they do. */
+  updated: string;
   /** Whether it runs on the person's own computer, so it comes with the rendr command and not over the MCP connection. */
   local?: boolean;
   /**
@@ -45,31 +47,31 @@ export const SKILLS: readonly Skill[] = [
   {
     page: "skill", name: "3D animation", output: "3D animation",
     promise: "From a topic to a finished 3D film, one approved step at a time.",
-    agents: CONNECTED,
+    agents: CONNECTED, updated: "2026-12-31",
     cover: cover("animation"),
   },
   {
     page: "stickman", name: "Stickman stories", output: "Stickman",
     promise: "One strange act and its hidden reason, told by ink-drawn people.",
-    agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
     cover: cover("stickman"),
   },
   {
     page: "cobalt", name: "Cobalt Reels", output: "Video", isNew: true,
     promise: "Your talking-head video as a tutorial, with the demo above you.",
-    agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
     cover: cover("cobalt-reels"),
   },
   {
     page: "crimson", name: "Crimson Studio Reels", output: "Video", isNew: true,
     promise: "Your talking-head video in a dark studio, with big type.",
-    agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
     cover: cover("crimson-studio-reels"),
   },
   {
     page: "cutalike", name: "Cutalike", output: "Video", isNew: true,
     promise: "Your talking-head video, cut in the style of a reel you like.",
-    agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
     cover: cover("cutalike"),
   },
 ];

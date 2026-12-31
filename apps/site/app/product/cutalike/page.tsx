@@ -7,9 +7,9 @@ export const metadata: Metadata = metadataFor("cutalike");
 
 export default function Page() {
   return (
-    <VideoSkillPage page="cutalike" folder="cutalike" title="Your video, cut like a reel you like"
-      lede="Give your agent your talking-head video and a reel whose editing you admire. It measures how that reel is cut, then edits yours the same way, in your own words."
-      alts={["An editing timeline on a screen, with clips of a silhouette", "A silhouette playing on an old television"]}
+    <VideoSkillPage page="cutalike" folder="cutalike" use="Cut your talking-head video like a reel you like."
+      about="Give your agent your video and a reel whose editing you admire. It measures how that reel is cut, then edits yours the same way, in your own words."
+      makes="Vertical and square MP4" goodFor={["Matching a reel you like", "Trying a new style", "Reels and square posts"]}
       steps={[
         ["Study the reel", "Your agent goes through it frame by frame: shot lengths, framing, moves, type, loudness and where the music comes in."],
         ["Choose your lines", "It writes down what you say, with a time for each word, and picks lines that fit the same shape."],

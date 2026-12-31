@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { Features, Points, Shot } from "../../components/app/page";
 import { Table } from "../../components/app/plan-cards";
-import { ProductPage } from "../../components/app/product-page";
+import { ProductPage, ProductTop } from "../../components/app/product-page";
 import { ButtonLink, Cards, Part } from "../../components/app/shell";
 import { IDLE_MINUTES, MAX_HOURS } from "../../components/facts.ts";
 import { PAGES } from "../../lib/pages.ts";
@@ -42,12 +42,12 @@ const budget = [
 
 export default function Page() {
   return (
-    <ProductPage page="product" title="A 3D animation studio your agent runs"
-      lede="Rendr gives Claude, ChatGPT or Cursor a Blender to work in, a narrator, music and GPUs to render on. You bring a topic for your channel, and it brings back a finished 3D video."
-      actions={<><ButtonLink main href="/dashboard">Get started</ButtonLink><ButtonLink href={PAGES.pricing.path}>See pricing</ButtonLink></>}
-      service="Rendr, an AI 3D animation studio" questions={questions}
+    <ProductPage page="product" service="Rendr, an AI 3D animation studio" questions={questions}
       close={{ title: "Put your agent to work", text: "Connect Rendr to your agent, sign in, and ask it to plan your first video. Planning starts no GPU." }}
-      visual={<>
+      top={<ProductTop page="product" title="A 3D animation studio your agent runs"
+        lede="Rendr gives Claude, ChatGPT or Cursor a Blender to work in, a narrator, music and GPUs to render on. You bring a topic for your channel, and it brings back a finished 3D video."
+        actions={<><ButtonLink main href="/dashboard">Get started</ButtonLink><ButtonLink href={PAGES.pricing.path}>See pricing</ButtonLink></>}
+        visual={<>
         <h2 className="visually-hidden">What Rendr does</h2>
         <Features items={[
           { title: PAGES.skill.name, href: PAGES.skill.path, art: <Shot name="coin-test" alt="A coin rolling through a vending machine, from The Coin Test" />, text: "No plan? Teach your agent to make 3D videos with the Blender on your own computer." },
@@ -55,7 +55,7 @@ export default function Page() {
           { title: PAGES.rendering.name, href: PAGES.rendering.path, art: <Shot name="canyon" alt="A canyon megastructure rendered in Blender" />, text: "Send a .blend file, see the estimate, and get frames or a video back." },
           { title: PAGES.mcp.name, href: PAGES.mcp.path, art: <Shot name="train" alt="A train platform at sunset rendered in Blender" />, text: "One URL gives your agent a Blender workspace it can build in from anywhere." },
         ]} />
-      </>}>
+      </>} />}>
       <Part id="workflow" title="From a topic to a finished video" lede="Your agent works through the same departments a small studio would, in order, and stops for your notes.">
         <Points items={stages} />
       </Part>

@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 
 import { Points, Prompts } from "../../../components/app/page";
-import css from "../../../components/app/mcp.module.css";
-import { SilentLoop } from "../../../components/app/loop";
 import { Table } from "../../../components/app/plan-cards";
-import { ProductPage } from "../../../components/app/product-page";
 import { ButtonLink, Part } from "../../../components/app/shell";
 import { SkillLink } from "../../../components/app/skill-link";
+import { SkillPage } from "../../../components/app/skill-page";
 import { PAGES } from "../../../lib/pages.ts";
 import { stickmanPrompt } from "../../../lib/prompt.ts";
 import { metadataFor } from "../../../lib/seo.ts";
@@ -48,16 +46,10 @@ const questions = [
 
 export default function Page() {
   return (
-    <ProductPage page="stickman" title="Stickman stories, drawn by your agent"
-      lede="One strange act, a crowd that laughs, and a reason nobody saw coming. Your agent writes the story, draws it in the browser on your computer and adds the sound."
-      actions={<SkillLink />}
-      visual={(
-        <div className={`${css.shots} ${css.three}`}>
-          <img src="/renders/stickman-before-still.webp" alt="A man in a purple coat and top hat grins beside his blocks of ice" width="400" height="711" />
-          <SilentLoop src="/renders/stickman-loop.mp4" poster="/renders/stickman-still.webp" width={432} height={768} />
-          <img src="/renders/stickman-after-still.webp" alt="Two people laugh at him on the harbour while he crosses his arms" width="400" height="711" />
-        </div>
-      )} note="From the example film that comes with the skill. It was drawn in a browser, without Blender."
+    <SkillPage page="stickman" use="Make a story Short with ink-drawn people."
+      about="One strange act, a crowd that laughs, and a reason nobody saw coming. Your agent writes the story, draws it in the browser on your computer and adds the sound."
+      facts={[["phone", "Vertical 1080×1920 MP4"], ["laptop", "No Blender needed"]]} goodFor={["History stories", "Science stories", "Faceless channels"]}
+      note="From the example film that comes with the skill. It was drawn in a browser, without Blender."
       service="Stickman animation skill for AI agents" questions={questions}
       close={{ title: "Make your first stickman story", text: `All five skills are ${SKILL_PRICE} once, for the version on sale today, or part of any plan.`, actions: <SkillLink /> }}>
       <Part id="steps" title="How a story gets made" lede="You decide at every step that matters, and your agent does the rest.">
@@ -72,6 +64,6 @@ export default function Page() {
       <Part id="ideas" title="Three to start with" lede="Each one really happened, so your agent checks the facts before you approve the script.">
         <Prompts items={ideas.map(([name, idea]) => ({ name, idea, prompt: stickmanPrompt(idea) }))} />
       </Part>
-    </ProductPage>
+    </SkillPage>
   );
 }

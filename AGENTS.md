@@ -183,9 +183,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   over two rows of drawings that slide past each other (`tiles.tsx`; `node scripts/tiles.ts` draws them, rendr's own), the ways on, a card for each output
   and one for each skill. `/skills` is the library (`library.tsx`, over `skills.ts`): the five skills and one filter, by output (`OUTPUTS`: 3D animation,
   Stickman and Video; `/skills?output=video` picks one), with counts that are real, and search as people type (`lib/library-search.ts`, which the header's box shares and
-  `/skills?q=` opens). Only skills go in it: no films, no cloud GPUs, no other filter. Never show a made-up count, rating or creator there. A new skill is an entry in `skills.ts` plus its page. The video
+  `/skills?q=` opens). Only skills go in it: no films, no cloud GPUs, no other filter. Never show a made-up count, rating or creator there. A new skill is an entry in `skills.ts` (with `updated`, the day its files last changed, set again whenever they do), its pictures in `galleries.ts` and its page. A skill's page
+  (`skill-page.tsx`) shows what it makes (`gallery.tsx`: one large picture on a blurred copy of itself, the one blur on the site, over small ones that change it) beside a card with its name, the price of all five,
+  the ways to buy, subscribe, install and download, and what it's good for, then its parts and questions. The video
   skills edit a talking-head video the person films, never animation: their pictures are edits made with their own tools of a drawn silhouette, not of
-  a film's character, and `video-skill-page.tsx` builds their pages. "Connect your agent" opens the Get connected window (`connect.tsx`), where people pick
+  a film's character, and `video-skill-page.tsx` fills in what their three pages share. "Connect your agent" opens the Get connected window (`connect.tsx`), where people pick
   their agent (Claude, ChatGPT or Cursor: the pages about connecting rendr leave Codex out on purpose, and only the skills' cards and pages, for agents that run
   commands, and the blog name it; `lib/agents.ts` holds each way's link or command, and
   offers only agents whose sign-in address is on the list in core's `mcp-oauth.ts`). `components/app/films.ts` lists every film, which the product pages show: a new one is an entry there plus its video, a
@@ -198,7 +200,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   paywall is the frame without its menus, with `/pricing`'s cards, and sign-in, `/welcome` and approving a sign-in are one column
   beside a film (`auth-shell.tsx`). The public pages are built ahead, so they learn in the browser whether to offer the
   dashboard in place of signing in, from the name of Supabase's session cookie (`lib/signed-in.ts`): a hint, never a check. `/product` and
-  its pages are built from `components/app/page.tsx` and `product-page.tsx`, the blog and the legal pages (`components/legal.tsx`) from
+  its other pages are built from `components/app/page.tsx` and `product-page.tsx`, the blog and the legal pages (`components/legal.tsx`) from
   `posts.tsx` and `reading.module.css`, and `app/globals.css` holds the colors and what every page starts from. The logo is a mascot, Blender's default
   cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the

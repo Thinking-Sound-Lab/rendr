@@ -7,9 +7,9 @@ export const metadata: Metadata = metadataFor("cobalt");
 
 export default function Page() {
   return (
-    <VideoSkillPage page="cobalt" folder="cobalt-reels" title="Turn a talking-head take into a tutorial reel"
-      lede="Film yourself explaining something. Your agent cuts it to your words, puts the demo above you, and adds captions, numbered cards and sound."
-      alts={["A blue card with a big number 1 and the words One take", "Three phones above a person’s silhouette, with the caption What comes out"]}
+    <VideoSkillPage page="cobalt" folder="cobalt-reels" use="Turn a talking-head video into a tutorial reel."
+      about="Film yourself explaining something. Your agent cuts it to your words, puts the demo above you, and adds captions, numbered cards and sound."
+      goodFor={["Tutorials", "Software demos", "Numbered tips"]}
       steps={[
         ["Cut", "Pauses, false starts and repeats go. The cuts land between your words, and your voice stays in sync."],
         ["Motion", "Your screen recording or a 3D card goes above you, timed to what you’re saying. Each chapter gets a numbered card."],

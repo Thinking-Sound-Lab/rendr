@@ -7,9 +7,9 @@ export const metadata: Metadata = metadataFor("crimson");
 
 export default function Page() {
   return (
-    <VideoSkillPage page="crimson" folder="crimson-studio-reels" title="A dark studio look for your talking-head videos"
-      lede="Film yourself anywhere. Your agent darkens the room, opens with a fast pull back from your face, and sets your best lines in big white and red type."
-      alts={["Red raised numbers on a white background: cut to 38 seconds", "A clipboard with three ticks over the words Just three steps"]}
+    <VideoSkillPage page="crimson" folder="crimson-studio-reels" use="Give your talking-head video a dark studio look."
+      about="Film yourself anywhere. Your agent darkens the room, opens with a fast pull back from your face, and sets your best lines in big white and red type."
+      goodFor={["Tips", "Opinions", "Stories told to camera"]}
       steps={[
         ["Find the cut", "Your agent times every word, keeps your strongest line for the opening and takes out the rest."],
         ["Set the room", "Your room goes dark and your skin stays warm. With a cut-out model on your computer, a studio can go behind you instead."],

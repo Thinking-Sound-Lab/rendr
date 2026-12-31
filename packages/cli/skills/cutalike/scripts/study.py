@@ -1,7 +1,9 @@
 """study.py REF.mp4 OUTDIR : cuts, labelled contact sheets and sound profile of a reference video."""
-import sys,os,cv2,json,numpy as np,subprocess as sp,librosa,re
+import sys,os,cv2,json,glob,numpy as np,subprocess as sp,librosa,re
 from scipy.signal import butter,sosfiltfilt
 v,o=sys.argv[1:3];os.makedirs(o,exist_ok=True)
+for f in [f'{o}/audio.wav',*(f for k in('opening','overview*','cuts*') for f in glob.glob(f'{glob.escape(o)}/{k}.jpg'))]:      # another reference's
+    if os.path.exists(f):os.remove(f)
 c=cv2.VideoCapture(v);fps=c.get(5);W,H=int(c.get(3)),int(c.get(4));fr=[];sm=[]
 sw=300 if H>W else 420
 while True:

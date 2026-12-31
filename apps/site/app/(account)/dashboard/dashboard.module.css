@@ -11,7 +11,7 @@
 .credits::-moz-progress-bar { border-radius: 3px; background: var(--orange); }
 .person > summary { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--on-bright); font-size: 15px; cursor: pointer; }
 .person > summary b { font-weight: 580; }
-.person > summary:hover { background: #fff; }
+.person > summary:hover { background: var(--bright); }
 .account { position: absolute; top: calc(100% + 9px); right: 0; z-index: 11; display: grid; width: 268px; padding: 7px; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.45); font-size: 14.5px; }
 .account p { padding: 9px 11px 12px; color: var(--soft); font-size: 13px; line-height: 1.45; }
 .account p b { display: block; overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 540; text-overflow: ellipsis; white-space: nowrap; }

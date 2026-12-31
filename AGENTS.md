@@ -246,7 +246,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   graphics card, so after changing the kit, draw the example and look at it (`film.py draft`, `film.py sheet`).
   The skill works on the user's files, so the remote MCP server doesn't offer it. `skills/cobalt-reels`, `skills/crimson-studio-reels` and
   `skills/cutalike` edit a talking-head video the user filmed, on their own computer (macOS or Linux), with FFmpeg and free packages they agree to
-  install: no Blender, GPU or credits. They ship no speech, matting or GSAP files (their licences or sizes don't allow it), take only music
+  install: no Blender, GPU or credits. Cutalike keeps a new export in `build/new` until its `check.py` has passed it, so the last approved one is never lost to a bad render. They ship no speech, matting or GSAP files (their licences or sizes don't allow it), take only music
   the user has the rights to, and hold nobody's own paths or accounts (`test/video-skills.test.ts`). A new skill goes in `scripts/link.ts`, `scripts/install.sh` and the desktop app's toolbox. `pnpm cli:link`
   (`scripts/link.ts`) links the command into `~/.local/bin` and the skills into Claude Code and Codex.
   Commands never prompt, take `--json` (result on stdout, progress on stderr), and exit 0 done, 1 failed,
@@ -277,7 +277,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   sends `skill bought` to PostHog (`skillSale`). The paywall, checkout action and `/product/3d-animation-skill/thanks`
   check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skills'
   pages ask `/api/skill` which action to show. A standalone purchase keeps its download even after the buyer subscribes.
-  `/dashboard/skill` checks again for a fresh download of the version bought. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` (the New Year sale) shows as
+  `/dashboard/skill` checks again for a fresh download of the version bought, and sends someone who has the skills through a plan to its setup steps. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` (the New Year sale) shows as
   the bar over the public pages' header (`components/app/offer.tsx`), which says it's on the skills and not on plans. Its price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,

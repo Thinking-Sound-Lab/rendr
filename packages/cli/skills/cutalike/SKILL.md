@@ -71,9 +71,11 @@ List `sfx` on the frames where something visibly happens. Get the music as descr
 ```bash
 python $S/media.py              # or: media.py shot_id  to redo one
 bash $S/render.sh draft         # quick look: build/draft.mp4, leaves the exports alone
-bash $S/render.sh               # final + both exports
+bash $S/render.sh               # final: both shapes in build/new, leaves the exports alone
 python $S/check.py hi           # hi/en: re-transcribes the finished mix
+python $S/export.py deliver     # after step 6: puts them in the working folder, over the last ones
 ```
+`render.sh` stops with CHECK, RENDER or SOUND FAILED and the reason, and makes no export. Errors in the design (type over type, something off the frame) don't stop a draft: look at them there, fix them, and use `render.sh anyway` only for ones that are meant.
 `page` shots need a `page/` folder (start from `assets/page`). Panel shots need `hf/assets/wall.jpg`, a still wide enough to drift over.
 Media, render and check each take 1-2 minutes for a 23 s reel, so do other reading alongside them.
 
@@ -91,9 +93,9 @@ You cannot hear the result. Say so, and tell the user which second to listen to 
 
 ## 7. Deliver
 
-Files are `<name> - 9x16.mp4` and `<name> - 1x1.mp4`. Send them, then say briefly: how long the take became, what text you added that they never said, claims or figures on screen they should be happy to stand behind, where the music comes from, and what from the reference could not be matched. Overwrite earlier exports only after the new one has been checked. Posting is a separate request.
+Once the check passes and the stills look right, `export.py deliver` moves `<name> - 9x16.mp4` and `<name> - 1x1.mp4` from `build/new` into the working folder. It refuses files `check.py` has not seen or found problems in; `export.py deliver anyway` is for problems the user has accepted. Send them, then say briefly: how long the take became, what text you added that they never said, claims or figures on screen they should be happy to stand behind, where the music comes from, and what from the reference could not be matched. Posting is a separate request.
 
-For later tweaks ("change the ending", "music louder"), edit `spec.json` and re-run only what changed: text needs `render.sh`; sound alone needs `mix.py` then `export.py`; a different clip needs `media.py <id>` first.
+For later tweaks ("change the ending", "music louder"), edit `spec.json` and re-run only what changed: text needs `render.sh`; sound alone needs `mix.py` then `export.py`; a different clip needs `media.py <id>` first. Then check and deliver as before: until then the last approved files stay as they are.
 
 ## Rules of thumb for real people
 

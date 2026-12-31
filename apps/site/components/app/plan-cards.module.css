@@ -13,7 +13,7 @@
 /* The bright cards: orange and cream, with ink on them. */
 .card:is([data-plan="pro"], [data-plan="studio"]) { --ink: var(--on-bright); color: var(--on-bright); color-scheme: light; }
 .card[data-plan="pro"] { background: var(--orange); }
-.card[data-plan="studio"] { background: #f5f1e8; }
+.card[data-plan="studio"] { background: var(--cream); }
 .card[data-plan="skill"] { border: 1.5px dashed var(--edge-strong); }
 /* On the paywall, someone who came to buy the skill finds it first. */
 .plan:first-child .card[data-plan="skill"] { border: 2px solid var(--ink); }
@@ -22,19 +22,19 @@
 .card[data-plan="skill"] h3 { font-size: 21.5px; line-height: 32px; }
 .name span { padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.5); font-size: 12px; font-weight: 560; line-height: 1.3; white-space: nowrap; }
 .card[data-plan="creator"] .name span { background: var(--well); }
-.card[data-plan="studio"] .name span { background: rgba(11, 11, 11, 0.09); }
+.card[data-plan="studio"] .name span { background: var(--on-bright-wash); }
 .for { margin-top: 4px; color: var(--soft); font-size: 14.5px; }
 .card[data-plan="pro"] .for { color: #4c2805; }
-.card[data-plan="studio"] .for { color: #5d574e; }
+.card[data-plan="studio"] .for { color: var(--on-bright-soft); }
 .price { margin-top: auto; padding: 26px 0 14px; font-size: 14.5px; white-space: nowrap; }
 .price b { margin-right: 2px; font-size: 40px; font-weight: 520; letter-spacing: -0.05em; line-height: 1; }
 /* On Billing an upgrade asks to agree to its price, which makes its card taller: the prices stay level. */
 .plans[data-cards="3"] .price { margin-top: 0; }
 .plans[data-cards="3"] .price + * { margin-top: auto; }
 .choose { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ink); color: var(--on-bright); font: 560 15px/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: background 120ms ease; }
-.choose:hover { background: #fff; }
-.card:is([data-plan="pro"], [data-plan="studio"]) .choose { color: #fff; }
-.card:is([data-plan="pro"], [data-plan="studio"]) .choose:hover { background: #33302c; }
+.choose:hover { background: var(--bright); }
+.card:is([data-plan="pro"], [data-plan="studio"]) .choose { color: var(--bright); }
+.card:is([data-plan="pro"], [data-plan="studio"]) .choose:hover { background: var(--on-bright-2); }
 
 .credits { padding: 20px 18px 18px; border-bottom: 1px solid var(--edge); font-size: 15px; }
 .credits > p { color: var(--soft); }

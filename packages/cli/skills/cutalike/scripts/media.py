@@ -16,7 +16,7 @@ def cut(s):
     else:
         f,ss,rate,play=path(s['src']),s['from'],s.get('speed',1),s.get('play',n);vf=s['vf']
     tv=s['type']=='tv'
-    run(['ffmpeg','-v','error','-y','-ss',f'{ss:.4f}','-t',f'{play/FPS*rate+.25:.3f}','-i',f,'-an','-vf',f'{"crop="+vf if s["type"]=="face" else vf},setpts=(PTS-STARTPTS)/{rate},fps={FPS},tpad=stop_mode=clone:stop_duration=4','-frames:v',str(n),'-threads','3',*X264,'-preset','fast','-crf','13','-g','1',raw if tv else out])
+    run(['ffmpeg','-v','error','-y','-ss',f'{ss:.4f}','-t',f'{play/FPS*rate+.25:.3f}','-i',f,'-an','-vf',f'{"crop="+vf if s["type"]=="face" else vf},setpts=(PTS-STARTPTS)/{rate},fps={FPS},trim=end_frame={max(1,play)},tpad=stop=-1:stop_mode=clone','-frames:v',str(n),'-threads','3',*X264,'-preset','fast','-crf','13','-g','1',raw if tv else out])
     if tv:crt(raw,out,1000,750,**s.get('crt',{}))
     return s['id']
 todo=[s for s in SHOTS if not only or s['id'] in only]
@@ -25,5 +25,5 @@ with ThreadPoolExecutor(4) as ex:
     for r in ex.map(cut,first):print('ok',r)
 for s in late:print('ok',cut(s))
 for s in todo:
-    k=run(['ffprobe','-v','error','-count_frames','-select_streams','v','-show_entries','stream=nb_read_frames','-of','csv=p=0',f"hf/assets/{s['id']}.mp4"]).strip().strip(',')
-    if int(k)!=s['at'][1]-s['at'][0]:print('WRONG LENGTH',s['id'],k,'frames, wanted',s['at'][1]-s['at'][0])
+    k=frames(f"hf/assets/{s['id']}.mp4")
+    if k!=s['at'][1]-s['at'][0]:print('WRONG LENGTH',s['id'],k,'frames, wanted',s['at'][1]-s['at'][0])

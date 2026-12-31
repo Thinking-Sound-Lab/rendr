@@ -2,7 +2,7 @@
 .viewer[data-wide] { width: min(1040px, calc(100vw - 32px)); }
 .viewer::backdrop { background: rgba(0, 0, 0, 0.72); }
 .viewer > div { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); }
-.viewer video { display: block; width: auto; height: min(740px, calc(100dvh - 32px)); aspect-ratio: 9 / 16; background: #000; }
+.viewer video { display: block; width: auto; height: min(740px, calc(100dvh - 32px)); aspect-ratio: 9 / 16; background: var(--page); }
 .viewer[data-wide] > div { grid-template-columns: minmax(0, 1fr); }
 .viewer[data-wide] video { width: 100%; height: auto; max-height: calc(100dvh - 260px); aspect-ratio: 16 / 9; }
 .about { display: flex; flex-direction: column; gap: 10px; padding: 34px 30px 30px; font-size: 16px; }

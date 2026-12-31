@@ -4,9 +4,9 @@ import { test, type TestContext } from "node:test";
 import type { Subscription } from "@rendr/core/account";
 import { APIConnectionError, APIConnectionTimeoutError } from "dodopayments";
 
-import { BUY_SKILL, SKILL_DOWNLOAD, SKILL_LINKS } from "../lib/skill-links.ts";
+import { BUY_SKILL, SKILL_DOWNLOAD, SKILL_LINKS, SKILL_THANKS } from "../lib/skill-links.ts";
 import { SKILL_CENTS, SKILL_OFFER } from "../lib/skill-price.ts";
-import { skillAccess, skillAction, skillCheckout, skillErrorCode, skillSale } from "../lib/skill.ts";
+import { downloadLocation, skillAccess, skillAction, skillCheckout, skillErrorCode, skillSale } from "../lib/skill.ts";
 
 const BUYER = { id: "mia", email: "mia@example.com" };
 
@@ -157,6 +157,13 @@ test("public skill links keep the original ZIP available to buyers who later sub
   assert.equal(link("none", { ...sub, status: "on_hold" }), SKILL_LINKS.billing);
   assert.equal(link("processing", sub), SKILL_LINKS.processing);
   assert.equal(link("unavailable"), SKILL_LINKS.unavailable);
+
+  // The download itself: a file for buyers, the setup steps for subscribers, and never a checkout.
+  const url = "https://files.example/rendr-skills.zip";
+  assert.equal(downloadLocation({ state: "ready", url }, sub, 100), url);
+  assert.equal(downloadLocation({ state: "none" }, sub, 100), SKILL_LINKS.included.href);
+  assert.equal(downloadLocation({ state: "none" }, { ...sub, status: "on_hold" }, 100), SKILL_LINKS.billing.href);
+  for (const state of ["none", "processing", "unavailable"] as const) assert.equal(downloadLocation({ state }, undefined, 100), SKILL_THANKS);
 });
 
 test("skill verification logs the cause without buyer details or Dodo links", async t => {

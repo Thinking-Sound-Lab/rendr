@@ -32,4 +32,10 @@ def run(c,**k):
     r=sp.run(c,capture_output=True,text=True,**k)
     if r.returncode:raise SystemExit(' '.join(map(str,c))[:300]+'\n'+r.stderr[-800:])
     return r.stdout+r.stderr
+def frames(f):
+    k=run(['ffprobe','-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=nb_read_frames','-of','csv=p=0',f]).strip().strip(',')
+    return int(k) if k.isdigit() else 0
+def made(files):
+    """what tells one export from the next: check.py keeps it, and export.py delivers only the files it was kept for"""
+    return {os.path.basename(f):[os.stat(f).st_size,os.stat(f).st_mtime_ns] for f in files}
 X264=['-c:v','libx264','-pix_fmt','yuv420p','-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709']

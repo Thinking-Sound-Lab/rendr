@@ -110,7 +110,8 @@ const quad=(fs,u)=>{const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:`v
 const ortho=new THREE.Camera();
 export class Stage{
  constructor(w,h,scale,samples){
-  this.w=w;this.h=h;this.N=samples;const W=this.W=Math.round(w*scale),H=this.H=Math.round(h*scale);
+  // The frame is read back four samples to a pixel, with quarter-height color, so both sides are multiples of 4.
+  this.w=w;this.h=h;this.N=samples;const W=this.W=Math.round(w*scale/4)*4,H=this.H=Math.round(h*scale/4)*4;
   renderer=this.r=renderer||new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.LinearSRGBColorSpace;renderer.autoClear=false;renderer.setPixelRatio(1);renderer.setSize(16,16);
   shared.res.value.set(W,H);shared.dpr.value=scale;
@@ -127,10 +128,12 @@ export class Stage{
    float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
    float luma(vec2 p){return floor(16.5+219.*Y(at(p.x+.5,p.y+.5))+n(p))/255.;}
    float chroma(vec2 p,float v){vec3 c=at(2.*p.x+.5,2.*p.y+1.);float y=Y(c);return floor(128.5+224.*(v>.5?(c.r-y)/1.5748:(c.b-y)/1.8556)+n(p+v*37.))/255.;}
+   // Two rows of color sit side by side in one row of the output, and four samples can cross from one to the next.
+   float tint(float x,float q,float v){float cw=r.x*.5,row=q*2.;if(x>=cw){x-=cw;row+=1.;}return chroma(vec2(x,row),v);}
    void main(){vec2 f=floor(gl_FragCoord.xy);float x=f.x*4.;vec4 o;
     if(f.y<r.y)o=vec4(luma(vec2(x,f.y)),luma(vec2(x+1.,f.y)),luma(vec2(x+2.,f.y)),luma(vec2(x+3.,f.y)));
-    else{float q=f.y-r.y;float v=q<r.y*.25?0.:1.;q-=v*r.y*.25;float cw=r.x*.5;float row=q*2.;if(x>=cw){x-=cw;row+=1.;}
-     o=vec4(chroma(vec2(x,row),v),chroma(vec2(x+1.,row),v),chroma(vec2(x+2.,row),v),chroma(vec2(x+3.,row),v));}
+    else{float q=f.y-r.y;float v=q<r.y*.25?0.:1.;q-=v*r.y*.25;
+     o=vec4(tint(x,q,v),tint(x+1.,q,v),tint(x+2.,q,v),tint(x+3.,q,v));}
     gl_FragColor=o;}`,{t:{value:this.acc.texture},s:{value:0},r:{value:new THREE.Vector2(W,H)}});
   this.gauss=quad(`uniform sampler2D t;uniform vec2 d;void main(){vec3 c=vec3(0.);float n=0.;for(int i=-14;i<=14;i++){float f=float(i);float w=exp(-f*f/72.);c+=texture2D(t,v+d*f).rgb*w;n+=w;}gl_FragColor=vec4(c/n,1.);}`,{t:{value:null},d:{value:new THREE.Vector2()}});
   // Cobalt field measured from the reference panel (split) and chapter card (full height).
@@ -146,6 +149,8 @@ export class Stage{
  }
  load(def){this.def=def;this.cards=def.cards;for(const c of this.cards)(c.o.screen?this.cam:this.scene).add(c.group)}
  unload(){for(const c of this.cards){c.group.removeFromParent();c.dispose()}this.cards=[]}
+ // Frees what the stage itself draws on, when one of another size takes its place. unload() frees the cards.
+ dispose(){for(const t of [this.one,this.acc,this.fin,...this.b])t.dispose();for(const q of [this.add,this.end,this.gauss,this.bg])q.m.dispose()}
  view(t,u=0,v=0,sx=0,sy=0){
   const c=this.def.cam(t),k=this.cam;const yaw=(c.yaw||0)*RAD,pit=(c.pitch||0)*RAD,dist=D/(c.zoom||1);
   k.position.set((c.x||0)+Math.sin(yaw)*Math.cos(pit)*dist,(c.y||0)+Math.sin(pit)*dist,(c.z||0)+Math.cos(yaw)*Math.cos(pit)*dist);

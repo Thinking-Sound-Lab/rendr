@@ -1,6 +1,6 @@
 .tabs { display: flex; width: fit-content; max-width: 100%; gap: 2px; padding: 3px; overflow-x: auto; scrollbar-width: none; border-radius: 999px; background: var(--well); }
 .tabs button { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--soft); font: 500 13.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
 .tabs button:hover { color: var(--ink); }
-.tabs button[aria-selected="true"] { background: #464b48; color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--chosen); color: var(--ink); }
 .tabs button:focus-visible { outline-offset: -3px; }
 @media (max-width: 480px) { .tabs button { min-height: 38px; padding: 0 11px; gap: 5px; } }

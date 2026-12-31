@@ -23,8 +23,15 @@ def rd(f,ch,af=None,ss=None,d=None):
 # ---- voice: same cuts as the picture, tiny fades so joins don't click
 V=np.zeros(L);mic=path(SPEC.get('mic') or SPEC['source'])
 if not sp.run(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=index','-of','csv=p=0',mic],capture_output=True,text=True).stdout.strip():raise SystemExit(f'{mic} has no sound. Give the recording that has the voice as "mic" in spec.json')
-if not os.path.exists('build/mic.wav') or os.path.getmtime('build/mic.wav')<os.path.getmtime(mic):      # seeking in the decoded recording is sample-exact; in AAC it isn't
+# Decoded once for each recording, because seeking in the decoded one is sample-exact and in AAC it isn't. build/mic.json says which recording it is.
+z=os.stat(mic);which=[os.path.realpath(mic),z.st_size,z.st_mtime_ns]
+try:
+    with open('build/mic.json') as q:same=json.load(q)==which and os.path.exists('build/mic.wav')
+except (OSError,ValueError):same=False
+if not same:
+    if os.path.exists('build/mic.json'):os.remove('build/mic.json')
     run(['ffmpeg','-v','error','-y','-i',mic,'-vn','-ac','1','-ar',str(S),'-c:a','pcm_f32le','build/mic.wav'])
+    with open('build/mic.json','w') as q:json.dump(which,q)
 VF=SPEC.get('voice_filter','highpass=f=75,afftdn=nr=8:nf=-62,atempo={rate},equalizer=f=240:t=q:w=1:g=-1.5,equalizer=f=3600:t=q:w=.9:g=2,deesser=i=.25,acompressor=threshold=-24dB:ratio=3:attack=6:release=120:makeup=4dB').replace('{rate}',str(RATE))
 for (s,n),o in zip(SEG,ST):
     y=rd('build/mic.wav',1,VF,s,n/FPS*RATE)[:n*S//FPS].copy();f=int(.008*S);y[:f]*=np.linspace(0,1,f);y[-f*3:]*=np.linspace(1,0,f*3);k=o*S//FPS;V[k:k+len(y)]+=y

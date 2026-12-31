@@ -1,8 +1,10 @@
-"""check.py [LANG] : proves the finished files are right; writes stills to qa/. LANG re-transcribes the final mix."""
+"""check.py [LANG] : proves the files in build/new are right (or the delivered ones, when nothing is new); writes stills to qa/. LANG re-transcribes the final mix.
+It exits with 1 when it finds a problem, and export.py delivers only what it has seen."""
 import sys,re,cv2,numpy as np,glob
 from reel import *
-n=SPEC.get('name','Reel');bad=[]
-for f in sorted(glob.glob(glob.escape(n)+' - *x*.mp4')):
+n=SPEC.get('name','Reel');bad=[];new=sorted(glob.glob('build/new/*.mp4'));files=new or sorted(glob.glob(glob.escape(n)+' - *x*.mp4'))
+if not files:raise SystemExit('Nothing to check: run render.sh first')
+for f in files:
     p=run(['ffprobe','-v','error','-count_frames','-show_entries','stream=codec_type,width,height,nb_read_frames,duration','-of','json',f]);p={s['codec_type']:s for s in json.loads(p)['streams']}
     if 'audio' not in p:bad.append(f+': no sound')
     if int(p['video']['nb_read_frames'])!=N:bad.append(f"{f}: {p['video']['nb_read_frames']} frames, wanted {N}")
@@ -10,6 +12,7 @@ for f in sorted(glob.glob(glob.escape(n)+' - *x*.mp4')):
     i,k=re.findall(r'I:\s+(\S+) LUFS',e)[-1],re.findall(r'Peak:\s+(\S+) dBFS',e)[-1]
     print(f, f"{p['video']['width']}x{p['video']['height']} {p['video']['nb_read_frames']}f {i} LUFS peak {k}",'freeze',re.findall(r'freeze_start: (\S+)',e),'black',re.findall(r'black_start:(\S+)',e))
     if float(k)>-.8:bad.append(f+': peaks too hot')
+for f in[f for k in('shots*','titles','opening') for f in glob.glob(f'qa/{k}.jpg')]:os.remove(f)      # an earlier edit's
 c=cv2.VideoCapture('build/picture.mp4');fr={};want=set(range(7))
 edges=[q for s in SHOTS for q in(s['at'][0],(s['at'][0]+s['at'][1])//2,s['at'][1]-1)];tx=[q for x in SPEC.get('texts',[]) for q in(max(w[0] for l in x['lines'] for w in l['words'])+6,x['end']-1)]
 want|=set(edges)|set(tx);x,y,w,h=PIC;i=0
@@ -31,4 +34,6 @@ for x in SPEC.get('texts',[])[-1:]:
     if d<1.8:bad.append(f'closing title is only fully on screen for {d:.1f}s; aim for 2')
 if len(sys.argv)>1:
     import pathlib;print(run([sys.executable,str(pathlib.Path(__file__).parent/'transcribe.py'),'build/master.wav','build/final_words.json',sys.argv[1],'--splits',','.join(f'{q/FPS:.2f}' for q in ST[1:-1]) or '0']).split('\nsilent')[0])
-print('PROBLEMS:' if bad else 'no measured problems',*bad,sep='\n  ' if bad else ' ')
+if new:
+    with open('build/new/checked.json','w') as q:json.dump({'files':made(new),'problems':bad},q)
+print('PROBLEMS:' if bad else 'no measured problems',*bad,sep='\n  ' if bad else ' ');sys.exit(bool(bad))

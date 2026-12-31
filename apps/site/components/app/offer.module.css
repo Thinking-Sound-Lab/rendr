@@ -1,16 +1,16 @@
 /* A bar over the header. */
-.bar { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 60px; padding: 10px 60px; background: var(--page); color: #fff; font-size: 14px; line-height: 1.35; }
+.bar { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 60px; padding: 10px 60px; background: var(--page); color: var(--bright); font-size: 14px; line-height: 1.35; }
 .countdown { display: flex; align-items: center; }
 .countdown b { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 5px; border-radius: 8px; background: var(--ink); color: var(--page); font-size: 14px; font-weight: 620; line-height: 1; font-variant-numeric: tabular-nums; }
 .countdown b + b { margin-left: 13px; }
-.countdown b + b::before { content: ":"; position: absolute; margin-left: -43px; color: rgba(255, 255, 255, 0.55); }
-.off { flex: none; padding: 5px 10px; border-radius: 999px; background: #c93549; font-size: 11.5px; font-weight: 660; letter-spacing: 0.02em; line-height: 1; text-transform: uppercase; }
+.countdown b + b::before { content: ":"; position: absolute; margin-left: -43px; color: var(--soft); }
+.off { flex: none; padding: 5px 10px; border-radius: 999px; background: var(--sale); font-size: 11.5px; font-weight: 660; letter-spacing: 0.02em; line-height: 1; text-transform: uppercase; }
 .bar p { font-weight: 520; }
 .bar p svg { margin-right: 7px; color: var(--orange); vertical-align: -0.15em; }
-.bar a { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 32px; padding: 0 14px; border-radius: 9px; background: #fff; color: var(--on-bright); font-weight: 560; text-decoration: none; }
-.bar a:hover { background: #efece4; }
-.bar button { position: absolute; top: 50%; right: 18px; display: grid; place-items: center; width: 36px; height: 36px; margin-top: -18px; padding: 0; border: 0; border-radius: 50%; background: none; color: rgba(255, 255, 255, 0.75); cursor: pointer; }
-.bar button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.bar a { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 32px; padding: 0 14px; border-radius: 9px; background: var(--bright); color: var(--on-bright); font-weight: 560; text-decoration: none; }
+.bar a:hover { background: var(--bright-2); }
+.bar button { position: absolute; top: 50%; right: 18px; display: grid; place-items: center; width: 36px; height: 36px; margin-top: -18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-2); cursor: pointer; }
+.bar button:hover { background: var(--hover); color: var(--bright); }
 
 @media (max-width: 1000px) { .countdown { display: none; } }
 @media (max-width: 720px) {

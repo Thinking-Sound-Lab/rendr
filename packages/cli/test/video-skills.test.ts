@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -14,6 +14,7 @@ const run = (command: string, args: string[]) => spawnSync(command, args, { enco
 const missing = (command: string, ...args: string[]) => (run(command, args).status !== 0 ? `${[command, ...args].join(" ")} unavailable` : false);
 const skipPython = missing("python3", "--version");
 const skipFfmpeg = skipPython || missing("ffmpeg", "-version");
+const skipPackages = skipFfmpeg || missing("python3", "-c", "import cv2, scipy");
 
 function temporary(t: TestContext): string {
   const root = mkdtempSync(join(tmpdir(), "rendr-video-skill-"));
@@ -116,4 +117,121 @@ test("Cutalike says what a computer is missing, and starts a folder once it's th
   assert.ok(!existsSync(join(root, "reel")));
   assert.equal(shell(`cd "$HOME" && mkdir -p tools/node_modules/gsap/dist && echo gsap > tools/node_modules/gsap/dist/gsap.min.js && bash "${scripts}/start.sh" reel`).status, 0);
   for (const file of ["hf/assets/gsap.min.js", "hf/assets/fonts/figtree-latin-400-normal.woff2", "style.css", "spec.example.json"]) assert.ok(existsSync(join(root, "reel", file)), file);
+});
+
+/* A Cutalike working folder with a one-second reel that's already rendered, and a stand-in for HyperFrames that answers what `hf` says. */
+function reel(t: TestContext) {
+  const root = temporary(t);
+  for (const name of ["hf/assets", "build", "qa", "tools/venv/bin"]) mkdirSync(join(root, name), { recursive: true });
+  const write = (name: string, text: string) => writeFileSync(join(root, name), text, { mode: 0o755 });
+  const spec = {
+    name: "Reel", source: "take.mp4", crop: "320:320:0:0", canvas: [320, 568], picture: [0, 124, 320, 320], grade: "null", segments: [[0, 30]],
+    shots: [{ id: "a", type: "face", at: [0, 30] }] as Record<string, unknown>[],
+  };
+  const setSpec = (changes: Partial<typeof spec>) => write("spec.json", JSON.stringify({ ...spec, ...changes }));
+  const ffmpeg = (...args: string[]) => assert.equal(spawnSync("ffmpeg", ["-v", "error", "-y", ...args], { cwd: root }).status, 0, args.join(" "));
+  const picture = (frames: number, file = "build/picture.mp4") => ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x568:r=30", "-frames:v", String(frames), "-pix_fmt", "yuv420p", file);
+  const hf = (answer: { ok: boolean; [part: string]: unknown }, render: string) =>
+    write("hyperframes", `#!/bin/sh\nif [ "$1" = check ]; then echo '${JSON.stringify(answer)}'; ${answer.ok ? "exit 0" : "exit 1"}; fi\necho rendered >> ../build/renders\n${render}\n`);
+  setSpec({});
+  write("style.css", "");
+  write("tools/venv/bin/python", '#!/bin/sh\nexec python3 -B "$@"\n');
+  picture(30);
+  ffmpeg("-f", "lavfi", "-i", "sine=f=300:d=1", "build/master.wav");
+  for (const shape of ["9x16", "1x1"]) write(`Reel - ${shape}.mp4`, "approved");
+  const scripts = join(folder, "cutalike/scripts");
+  const call = (command: string, ...args: string[]) => {
+    const made = spawnSync(command, args, { cwd: root, encoding: "utf8", env: { ...process.env, REEL_TOOLS: join(root, "tools"), HF_BIN: join(root, "hyperframes"), HYPERFRAMES_BROWSER_PATH: "/bin/true" } });
+    return { status: made.status, said: made.stdout + made.stderr };
+  };
+  return {
+    root, write, setSpec, ffmpeg, picture, hf,
+    python: (script: string, ...args: string[]) => call("python3", "-B", join(scripts, script), ...args),
+    render: (...args: string[]) => call("bash", join(scripts, "render.sh"), ...args),
+    approved: () => ["9x16", "1x1"].every((shape) => readFileSync(join(root, `Reel - ${shape}.mp4`), "utf8") === "approved"),
+    frames: (file: string) => Number(spawnSync("ffprobe", ["-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", file], { cwd: root, encoding: "utf8" }).stdout.replace(/\D/g, "")),
+  };
+}
+
+test("Cutalike replaces an approved reel only with one that was checked", { skip: skipFfmpeg }, (t) => {
+  const { root, write, python, picture, approved, frames } = reel(t);
+  const checked = (problems: string[]) => {
+    const files = readdirSync(join(root, "build/new")).filter((name) => name.endsWith(".mp4")).map((name) => {
+      const { size, mtimeNs } = statSync(join(root, "build/new", name), { bigint: true });
+      return `"${name}":[${size},${mtimeNs}]`;
+    });
+    write("build/new/checked.json", `{"files":{${files.join()}},"problems":${JSON.stringify(problems)}}`);
+  };
+  assert.match(python("export.py", "deliver").said, /Nothing new to deliver/);
+  assert.equal(python("export.py").status, 0);
+  assert.deepEqual(readdirSync(join(root, "build/new")).sort(), ["Reel - 1x1.mp4", "Reel - 9x16.mp4"]);
+  assert.match(python("export.py", "deliver").said, /check\.py hasn't checked these files/);
+  checked(["peaks too hot"]);
+  assert.match(python("export.py", "deliver").said, /Not delivered[\s\S]*peaks too hot/);
+  assert.ok(approved());
+
+  // Made again after the check, or only partly rendered: neither gets past.
+  checked([]);
+  assert.equal(python("export.py").status, 0);
+  assert.equal(python("export.py", "deliver").status, 1);
+  picture(12);
+  assert.match(python("export.py").said, /RENDER FAILED: build\/picture\.mp4 has 12 frames and the edit has 30/);
+  assert.ok(approved());
+
+  checked([]);
+  assert.equal(python("export.py", "deliver").status, 0);
+  assert.deepEqual([frames("Reel - 9x16.mp4"), frames("Reel - 1x1.mp4"), existsSync(join(root, "build/new"))], [30, 30, false]);
+});
+
+test("Cutalike stops when a check or a render fails", { skip: skipFfmpeg }, (t) => {
+  const { root, hf, render, picture, approved } = reel(t);
+  const made = (file: string) => existsSync(join(root, file));
+  picture(30, "whole.mp4");
+  picture(12, "part.mp4");
+  const error = (code: string) => ({ findings: [{ severity: "error", code, message: "why" }] });
+
+  hf({ ok: false, runtime: error("page_error") }, "cp ../whole.mp4 ../build/picture.mp4");
+  for (const how of [[], ["draft"], ["anyway"]]) {
+    const { status, said } = render(...how);
+    assert.equal(status, 1);
+    assert.match(said, /page_error: why[\s\S]*CHECK FAILED/);
+  }
+  hf({ ok: false, layout: error("text_occluded") }, "cp ../whole.mp4 ../build/picture.mp4");
+  assert.match(render().said, /text_occluded: why[\s\S]*render\.sh anyway/);
+  assert.ok(!made("build/renders") && !made("build/picture.mp4"));
+  // An error in the design can be looked at in a draft.
+  render("draft");
+  assert.ok(made("build/renders"));
+
+  hf({ ok: true }, "cp ../part.mp4 ../build/picture.mp4; echo out of memory; exit 3");
+  const failed = render();
+  assert.equal(failed.status, 1);
+  assert.match(failed.said, /out of memory[\s\S]*RENDER FAILED/);
+  assert.ok(approved() && !made("build/new"));
+});
+
+test("Cutalike plays a clip for as long as asked, and uses the recording it's given", { skip: skipPackages }, (t) => {
+  const { root, setSpec, ffmpeg, frames, python } = reel(t);
+  // Every frame of this clip is lighter than the last, so the first one that repeats is where it stopped.
+  ffmpeg("-f", "lavfi", "-i", "color=black:s=320x320:r=30:d=3,geq=lum='16+N*2':cb=128:cr=128", "-pix_fmt", "yuv420p", "-crf", "5", "demo.mp4");
+  setSpec({ segments: [[0, 150]], shots: [{ id: "a", type: "screen", at: [0, 150], src: "demo.mp4", from: 0, play: 20, vf: "scale=320:320" }] });
+  assert.equal(python("media.py").status, 0);
+  assert.equal(frames("hf/assets/a.mp4"), 150);
+  const light = [...spawnSync("ffmpeg", ["-v", "error", "-i", "hf/assets/a.mp4", "-vf", "scale=1:1:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"], { cwd: root }).stdout];
+  assert.ok(light[19]! - light[0]! >= 30 && light.slice(20).every((value) => Math.abs(value - light[19]!) <= 1), light.join());
+
+  setSpec({});
+  ffmpeg("-f", "lavfi", "-i", "sine=f=300:d=2", "one.wav");
+  ffmpeg("-f", "lavfi", "-i", "sine=f=1200:d=2", "two.wav");
+  // The second recording is older than what was decoded from the first.
+  utimesSync(join(root, "two.wav"), 1e9, 1e9);
+  const decoded = (source: string) => {
+    setSpec({ source });
+    const mixed = python("mix.py");
+    assert.equal(mixed.status, 0, mixed.said);
+    return readFileSync(join(root, "build/mic.wav"));
+  };
+  const first = decoded("one.wav");
+  assert.ok(!decoded("two.wav").equals(first));
+  assert.ok(decoded("one.wav").equals(first));
 });

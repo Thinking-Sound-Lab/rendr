@@ -18,17 +18,31 @@
   --edge-strong: #6b716d;
   /* What a link or a button turns when pointed at, where it has no color of its own. */
   --hover: rgba(255, 255, 255, 0.08);
+  /* A tab or a choice that's on, and what's laid over a picture so words can be read on it. */
+  --chosen: #464b48;
+  --veil: rgba(18, 21, 20, 0.86);
   /* The logo's orange, and the ink that goes on it and on anything else bright. */
   --orange: #f0a14a;
   --orange-light: #f5b368;
   --on-bright: #0b0b0b;
+  /* The brightest boxes and buttons, and what they turn when pointed at. What goes on them besides that ink: a dark button pointed at, quieter words, and a tint. */
+  --bright: #ffffff;
+  --bright-2: #ece8df;
+  --cream: #f5f1e8;
+  --on-bright-2: #33302c;
+  --on-bright-soft: #5d574e;
+  --on-bright-wash: rgba(11, 11, 11, 0.09);
   /* Orange words, and what's behind them. */
   --orange-deep: #f5b368;
   --orange-wash: #33281a;
+  /* The light around the agent's window: its edge, and the glow. */
+  --orange-edge: rgba(240, 161, 74, 0.5);
+  --orange-glow: rgba(240, 161, 74, 0.14);
   --good: #74c796;
   --good-wash: #1d3527;
   --bad: #ff9a9f;
   --bad-wash: #3d2023;
+  --sale: #c93549;
   --sans: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: dark;

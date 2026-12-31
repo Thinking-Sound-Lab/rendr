@@ -1,4 +1,5 @@
-import { skillAccess } from "../../../../lib/skill.ts";
+import { accountStore } from "../../../../lib/accounts.ts";
+import { downloadLocation, skillAccess } from "../../../../lib/skill.ts";
 import { SKILL_THANKS } from "../../../../lib/skill-links.ts";
 import { currentUser } from "../../../../lib/user.ts";
 
@@ -6,10 +7,11 @@ import { currentUser } from "../../../../lib/user.ts";
 export async function GET() {
   const user = await currentUser();
   const access = user && await skillAccess(user.id);
+  const account = access?.state === "none" ? await accountStore().account(user!.id) : undefined;
   return new Response(null, {
     status: 303,
     headers: {
-      Location: access?.state === "ready" ? access.url : SKILL_THANKS,
+      Location: access ? downloadLocation(access, account?.subscription) : SKILL_THANKS,
       "Cache-Control": "private, no-store",
       "Referrer-Policy": "no-referrer",
     },

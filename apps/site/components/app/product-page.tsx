@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { allPosts } from "../../lib/blog.ts";
-import { PAGES, type PageKey } from "../../lib/pages.ts";
+import { PAGES } from "../../lib/pages.ts";
 import { breadcrumbNode, faqNode, jsonLd, serviceNode, type Question } from "../../lib/seo.ts";
 import { siteOrigin } from "../../lib/site.ts";
 import { Close, MorePages, PageHead, Visual } from "./page";
@@ -9,14 +9,14 @@ import { PostGrid } from "./posts";
 import { AppShell, ButtonLink, Part, Questions } from "./shell";
 
 /** The header's menu each page is in. */
-const MENU = { product: "learn", faceless: "faceless", mcp: "learn", skill: "skills", stickman: "skills" } as const;
+const MENU = { product: "learn", faceless: "learn", mcp: "learn", skill: "skills", stickman: "skills", cobalt: "skills", crimson: "skills", cutalike: "skills" } as const;
 
 /**
  * A page about one thing rendr does: its title and picture, its parts, its own questions, the posts that belong to it,
  * and links to the others.
  */
-export async function ProductPage({ page: key, title, lede, actions, visual, note, service, nodes, questions, close, children }: {
-  page: Extract<PageKey, "product" | "faceless" | "mcp" | "skill" | "stickman">;
+export async function ProductPage({ page: key, title, lede, actions, visual, note, service, nodes, questions, guides = true, close, children }: {
+  page: keyof typeof MENU;
   title: string;
   lede: string;
   actions: ReactNode;
@@ -27,6 +27,8 @@ export async function ProductPage({ page: key, title, lede, actions, visual, not
   service: string;
   nodes?: (origin: string) => Record<string, unknown>[];
   questions: readonly Question[];
+  /** Whether the blog's posts belong on it. They're about 3D and Blender. */
+  guides?: boolean;
   close: { title: string; text: string; actions?: ReactNode };
   children: ReactNode;
 }) {
@@ -46,7 +48,7 @@ export async function ProductPage({ page: key, title, lede, actions, visual, not
       {visual && <Visual note={note}>{visual}</Visual>}
       {children}
       <Questions questions={questions} />
-      <Part id="guides" title="Read the guides" action={<ButtonLink href={PAGES.blog.path}>All posts</ButtonLink>}><PostGrid posts={posts} /></Part>
+      {guides && <Part id="guides" title="Read the guides" action={<ButtonLink href={PAGES.blog.path}>All posts</ButtonLink>}><PostGrid posts={posts} /></Part>}
       {page !== PAGES.product && <Part id="more" title="More of Rendr"><MorePages except={page.path} /></Part>}
       <Close origin={origin} title={close.title} actions={close.actions}>{close.text}</Close>
     </AppShell>

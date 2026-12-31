@@ -53,6 +53,13 @@
 .menu b { font-size: 14.5px; font-weight: 540; line-height: 1.35; }
 .menu span { color: var(--soft); font-size: 13px; line-height: 1.4; }
 
+/* The skills, a column to a category. */
+.groups { grid-template-columns: repeat(3, 236px); gap: 0; width: auto; padding: 10px 7px 9px; }
+.groups > div + div { border-left: 1px solid var(--line); }
+.groups > div { display: grid; align-content: start; gap: 2px; padding: 0 7px; }
+.groups p a { display: flex; align-items: center; gap: 7px; padding: 8px 12px; color: var(--soft); font-size: 13px; font-weight: 540; line-height: 1.4; }
+.groups p a:hover { color: var(--ink); }
+
 .search { position: relative; flex: 0 1 236px; min-width: 132px; margin-left: auto; }
 .search input { width: 100%; height: 40px; padding: 0 42px 0 17px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 14px/1 var(--sans); text-overflow: ellipsis; appearance: none; }
 .search input::placeholder { color: #77736a; opacity: 1; }

@@ -28,8 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(await siteOrigin()),
     // Device approval links can contain a sign-in code. Keep it out of referrers.
     referrer: "strict-origin",
-    title: "Rendr · Agent skills for 3D video",
-    description: "Skills that teach Claude, ChatGPT and Cursor to make finished 3D videos, with voiceover, music and cloud GPUs.",
+    title: "Rendr · Agent skills for video",
+    description: "Skills that teach your AI agent to make stickman stories and 3D films, and to edit your talking-head videos.",
     // Google Search Console's ownership check: <meta name="google-site-verification" content="…">.
     verification: { google: "f7sQfI1jwQae2bBIVaZn9AhEmKfjKB1u36m4-INOWHQ" },
   };

@@ -5,13 +5,12 @@ import { AgentLogo } from "./agent-logo";
 import { loop, shots, still, type Film, type Kind } from "./films.ts";
 import css from "./library-card.module.css";
 import { SilentLoop } from "./loop";
-import { skillHref, type Category, type Skill } from "./skills.ts";
+import { CATEGORIES, skillHref, type Skill } from "./skills.ts";
 
 type Level = 2 | 3;
 
 /** A film's kind, as one film's tag. */
 const KIND: Record<Kind, string> = { "True stories": "True story", Fiction: "Fiction", Explainers: "Explainer", Scenes: "Scene" };
-const ICON: Record<Category, IconName> = { "3D animation": "cube", "Blender rendering": "gpu", "Video editing": "scissors" };
 
 /** 40 is 0:40. */
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -55,10 +54,10 @@ function Card({ level, cover, tag, main = false, icon, figure, title, aside, by,
 }
 
 /** One of rendr's skills, which opens its page. */
-export function SkillTile({ skill, included = false }: { skill: Skill; included?: boolean }) {
+export function SkillTile({ skill, level = 2, included = false }: { skill: Skill; level?: Level; included?: boolean }) {
   const { name, promise, price, category, agents, cover } = skill;
   return (
-    <Card level={2} cover={cover} main tag="Skill" icon={ICON[category]} figure={included ? "In your plan" : price} title={<a href={skillHref(skill)}>{name}</a>} by={promise}
+    <Card level={level} cover={cover} main tag="Skill" icon={CATEGORIES.find(({ name }) => name === category)!.icon} figure={included ? "In your plan" : price} title={<a href={skillHref(skill)}>{name}</a>} by={promise}
       aside={<span className={css.agents} role="img" aria-label={`Works with ${agents.map(agent => agent.name).join(", ")}`}>{agents.map(({ id }) => <i key={id}><AgentLogo agent={id} size={12} /></i>)}</span>} />
   );
 }

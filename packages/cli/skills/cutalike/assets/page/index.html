@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Template: a dark web page with text being highlighted. Copy this folder to WORKDIR/page, copy gsap.min.js and fonts/ from hf/assets into page/assets/, and put the logo and the page video there,
+     then replace the copy with the product's real wording. data-duration = shot frames / fps. Keep it recognisable as the product's own site, never as a fake tweet or press quote. -->
+<html><head><meta charset="utf-8"><script src="assets/gsap.min.js"></script><style>
+@font-face{font-family:InterX;font-weight:400;src:url('assets/fonts/inter-latin-400-normal.woff2')}
+@font-face{font-family:InterX;font-weight:600;src:url('assets/fonts/inter-latin-600-normal.woff2')}
+*{box-sizing:border-box;margin:0}body{background:#000}
+#root{position:relative;width:1080px;height:1080px;background:#000;overflow:hidden;color:#f4f4f5;font-family:InterX}
+#cam{position:absolute;inset:0;transform-origin:50% 45%}
+#col{position:absolute;left:96px;top:96px;width:888px}
+.head{display:flex;align-items:center;gap:20px}.head img{width:76px;height:76px;border-radius:19px}
+.head b{font-weight:600;font-size:33px;display:block;letter-spacing:-.02em}.head span{font-size:26px;color:#8b8b93}
+.l{position:relative;display:inline-flex;align-items:center;white-space:nowrap;font-size:36px;letter-spacing:-.02em;line-height:58px;height:58px}
+.sel{position:absolute;left:-6px;top:4px;bottom:4px;right:-6px;background:#1d4fd8;transform-origin:0 50%}
+.l>*:not(.sel){position:relative}
+h2{font-size:36px;font-weight:400;letter-spacing:-.02em;margin:18px 0 26px;color:#b9b9c2}
+.vid{position:relative;width:888px;height:500px;border-radius:24px;overflow:hidden;border:1px solid #333}.vid video{position:absolute;left:0;top:0;width:888px;height:500px;object-fit:cover}
+#cur{position:absolute;left:0;top:0;width:3px;height:44px;background:#fff}
+</style></head><body><div id="root" data-composition-id="main" data-start="0" data-duration="2.1" data-width="1080" data-height="1080">
+<div id="cam"><div id="col"><div class="head"><img src="assets/icon.png"><div><b>Your product</b><span>yoursite.com</span></div></div>
+<div style="height:30px"></div>
+<div class="l" id="l1"><i class="sel" id="s1"></i><span>The first line on your page</span></div><br>
+<div class="l" id="l2"><i class="sel" id="s2"></i><span>The claim the speaker is making right now</span></div>
+<h2>A quieter line under it.</h2>
+<div class="vid"><video id="v" class="clip" src="assets/site.mp4" muted playsinline data-start="0" data-duration="2.1" data-track-index="0"></video></div>
+</div></div></div><script>
+const tl=gsap.timeline({paused:true});
+tl.fromTo('#cam',{scale:.93,rotationZ:-.5},{scale:1.06,rotationZ:.25,duration:2.1,ease:'none'},0);
+tl.fromTo('#s1',{scaleX:0},{scaleX:1,duration:.42,ease:'power1.inOut'},.06);
+tl.fromTo('#s2',{scaleX:0},{scaleX:1,duration:1.2,ease:'sine.inOut'},.5);
+window.__timelines={main:tl};</script></body></html>

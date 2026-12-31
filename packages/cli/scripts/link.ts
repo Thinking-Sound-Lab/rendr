@@ -17,7 +17,7 @@ const links: Array<{ label: string; link: string; target: string; when?: string 
 ];
 for (const tool of [".claude", ".codex"]) {
   const dir = join(home, tool);
-  for (const name of ["rendr", "rendr-gpu", "rendr-animation", "stickman"]) {
+  for (const name of ["rendr", "rendr-gpu", "rendr-animation", "stickman", "cobalt-reels", "crimson-studio-reels", "cutalike"]) {
     const target = name === "rendr" ? join(cli, "skill") : join(cli, "skills", name);
     links.push({ label: name + " skill", link: join(dir, "skills", name), target, when: dir });
   }

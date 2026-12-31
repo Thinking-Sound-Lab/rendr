@@ -56,7 +56,7 @@ export function PlanCard({ id, currency, badge, children }: { id: Plan; currency
         <Tick>{gpus === 1 ? "1 GPU at a time" : `Up to ${gpus} GPUs at once`}</Tick>
         <Tick>{list.format(machines.map(type => gpuName(MACHINES[type])))}</Tick>
         <Tick>Voiceover, music and sound effects</Tick>
-        <Tick>Both animation skills, with updates</Tick>
+        <Tick>Every stickman, 3D and editing skill, with updates</Tick>
       </ul>
     </article>
   );

@@ -4,7 +4,7 @@
 #
 #   ~/.local/share/rendr/     this folder (replaced on each install)
 #   ~/.local/bin/rendr        the command
-#   ~/.claude/skills/         the agent skills (rendr, rendr-gpu, rendr-animation, stickman), when Claude Code is installed
+#   ~/.claude/skills/         the agent skills (this folder's skill/ and skills/), when Claude Code is installed
 #   ~/.codex/skills/          the same, when Codex is installed
 #
 # RENDR_INSTALL_PREFIX moves ~/.local elsewhere.
@@ -34,7 +34,7 @@ chmod 755 "$bin/rendr"
 
 for tool in "$HOME/.claude" "$HOME/.codex"; do
   [ -d "$tool" ] || continue
-  for name in rendr rendr-gpu rendr-animation stickman; do
+  for name in rendr rendr-gpu rendr-animation stickman cobalt-reels crimson-studio-reels cutalike; do
     source=$home/skills/$name
     if [ "$name" = rendr ]; then source=$home/skill; fi
     link=$tool/skills/$name

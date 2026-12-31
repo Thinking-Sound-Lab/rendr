@@ -14,7 +14,7 @@ export const PAGES = {
     name: "Product",
     title: "AI 3D Animation Studio for Claude and ChatGPT | Rendr",
     description: "How Rendr turns a topic into a finished 3D video. Claude, ChatGPT or Cursor writes, animates and narrates it in Blender, and you approve each step.",
-    blurb: "How Rendr works",
+    blurb: "How 3D films get made",
     share: "An animation studio run by your agent",
   },
   rendering: {
@@ -57,11 +57,35 @@ export const PAGES = {
     blurb: "Story Shorts, drawn without Blender",
     share: "Stickman stories, made by your agent",
   },
+  cobalt: {
+    path: "/product/cobalt-reels",
+    name: "Cobalt Reels",
+    title: "Cobalt Reels: Talking-Head Tutorial Editing Skill | Rendr",
+    description: "Turn a talking-head take into a vertical tutorial reel. Your AI agent cuts it to your words and adds the demo, captions, numbered cards and sound.",
+    blurb: "Tutorials, with the demo above you",
+    share: "Tutorial reels, edited by your agent",
+  },
+  crimson: {
+    path: "/product/crimson-studio-reels",
+    name: "Crimson Studio Reels",
+    title: "Crimson Studio Reels: Talking-Head Editing Skill | Rendr",
+    description: "Give your talking-head videos a dark studio look. Your AI agent adds a fast opening, big type, red numbers and your screenshots, on your own computer.",
+    blurb: "A dark studio look with big type",
+    share: "A studio look for talking-head videos",
+  },
+  cutalike: {
+    path: "/product/cutalike",
+    name: "Cutalike",
+    title: "Cutalike: Edit Your Video Like a Reel You Love | Rendr",
+    description: "Give your AI agent your talking-head video and a reel you like. It measures how that reel is cut, then edits yours the same way, in your own words.",
+    blurb: "Your video, cut like a reel you like",
+    share: "Your video, cut like a reel you like",
+  },
   pricing: {
     path: "/pricing",
     name: "Pricing",
-    title: "Pricing: Plans for Faceless 3D YouTube Videos | Rendr",
-    description: "Monthly plans for making faceless 3D YouTube videos, with narration, music and GPU rendering included. No automatic overages. Cancel anytime.",
+    title: "Pricing: Every Video Skill in One Monthly Plan | Rendr",
+    description: "Monthly plans with every stickman, 3D and video editing skill, plus credits for narration, music and GPU rendering. No automatic overages. Cancel anytime.",
     blurb: "Plans, credits and GPU rates",
     share: "Simple monthly pricing",
   },
@@ -78,8 +102,8 @@ export const PAGES = {
 export type PageKey = keyof typeof PAGES;
 export type Page = (typeof PAGES)[PageKey];
 
-/** The skills' pages, then the others about what rendr does, in the order the menus list them. */
-export const PRODUCT_PAGES = [PAGES.skill, PAGES.stickman, PAGES.rendering, PAGES.faceless, PAGES.mcp] as const;
+/** The skills' pages by category, then the others about what rendr does, in the order the menus list them. */
+export const PRODUCT_PAGES = [PAGES.stickman, PAGES.skill, PAGES.rendering, PAGES.cobalt, PAGES.crimson, PAGES.cutalike, PAGES.faceless, PAGES.mcp] as const;
 
 /** Where a page's or a blog post's share image is (app/og/[name]). */
 export function shareImage(key: PageKey | `blog-${string}`): string {

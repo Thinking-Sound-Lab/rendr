@@ -10,7 +10,7 @@ export function SkillsTab({ devices, subscription }: DashboardProps) {
     <Library title="Your skills" included={Boolean(planOptions(subscription).current)}>
       {devices.length === 0 && (
         <div className={css.begin}>
-          <div><h2>Use these skills in your agent</h2><p>Connect Claude, ChatGPT or Cursor once, then ask it for a film.</p></div>
+          <div><h2>Use these skills in your agent</h2><p>Connect it once, then ask for a film or give it a video to edit.</p></div>
           <ButtonLink main href="/dashboard?tab=mcp">Connect your agent</ButtonLink>
         </div>
       )}

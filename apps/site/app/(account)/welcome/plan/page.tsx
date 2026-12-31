@@ -72,7 +72,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
               {waiting
                 ? "Dodo Payments sent you back to rendr. We're waiting for them to confirm your plan."
                 : skill
-                  ? "Subscribe to make finished 3D videos on our cloud GPUs, or buy the skill once and use your own computer."
+                  ? "Subscribe for every stickman, 3D and video editing skill, with cloud GPUs, or buy the animation skills once and use your own computer."
                   : <>A monthly plan is required to connect to Rendr’s cloud services. Bought the standalone skill? <a href={SKILL_THANKS}>Download it here</a> to use it on your computer without connecting.</>}
             </p>
           </>
@@ -115,7 +115,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
             <small>
               {currency === "INR" ? "Rupees before GST, for customers in India." : "USD before tax."} Plans renew monthly. Unused credits
               expire. No top-ups or automatic overages.
-              {skill && ` The skill is ${SKILL_PRICE} in US dollars before tax, paid once. Every plan includes both skills, with updates.`}
+              {skill && ` The skill is ${SKILL_PRICE} in US dollars before tax, paid once. Every plan includes both of its skills and the video editing ones, with updates.`}
             </small>
           </PlanChoices>
         )}
@@ -130,7 +130,7 @@ function PlanChoices({ optional, showNotice, children }: { optional: boolean; sh
   return (
     <details className={css.optional} open={showNotice}>
       <summary>Compare optional cloud plans</summary>
-      <p className={cards.lede}>Plans include cloud rendering, AI voiceover and skill updates.</p>
+      <p className={cards.lede}>Plans include the video editing skills, cloud rendering, AI voiceover and skill updates.</p>
       {children}
     </details>
   );

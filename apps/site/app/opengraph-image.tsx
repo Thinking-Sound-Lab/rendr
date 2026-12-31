@@ -1,10 +1,9 @@
-import { SHORTS } from "../components/renders.ts";
 import { SHARE_SIZE, shareCard } from "../components/share-card";
 
-export const alt = `3D Shorts made with Rendr. Stills from ${SHORTS[0].title} and ${SHORTS[1].title}.`;
+export const alt = "A stickman story and an edited talking-head reel, made with Rendr’s skills.";
 export const size = SHARE_SIZE;
 export const contentType = "image/png";
 
 export default function Image() {
-  return shareCard({ text: "Agent skills for 3D video", pictures: [SHORTS[0].poster, SHORTS[1].poster] });
+  return shareCard({ text: "Agent skills for stickman, 3D and video editing", pictures: ["/renders/stickman.jpg", "/renders/crimson-studio-reels.jpg"] });
 }

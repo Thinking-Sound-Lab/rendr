@@ -42,6 +42,9 @@ const toolbox = prepareToolbox({
     "rendr-gpu": join(cliDir, "skills", "rendr-gpu"),
     "rendr-animation": join(cliDir, "skills", "rendr-animation"),
     stickman: join(cliDir, "skills", "stickman"),
+    "cobalt-reels": join(cliDir, "skills", "cobalt-reels"),
+    "crimson-studio-reels": join(cliDir, "skills", "crimson-studio-reels"),
+    cutalike: join(cliDir, "skills", "cutalike"),
   },
 }).then(
   (box) => {

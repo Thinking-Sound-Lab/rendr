@@ -17,7 +17,7 @@ import { TARGETS } from "./targets.ts";
  *     blender/, cloud/ files rendr hands to Blender and to new GPU machines (core's own layout, so
  *                      core finds them next to lib/ as it does in the repo)
  *     lib/rendr-mcp.mjs  the stdio MCP server
- *     skill/, skills/  the general, GPU, animation and stickman skills
+ *     skill/, skills/  the general, GPU, animation, stickman and video editing skills
  *     install          installs it for the current user; see scripts/install.sh
  *   dist/SHA256SUMS.txt
  *

@@ -25,7 +25,7 @@ const roles = [
 ] as const;
 
 const questions = [
-  { q: "What is Rendr?", a: "Rendr is a 3D animation studio that your AI agent runs, made for faceless YouTube channels. It gives Claude, ChatGPT or Cursor Blender, NVIDIA GPUs, a narrator, music and a film workflow, so you can ask for a finished video in plain language. It also renders .blend files you already have." },
+  { q: "What is Rendr?", a: "Rendr is a library of skills for your AI agent: stickman stories, 3D films and video editing. For 3D, it gives Claude, ChatGPT or Cursor Blender, NVIDIA GPUs, a narrator, music and a film workflow, so you can ask for a finished video in plain language. It also renders .blend files you already have." },
   { q: "Is this AI video generation?", a: "No. Your agent builds an actual 3D scene in Blender and renders it frame by frame. Characters and sets stay the same from shot to shot, and you can change one thing without starting again." },
   { q: "Does Rendr work with Unreal Engine?", a: "Not yet. Rendr runs Blender today, and Unreal Engine is coming soon. It isn’t part of any plan until then." },
   { q: "What do I need to start?", a: "An account with Claude, ChatGPT or Cursor, a Rendr plan and an idea. Blender is only needed on your computer if you want to render .blend files you already have there." },

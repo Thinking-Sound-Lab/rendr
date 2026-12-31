@@ -1,30 +1,36 @@
 import { Fragment, type ReactNode } from "react";
 
 import type { Question } from "../../lib/seo.ts";
-import { PAGES, PRODUCT_PAGES } from "../../lib/pages.ts";
+import { PAGES } from "../../lib/pages.ts";
 import { Icon } from "../icons";
 import { Mark } from "../mark";
 import { Drop } from "./drop";
 import { OfferBar } from "./offer";
 import { SearchBox } from "./search-box";
 import css from "./shell.module.css";
+import { CATEGORIES, SKILLS, skillHref } from "./skills.ts";
 import { WaysIn } from "./ways-in";
 
 /** The header's entries, each a link or, with `links`, a menu. `id` is what a page gives as `current`. */
-type Section = "skills" | "faceless" | "gpu" | "pricing" | "learn" | "connect" | "billing" | "devices";
-interface Entry { id: Section; label: string; href: string; links?: readonly { href: string; label: string; text: string }[] }
+type Section = "skills" | "gpu" | "pricing" | "learn" | "connect" | "billing" | "devices";
+type Link = { href: string; label: string; text: string };
+/** `groups` are columns of links, each under a title that's a link too. */
+interface Entry { id: Section; label: string; href: string; links?: readonly Link[]; groups?: readonly { title: string; href: string; links: readonly Link[] }[] }
 
 const page = ({ path, name, blurb }: { path: string; name: string; blurb: string }) => ({ href: path, label: name, text: blurb });
 
 const PUBLIC: readonly Entry[] = [
-  { id: "skills", label: "Skills", href: "/", links: [page(PAGES.skill), page(PAGES.stickman), page(PAGES.rendering), { href: "/", label: "The whole library", text: "Every skill, and the films made with them" }] },
-  { id: "faceless", label: "Faceless videos", href: PAGES.faceless.path },
+  {
+    id: "skills", label: "Skills", href: "/",
+    groups: CATEGORIES.map(({ id, name }) => ({ title: name, href: `/#${id}`, links: SKILLS.filter(skill => skill.category === name).map(skill => ({ ...page(PAGES[skill.page]), label: skill.name })) })),
+  },
   { id: "gpu", label: "Cloud GPUs", href: PAGES.rendering.path },
   { id: "pricing", label: "Pricing", href: PAGES.pricing.path },
   {
     id: "learn", label: "Learn", href: PAGES.blog.path, links: [
-      { href: PAGES.product.path, label: "How Rendr works", text: "From a topic to a finished film" },
+      { href: PAGES.product.path, label: "How 3D films get made", text: "From a topic to a finished film" },
       page(PAGES.mcp),
+      page(PAGES.faceless),
       page(PAGES.blog),
       { href: "/blog/how-to-start-a-faceless-youtube-channel", label: "Start a faceless channel", text: "A guide to the first videos" },
     ],
@@ -64,9 +70,17 @@ export function AppShell({ current, bare = false, account, jsonLd, children }: {
         {!bare && (
           <>
             <nav className={css.nav} aria-label="Main">
-              {entries.map(({ id, label, href, links }) => links ? (
+              {entries.map(({ id, label, href, links, groups }) => groups ? (
                 <Drop key={id} className={css.drop} label={label} current={current === id}>
-                  <div className={css.menu}>{links.map(link => <a key={link.href} href={link.href}><b>{link.label}</b><span>{link.text}</span></a>)}</div>
+                  <div className={`${css.menu} ${css.groups}`}>
+                    {groups.map(({ title, href, links }) => (
+                      <div key={title}><p><a href={href}>{title}<Icon name="right" size={12} /></a></p>{links.map(link => <MenuLink key={link.href} {...link} />)}</div>
+                    ))}
+                  </div>
+                </Drop>
+              ) : links ? (
+                <Drop key={id} className={css.drop} label={label} current={current === id}>
+                  <div className={css.menu}>{links.map(link => <MenuLink key={link.href} {...link} />)}</div>
                 </Drop>
               ) : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
             </nav>
@@ -78,8 +92,9 @@ export function AppShell({ current, bare = false, account, jsonLd, children }: {
           {!bare && (
             <Drop className={css.phone} label={<><Icon name="menu" size={20} /><span className="visually-hidden">Menu</span></>}>
               <nav className={css.sheet} aria-label="Menu">
-                {entries.map(({ id, label, href, links }) => links
-                  ? <div key={id}><p>{label}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>
+                {entries.map(({ id, label, href, links, groups }) => groups
+                  ? <div key={id}>{groups.map(({ title, links }) => <div key={title}><p>{title}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>)}</div>
+                  : links ? <div key={id}><p>{label}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>
                   : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
                 {!account && <a href="/login">Sign in</a>}
               </nav>
@@ -92,16 +107,22 @@ export function AppShell({ current, bare = false, account, jsonLd, children }: {
   );
 }
 
+function MenuLink({ href, label, text }: Link) {
+  return <a href={href}><b>{label}</b><span>{text}</span></a>;
+}
+
 /** The release this site is, set by .github/workflows/release.yml when it deploys. */
 const RELEASE = process.env.RENDR_RELEASE ? ` · rendr ${process.env.RENDR_RELEASE}` : null;
 
 /** The site's links, at the foot of every public page. */
 const FOOTER_LINKS: { title: string; links: (readonly [href: string, label: string])[] }[] = [
-  { title: "Skills", links: [["/", "The whole library"], ...PRODUCT_PAGES.map(page => [page.path, page.name] as const), [PAGES.pricing.path, "Pricing"]] },
+  { title: "Skills", links: [["/", "The whole library"], ...SKILLS.map(skill => [skillHref(skill), skill.name] as const), [PAGES.pricing.path, "Pricing"]] },
   {
     title: "Learn",
     links: [
-      [PAGES.product.path, "How Rendr works"],
+      [PAGES.product.path, "How 3D films get made"],
+      [PAGES.faceless.path, PAGES.faceless.name],
+      [PAGES.mcp.path, PAGES.mcp.name],
       [PAGES.blog.path, "Blog"],
       ["/blog/how-to-start-a-faceless-youtube-channel", "Start a faceless channel"],
       ["/blog/faceless-youtube-channel-ideas", "Faceless channel ideas"],

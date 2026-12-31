@@ -33,7 +33,7 @@ export function Drop({ className, label, current = false, arrow = typeof label =
     };
   }, []);
   return (
-    <details ref={ref} className={className}>
+    <details ref={ref} className={className} onClick={({ target }) => { if ((target as Element).closest("a")) ref.current!.open = false; }}>
       <summary data-current={current || undefined}>{label}{arrow && <Icon name="down" size={12} />}</summary>
       {children}
     </details>

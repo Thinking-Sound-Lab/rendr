@@ -21,6 +21,9 @@ const PICTURES: Record<PageKey, readonly string[]> = {
   mcp: ["/blog/blender-mcp.jpg"],
   skill: ["/blog/faceless-channel.jpg"],
   stickman: ["/renders/stickman.jpg", "/renders/stickman-crowd.jpg"],
+  cobalt: ["/renders/cobalt-reels.jpg", "/renders/cobalt-reels-result.jpg"],
+  crimson: ["/renders/crimson-studio-reels.jpg", "/renders/crimson-studio-reels-number.jpg"],
+  cutalike: ["/renders/cutalike.jpg", "/renders/cutalike-tv.jpg"],
   pricing: [CARDS],
   blog: ["/blog/faster-renders.jpg"],
 };

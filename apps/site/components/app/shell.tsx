@@ -1,46 +1,39 @@
 import { Fragment, type ReactNode } from "react";
 
-import type { Question } from "../../lib/seo.ts";
+import { allPosts } from "../../lib/blog.ts";
 import { PAGES } from "../../lib/pages.ts";
+import type { Question } from "../../lib/seo.ts";
 import { Icon } from "../icons";
 import { Mark } from "../mark";
 import { Drop } from "./drop";
 import { OfferBar } from "./offer";
 import { SearchBox } from "./search-box";
 import css from "./shell.module.css";
-import { CATEGORIES, SKILLS, skillHref } from "./skills.ts";
+import { SKILLS, skillHref } from "./skills.ts";
 import { WaysIn } from "./ways-in";
 
 /** The header's entries, each a link or, with `links`, a menu. `id` is what a page gives as `current`. */
-type Section = "skills" | "gpu" | "pricing" | "learn" | "connect" | "billing" | "devices";
+export type Section = "skills" | "pricing" | "learn" | "connect" | "billing" | "devices";
 type Link = { href: string; label: string; text: string };
-/** `groups` are columns of links, each under a title that's a link too. */
-interface Entry { id: Section; label: string; href: string; links?: readonly Link[]; groups?: readonly { title: string; href: string; links: readonly Link[] }[] }
-
-const page = ({ path, name, blurb }: { path: string; name: string; blurb: string }) => ({ href: path, label: name, text: blurb });
+/** A menu ends with a link to `href`, the page that has all of it, which `all` names. */
+interface Entry { id: Section; label: string; href: string; links?: readonly Link[]; all?: string }
 
 const PUBLIC: readonly Entry[] = [
   {
-    id: "skills", label: "Skills", href: "/",
-    groups: CATEGORIES.map(({ id, name }) => ({ title: name, href: `/#${id}`, links: SKILLS.filter(skill => skill.category === name).map(skill => ({ ...page(PAGES[skill.page]), label: skill.name })) })),
+    id: "skills", label: "Skills", href: PAGES.skills.path, all: "All skills",
+    links: SKILLS.map(skill => ({ href: skillHref(skill), label: skill.name, text: PAGES[skill.page].blurb })),
   },
-  { id: "gpu", label: "Cloud GPUs", href: PAGES.rendering.path },
   { id: "pricing", label: "Pricing", href: PAGES.pricing.path },
   {
-    id: "learn", label: "Learn", href: PAGES.blog.path, links: [
-      { href: PAGES.product.path, label: "How 3D films get made", text: "From a topic to a finished film" },
-      page(PAGES.mcp),
-      page(PAGES.faceless),
-      page(PAGES.blog),
-      { href: "/blog/how-to-start-a-faceless-youtube-channel", label: "Start a faceless channel", text: "A guide to the first videos" },
-    ],
+    // Every post of the blog, newest first.
+    id: "learn", label: "Learn", href: PAGES.blog.path, all: "The whole blog",
+    links: allPosts().map(({ path, title, tag, minutes }) => ({ href: path, label: title, text: `${tag}, ${minutes} min read` })),
   },
 ];
 
 const SIGNED_IN: readonly Entry[] = [
   { id: "skills", label: "Skills", href: "/dashboard" },
   { id: "connect", label: "Connect", href: "/dashboard?tab=mcp" },
-  { id: "gpu", label: "Cloud GPUs", href: "/dashboard?tab=gpu" },
   { id: "billing", label: "Billing", href: "/dashboard?tab=billing" },
   { id: "devices", label: "Devices", href: "/dashboard?tab=devices" },
 ];
@@ -48,11 +41,13 @@ const SIGNED_IN: readonly Entry[] = [
 /**
  * The frame of every page: a bar across the top with the logo, the menus and a search, over the page itself. The public pages
  * have the skill's offer above it while that runs, and the ways in at its end. A signed-in person's pages put `account` there
- * instead, and their menus stay in the dashboard. `bare` leaves only the logo and `account`, for the paywall.
+ * instead, and their menus stay in the dashboard. `bare` leaves only the logo and `account`, for the paywall, and `dark` is the
+ * landing page's look.
  */
-export function AppShell({ current, bare = false, account, jsonLd, children }: {
+export function AppShell({ current, bare = false, dark = false, account, jsonLd, children }: {
   current?: Section;
   bare?: boolean;
+  dark?: boolean;
   account?: ReactNode;
   /** The page's structured data, from lib/seo.ts's jsonLd(). */
   jsonLd?: string;
@@ -61,30 +56,26 @@ export function AppShell({ current, bare = false, account, jsonLd, children }: {
   const home = account && !bare ? "/dashboard" : "/";
   const entries = account ? SIGNED_IN : PUBLIC;
   return (
-    <div className={account ? `${css.app} ${css.inside}` : css.app}>
+    <div className={account ? `${css.app} ${css.inside}` : css.app} data-dark={dark || undefined}>
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />}
       <a className="skip" href="#main">Skip to content</a>
       {!account && <OfferBar />}
       <header className={css.top}>
-        <a className={css.brand} href={home} aria-label={home === "/" ? "rendr home" : "rendr dashboard"}><Mark size={32} />rendr</a>
+        <a className={css.brand} href={home} aria-label={home === "/" ? "rendr home" : "rendr dashboard"}><Mark size={32} tone={dark ? "dark" : "light"} />rendr</a>
         {!bare && (
           <>
             <nav className={css.nav} aria-label="Main">
-              {entries.map(({ id, label, href, links, groups }) => groups ? (
+              {entries.map(({ id, label, href, links, all }) => links ? (
                 <Drop key={id} className={css.drop} label={label} current={current === id}>
-                  <div className={`${css.menu} ${css.groups}`}>
-                    {groups.map(({ title, href, links }) => (
-                      <div key={title}><p><a href={href}>{title}<Icon name="right" size={12} /></a></p>{links.map(link => <MenuLink key={link.href} {...link} />)}</div>
-                    ))}
+                  {/* A long menu is two columns. */}
+                  <div className={css.menu} data-long={links.length > 6 || undefined}>
+                    {links.map(link => <MenuLink key={link.href} {...link} />)}
+                    <a className={css.all} href={href}>{all}<Icon name="right" size={12} /></a>
                   </div>
-                </Drop>
-              ) : links ? (
-                <Drop key={id} className={css.drop} label={label} current={current === id}>
-                  <div className={css.menu}>{links.map(link => <MenuLink key={link.href} {...link} />)}</div>
                 </Drop>
               ) : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
             </nav>
-            <SearchBox action={home} className={css.search} />
+            <SearchBox action={account ? home : PAGES.skills.path} className={css.search} />
           </>
         )}
         <div className={css.ways}>
@@ -92,9 +83,8 @@ export function AppShell({ current, bare = false, account, jsonLd, children }: {
           {!bare && (
             <Drop className={css.phone} label={<><Icon name="menu" size={20} /><span className="visually-hidden">Menu</span></>}>
               <nav className={css.sheet} aria-label="Menu">
-                {entries.map(({ id, label, href, links, groups }) => groups
-                  ? <div key={id}>{groups.map(({ title, links }) => <div key={title}><p>{title}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>)}</div>
-                  : links ? <div key={id}><p>{label}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>
+                {entries.map(({ id, label, href, links, all }) => links
+                  ? <div key={id}><p>{label}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}<a href={href}>{all}</a></div>
                   : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
                 {!account && <a href="/login">Sign in</a>}
               </nav>
@@ -116,17 +106,17 @@ const RELEASE = process.env.RENDR_RELEASE ? ` · rendr ${process.env.RENDR_RELEA
 
 /** The site's links, at the foot of every public page. */
 const FOOTER_LINKS: { title: string; links: (readonly [href: string, label: string])[] }[] = [
-  { title: "Skills", links: [["/", "The whole library"], ...SKILLS.map(skill => [skillHref(skill), skill.name] as const), [PAGES.pricing.path, "Pricing"]] },
+  { title: "Skills", links: [[PAGES.skills.path, "All skills"], ...SKILLS.map(skill => [skillHref(skill), skill.name] as const), [PAGES.pricing.path, "Pricing"]] },
   {
     title: "Learn",
     links: [
       [PAGES.product.path, "How 3D films get made"],
       [PAGES.faceless.path, PAGES.faceless.name],
       [PAGES.mcp.path, PAGES.mcp.name],
+      [PAGES.rendering.path, PAGES.rendering.name],
       [PAGES.blog.path, "Blog"],
       ["/blog/how-to-start-a-faceless-youtube-channel", "Start a faceless channel"],
       ["/blog/faceless-youtube-channel-ideas", "Faceless channel ideas"],
-      ["/blog/blender-cloud-rendering-guide", "Guide to cloud rendering"],
       ["/blog/blender-mcp-claude-setup", "Set up Blender MCP"],
       ["/llms.txt", "Rendr for AI agents"],
     ],

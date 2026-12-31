@@ -6,7 +6,7 @@ export const BUY_SKILL = "/welcome/plan?buy=skill";
 export const SKILL_LINKS = {
   buy: { label: "Buy the skill", href: BUY_SKILL },
   download: { label: "Download the skill", href: SKILL_DOWNLOAD },
-  included: { label: "Included in your plan", href: "/dashboard?tab=gpu#setup" },
+  included: { label: "Included in your plan", href: "/dashboard?tab=mcp#computer" },
   billing: { label: "Check your plan", href: "/dashboard?tab=billing" },
   processing: { label: "Check payment", href: SKILL_THANKS },
   unavailable: { label: "Check purchase", href: SKILL_THANKS },

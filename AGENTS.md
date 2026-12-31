@@ -175,24 +175,26 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
   that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
   (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). Every
-  public page is one frame (`components/app/shell.tsx`, whose module names its colors): a header with the menus (Skills by category,
-  Cloud GPUs, Pricing, Learn), a search box and the way in, on a cream page, with the site's links at its foot. It's laid
-  out like a skills library, in rendr's own logo, orange and films. Pages are flat: solid colors and thin borders, no blur,
+  public page is one frame (`components/app/shell.tsx`, whose module names its colors): a header with Skills (a menu of them),
+  Pricing and Learn (a menu of every blog post) and nothing else, a search box and the way in, on a cream page, with the site's links at its foot, the
+  pages in no menu among them. It's laid out like a skills library, in rendr's own logo, orange and films. Pages are flat: solid colors and thin borders, no blur,
   and icons from `components/icons.tsx` (Phosphor's). The one soft thing is the agent's window (`demo.tsx`), which has a light glow and
-  fades into the page. The home page opens with the library (`library.tsx`, over `skills.ts`): a card for each skill, then its category's films,
-  a row to a category (Stickman, 3D and Video editor, `CATEGORIES`), with filters whose counts are real, a tab for each category (`/#video-editor` opens one), and search as people type (`lib/library-search.ts`, which the header's box shares and
-  `/?q=` opens). Never show a made-up count, rating or creator there. A new skill is an entry in `skills.ts` plus its page. The video editing
+  fades into the page. The home page is the landing page (`landing.tsx`), the one dark page (the frame's `dark`, though the windows it opens stay light): a title
+  over two rows of drawings that slide past each other (`tiles.tsx`; `node scripts/tiles.ts` draws them, rendr's own), the ways on, a card for each output
+  and one for each skill. `/skills` is the library (`library.tsx`, over `skills.ts`): the five skills and one filter, by output (`OUTPUTS`: 3D animation,
+  Stickman and Video; `/skills?output=video` picks one), with counts that are real, and search as people type (`lib/library-search.ts`, which the header's box shares and
+  `/skills?q=` opens). Only skills go in it: no films, no cloud GPUs, no other filter. Never show a made-up count, rating or creator there. A new skill is an entry in `skills.ts` plus its page. The video
   skills edit a talking-head video the person films, never animation: their pictures are edits made with their own tools of a drawn silhouette, not of
-  a film's character, and `video-skill-page.tsx` builds their pages. Under it, people pick their agent (Claude, ChatGPT or Cursor: the pages
-  about connecting rendr leave Codex out on purpose, and only the skills' cards and pages, for agents that run commands, and the blog name it), see a film being made in it and
-  connect it: "How to connect" opens the Get connected window (`connect.tsx`; `lib/agents.ts` holds each way's link or command, and
-  offers only agents whose sign-in address is on the list in core's `mcp-oauth.ts`). `components/app/films.ts` lists every film: a new one is an entry there plus its video, a
+  a film's character, and `video-skill-page.tsx` builds their pages. "Connect your agent" opens the Get connected window (`connect.tsx`), where people pick
+  their agent (Claude, ChatGPT or Cursor: the pages about connecting rendr leave Codex out on purpose, and only the skills' cards and pages, for agents that run
+  commands, and the blog name it; `lib/agents.ts` holds each way's link or command, and
+  offers only agents whose sign-in address is on the list in core's `mcp-oauth.ts`). `components/app/films.ts` lists every film, which the product pages show: a new one is an entry there plus its video, a
   silent loop, a still and, for a Short, one more shot either side of it (`<name>-before-still.webp`, `<name>-after-still.webp`, which fill its wide card) in `public/renders/`, made on rendr, without other people's characters or swearing. The signed-in pages
   (`app/(account)/`) look the same. The dashboard is that frame with its own menus and the credits left and account menu
   (`dashboard/account-menu.tsx`) at the header's end. Its pages are one file each (`?tab=`), with no greeting,
-  captions or lines of explanation: `skills.tsx`, the first, is the library, `mcp.tsx` connects an agent (`McpHero` without a line under its title
-  leaves the small print out) and has the setup prompt for the skills that run on the person's computer, `gpu.tsx` is the GPU page's with the plan's GPUs and the prompt that sets up the rendr command (`lib/prompt.ts`: `/install`,
-  which downloads a build from `RENDR_DOWNLOAD_URL`, then `rendr login` and `rendr guide`), and `billing.tsx` and `devices.tsx`. The
+  captions or lines of explanation: `skills.tsx`, the first, is the library, `mcp.tsx` connects an agent (`McpHero`, which shows a film being made in it) and has the setup prompt for the skills that run on the person's computer, `gpu.tsx` is the GPU page's with the plan's GPUs and the prompt that sets up the rendr command (`lib/prompt.ts`: `/install`,
+  which downloads a build from `RENDR_DOWNLOAD_URL`, then `rendr login` and `rendr guide`), and `billing.tsx` and `devices.tsx`. The GPU page
+  is in the account menu, not the header. The
   paywall is the frame without its menus, with `/pricing`'s cards, and sign-in, `/welcome` and approving a sign-in are one column
   beside a film (`auth-shell.tsx`). The public pages are built ahead, so they learn in the browser whether to offer the
   dashboard in place of signing in, from the name of Supabase's session cookie (`lib/signed-in.ts`): a hint, never a check. `/product` and
@@ -204,7 +206,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   request's Host, and the visitor's address is read only from Vercel's headers (`lib/site.ts`). After sign-in,
   `safeNext` keeps people on the site. Plans: the paywall and Billing start a Dodo checkout (`lib/subscriptions.ts`),
   and `app/api/dodo/webhook` applies Dodo's signed webhooks (`lib/dodo-events.ts`), old top-ups' included (`lib/dodo.ts`). Error codes, never messages, go in
-  the dashboard's address. The public pages are the home page, `/product` with a page per use
+  the dashboard's address. The public pages are the home page, `/skills`, `/product` with a page per use
   (`3d-animation-skill`, `stickman-skill`, `cobalt-reels`, `crimson-studio-reels`, `cutalike`, `blender-cloud-rendering`, `faceless-videos`, `blender-mcp`), `/pricing` and `/blog`, each aimed at one search (the home page at
   agent skills for video, `faceless-videos` at "faceless videos"). `lib/pages.ts`
   lists them all but the home page, and the links at each page's foot, the sitemap, `/llms.txt`, metadata and share images
@@ -217,9 +219,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `public/blog/<its address>/`. `test/pages.test.ts` checks titles, descriptions, links, covers and guides' files. The home page and `/pricing`, which show prices,
   are built once per currency (`app/home/[currency]`), and `middleware.ts` serves each visitor theirs at `/` and
   `/pricing` (`lib/currency.ts`). GPU rates come from core's `GPU_CREDITS` (`GPU_RATES` in `components/prices.tsx`); the Terms say the
-  home page shows them, so keep them there as well as on `/pricing`. Every picture is a render made on rendr or drawn by its skills, or made from one
+  pricing page shows them, so keep them there. Every picture is a render made on rendr or drawn by its skills or scripts, or made from one
   (`public/renders/`, named in `components/renders.ts` and `components/app/films.ts`; `public/art/`, `public/blog/`), and videos stay still for people
-  who ask for less motion. One button in the window's corner (`LoopSwitch` in `components/app/loop.tsx`) stops every silent loop on a page, so play them only with `SilentLoop`. The graphics cards on the GPU rates (`public/art/gpu-*`, found by `components/app/gpus.ts`) are
+  who ask for less motion. One button in the window's corner (`LoopSwitch` in `components/app/loop.tsx`) stops every silent loop on a page and the landing page's rows, so play loops only with `SilentLoop` and ask `useMoving` before anything slides by itself. The graphics cards on the GPU rates (`public/art/gpu-*`, found by `components/app/gpus.ts`) are
   models of the real ones, without NVIDIA's logo, which `apps/site/scripts/gpu-cards.py` builds and films in Blender: a GPU
   added to the catalog needs a card there. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
@@ -320,9 +322,9 @@ stay in step.
 
 ## Product rules
 
-- rendr is a paid product, positioned first as a library of agent skills for video in three categories (stickman, 3D, and editing talking-head videos), and second as
+- rendr is a paid product, positioned first as a library of five agent skills for video (3D animation, stickman stories, and three that edit talking-head videos), and second as
   cloud rendering for AI agents. The home page leads with the skills and what they make; plans and prices are the same monthly ones, which include every
-  skill and the credits for GPUs and audio. Give the categories equal room, 3D included, and Blender rendering its own page. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
+  skill and the credits for GPUs and audio. Group the skills only by output (3D animation, Stickman, Video), and give Blender rendering its own page, not a place in the header or among the skills. Never promise views, income or YouTube's approval. Nothing runs Unreal Engine yet (the GPU image installs only
   Blender), so every mention of it says "coming soon" until it does. Customers bring their own Claude and Codex accounts;
   rendr never stores their credentials.
   - Claude runs through the Agent SDK on the user's existing Claude Code login and settings. This is a

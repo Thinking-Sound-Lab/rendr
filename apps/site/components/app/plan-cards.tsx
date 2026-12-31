@@ -122,18 +122,6 @@ export function GpuRates({ for: whose }: { for?: Plan | "prepaid" }) {
   );
 }
 
-/** The home page's prices: where plans start, and the GPU rates. All of it is on /pricing. */
-export function PricesInShort({ currency }: { currency: Currency }) {
-  return (
-    <>
-      <p className={css.short}>
-        {PLAN_IDS.map(id => <span key={id}><b>{PLANS[id].name}</b> {formatPrice(PRICES[currency][id].amount, currency)} a month, {PRICES[currency][id].credits.toLocaleString("en-US")} credits</span>)}
-      </p>
-      <GpuRates />
-    </>
-  );
-}
-
 /** Rows with a name each. Wide ones scroll by themselves, with the keyboard too. */
 export function Table({ label, head, rows }: { label: string; head?: readonly string[]; rows: readonly (readonly string[])[] }) {
   return (

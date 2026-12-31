@@ -8,8 +8,8 @@ import { Close, MorePages, PageHead, Visual } from "./page";
 import { PostGrid } from "./posts";
 import { AppShell, ButtonLink, Part, Questions } from "./shell";
 
-/** The header's menu each page is in. */
-const MENU = { product: "learn", faceless: "learn", mcp: "learn", skill: "skills", stickman: "skills", cobalt: "skills", crimson: "skills", cutalike: "skills" } as const;
+/** The header's menu each page is in, if it's in one. */
+const MENU = { product: undefined, faceless: undefined, mcp: undefined, skill: "skills", stickman: "skills", cobalt: "skills", crimson: "skills", cutalike: "skills" } as const;
 
 /**
  * A page about one thing rendr does: its title and picture, its parts, its own questions, the posts that belong to it,
@@ -34,7 +34,7 @@ export async function ProductPage({ page: key, title, lede, actions, visual, not
 }) {
   const page = PAGES[key];
   const origin = await siteOrigin();
-  const trail = page === PAGES.product || MENU[key] === "skills" ? [page] : [PAGES.product, page];
+  const trail = page === PAGES.product ? [page] : [MENU[key] ? PAGES.skills : PAGES.product, page];
   // This page's own posts first.
   const posts = allPosts().sort((a, b) => Number(b.related === page.path) - Number(a.related === page.path)).slice(0, 3);
   return (

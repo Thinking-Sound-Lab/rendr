@@ -1,18 +1,16 @@
 import { PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
 import type { Metadata } from "next";
 
-import { Library } from "../../../components/app/library";
-import { McpHero } from "../../../components/app/mcp";
-import { PricesInShort } from "../../../components/app/plan-cards";
-import { AppShell, ButtonLink, Part, Questions } from "../../../components/app/shell";
+import { LandingHero, Outputs, SkillCards } from "../../../components/app/landing";
+import { AppShell, Questions } from "../../../components/app/shell";
+import { countSkills, SKILLS } from "../../../components/app/skills.ts";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../../../components/facts.ts";
 import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
-import { PAGES } from "../../../lib/pages.ts";
 import { faqNode, fromPrice, jsonLd, pageMetadata, serviceNode } from "../../../lib/seo.ts";
 import { siteOrigin } from "../../../lib/site.ts";
 import { SKILL_PRICE } from "../../../lib/skill-price.ts";
 
-const TITLE = "Agent Skills for Stickman, 3D and Video Editing | Rendr";
+const TITLE = "Agent Skills for 3D, Stickman and Video Editing | Rendr";
 
 /** Built once per currency, served at "/" by `middleware.ts`: rupees to visitors in India, dollars to everyone else. */
 export const dynamicParams = false;
@@ -39,8 +37,8 @@ function questions(currency: Currency) {
   const shorts = list.format(PLAN_IDS.map(id => `${PRICES[currency][id].credits / 100} on ${PLANS[id].name}`));
   return [
     { q: "What is an agent skill?", a: "A folder of instructions, craft guides and tested tools that your AI agent reads before it starts. A Rendr skill takes it through a video the way a small studio works, one step at a time, and has it show you the work." },
-    { q: "Which skills do I get?", a: `Every plan includes all six, with their updates and any new ones we add: Stickman stories, 3D animation, Blender cloud rendering, and three that edit talking-head videos. The two animation skills are also sold together for ${SKILL_PRICE} once, to use on your own computer.` },
-    { q: "What do the video editing skills edit?", a: "A video you filmed of yourself talking. Cobalt Reels makes tutorials with a demo above you, Crimson Studio Reels gives you a dark studio look, and Cutalike follows the style of a reel you like. They don’t make animation or invent footage of you." },
+    { q: "Which skills do I get?", a: `Every plan includes all five, with their updates and any new ones we add: 3D animation, Stickman stories, and three that edit talking-head videos. The two animation skills are also sold together for ${SKILL_PRICE} once, to use on your own computer.` },
+    { q: "What do the video skills edit?", a: "A video you filmed of yourself talking. Cobalt Reels makes tutorials with a demo above you, Crimson Studio Reels gives you a dark studio look, and Cutalike follows the style of a reel you like. They don’t make animation or invent footage of you." },
     { q: "Do I need to know Blender or video editing?", a: "No. You describe what you want in plain language, and your agent does the work. 3D films are built in the cloud, with nothing to install." },
     { q: "Which agents can I use?", a: "For 3D films, Claude, ChatGPT and Cursor, which is now called Grok Build. ChatGPT works on Business, Enterprise and Edu plans, which allow custom MCP servers. Stickman stories and the editing skills work on files on your Mac or Linux computer, so they need an agent that runs commands there, like Claude or Codex." },
     { q: "Can I run a faceless YouTube channel with Rendr?", a: "Yes, with stickman stories or 3D films. Your agent writes, animates and narrates each video, so you never have to be on camera. You choose the topics, approve the work and upload the finished MP4 yourself." },
@@ -58,19 +56,13 @@ export default async function Page({ params }: Props) {
   const origin = await siteOrigin();
   const asked = questions(currency);
   return (
-    <AppShell current="skills" jsonLd={jsonLd(origin, [
+    <AppShell dark jsonLd={jsonLd(origin, [
       serviceNode(origin, { name: "Rendr, agent skills for video", type: "AI agent skills for stickman, 3D and edited videos", description: description(currency), path: "/", offers: true }),
       faqNode(asked),
     ])}>
-      <Library title="Agent Skills for Video" lede="Skills that teach your AI agent to make stickman stories and 3D films, and to edit the videos you film. Pick what you want to make." />
-      <McpHero url={`${origin}/mcp`} below>
-        Connect once and give your agent a topic. It writes the script, animates every scene in Blender and adds a narrator,
-        and you approve each step.
-      </McpHero>
-      <Part id="pricing" title="What it costs" lede="A 30-second Short with narration and music takes about 100 credits. The same credits pay for GPU time, by the second."
-        action={<ButtonLink href={PAGES.pricing.path}>Compare plans</ButtonLink>}>
-        <PricesInShort currency={currency} />
-      </Part>
+      <LandingHero title="Agent Skills for Video" url={`${origin}/mcp`} />
+      <Outputs />
+      <SkillCards title={`${countSkills(SKILLS.length)}, one plan`}>Every plan has them all, from {fromPrice(currency)} a month.</SkillCards>
       <Questions questions={asked} />
     </AppShell>
   );

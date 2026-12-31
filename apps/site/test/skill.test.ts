@@ -151,7 +151,7 @@ test("public skill links keep the original ZIP available to buyers who later sub
   assert.deepEqual(link("none"), { label: "Buy the skill", href: BUY_SKILL });
   assert.deepEqual(link("ready"), { label: "Download the skill", href: SKILL_DOWNLOAD });
   assert.deepEqual(link("ready", sub), link("ready"));
-  assert.deepEqual(link("none", sub), { label: "Included in your plan", href: "/dashboard?tab=gpu#setup" });
+  assert.deepEqual(link("none", sub), { label: "Included in your plan", href: "/dashboard?tab=mcp#computer" });
   assert.equal(link("none", { ...sub, status: "cancelled" }), SKILL_LINKS.included);
   assert.equal(link("none", { ...sub, status: "cancelled", until: 100 }), SKILL_LINKS.buy);
   assert.equal(link("none", { ...sub, status: "on_hold" }), SKILL_LINKS.billing);

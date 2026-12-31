@@ -58,8 +58,6 @@
 .gpus .rate { margin: 14px 0 2px; color: var(--ink); }
 .gpus .included { display: flex; align-items: center; gap: 6px; color: #21633b; font-weight: 520; }
 .rate b { margin-right: 2px; font-size: 34px; font-weight: 520; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
-.short { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-bottom: 18px; font-size: 16px; }
-.short b { font-weight: 580; }
 
 .table { overflow-x: auto; }
 .table table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 15px; }

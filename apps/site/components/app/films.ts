@@ -1,7 +1,7 @@
 import { SHORTS } from "../renders.ts";
 
 /**
- * Every 3D film in the library (skills.ts) and on the product pages, all rendered on Rendr. A new one is an entry here plus
+ * Every 3D film on the product pages, all rendered on Rendr. A new one is an entry here plus
  * its files in public/renders/: `<name>.mp4` (540x960, H.264, sound, fast start), `<name>-loop.mp4` (about 5 s of it,
  * silent, 432x768, under 400 KB, which plays on its card), `<name>-still.webp` (the loop's first frame, so nothing
  * jumps when the loop starts) and, for a Short, two more of its shots, `<name>-before-still.webp` and
@@ -42,7 +42,7 @@ const file = (name: string) => ({ name, video: `/renders/${name}.mp4` });
 const ADDED = "2026-12-27T14:00:00+05:30";
 const [mirror, dollar, coin] = SHORTS;
 
-/** In the order the library shows them, after the skills: four to a row on a wide screen, so neighbours look different. */
+/** In the order pages show them: four to a row on a wide screen, so neighbours look different. */
 export const FILMS: readonly Film[] = [
   {
     ...file("daily-pizza"), title: "The Daily Pizza", kind: "True stories", look: "3D people", seconds: 40, uploaded: ADDED,

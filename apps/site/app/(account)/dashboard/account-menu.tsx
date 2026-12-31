@@ -26,6 +26,7 @@ export function AccountMenu({ email, name, balanceMicros, subscription }: Dashbo
           <p><b>{email}</b>{subscription ? `${PLANS[subscription.plan].name} plan, ${whole(subscription.credits)} of ${whole(monthly(subscription))} credits left` : `Prepaid, ${formatUsd(balanceMicros)} left`}</p>
           <a href="/dashboard?tab=billing"><Icon name="card" size={17} />Billing</a>
           <a href="/dashboard?tab=devices"><Icon name="laptop" size={17} />Devices</a>
+          <a href="/dashboard?tab=gpu"><Icon name="gpu" size={17} />Cloud GPUs</a>
           <a href={PAGES.blog.path}><Icon name="info" size={17} />Guides</a>
           <form action={signOut}><button type="submit"><Icon name="exit" size={17} />Sign out</button></form>
         </div>

@@ -117,7 +117,7 @@ export default function TermsPage() {
             checkout where it applies. Your balance grows only once Dodo confirms the payment.
           </li>
           <li>
-            Each GPU type has an hourly price, shown on our <a href="/#pricing">home page</a>. A machine is charged by the second for its whole
+            Each GPU type has an hourly price, shown on our <a href="/pricing#gpus">pricing page</a>. A machine is charged by the second for its whole
             life, from the moment it starts until it switches off, including starting up and idle time, at the price when it started.
           </li>
           <li>Starting a machine requires one monthly credit or, on prepaid billing, at least {TO_START}. When your balance runs out, your machines are switched off.</li>

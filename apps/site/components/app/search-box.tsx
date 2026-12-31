@@ -8,7 +8,7 @@ export function SearchBox({ action, className }: { action: string; className?: s
   const query = useQuery();
   return (
     <form className={className} role="search" action={action} onSubmit={event => { if (libraryIsHere()) event.preventDefault(); }}>
-      <input type="search" name="q" value={query} onChange={event => setQuery(event.target.value)} placeholder="What do you want to make?" aria-label="Search skills and films" autoComplete="off" />
+      <input type="search" name="q" value={query} onChange={event => setQuery(event.target.value)} placeholder="What do you want to make?" aria-label="Search skills" autoComplete="off" />
       <button type="submit" aria-label="Search"><Icon name="search" size={16} /></button>
     </form>
   );

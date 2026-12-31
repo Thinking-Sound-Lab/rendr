@@ -1,8 +1,10 @@
 /*
  * The site's look, for the pages in components/app/shell.tsx: one cream page under a bar with the menus, thin borders, soft
  * cards, Geist, and the logo's orange with ink on it. Its colors are named here, and the other files in this folder use them.
+ * The landing page is dark, except for the windows it opens.
  */
-.app {
+.app, .app[data-dark] dialog {
+  --ink: #0b0b0b;
   /* The page, what stands on it (cards, fields, windows), and what's pressed into it (tracks, tiles). */
   --page: #f4f1e9;
   --sheet: #fdfbf6;
@@ -15,6 +17,24 @@
   --orange-deep: #984008;
   --orange-wash: #f9e5cb;
   --sale: #b3202c;
+  /* What a link or a button turns when pointed at, where it has no color of its own. */
+  --hover: rgba(11, 11, 11, 0.05);
+  color-scheme: light;
+}
+.app[data-dark] {
+  --ink: #f5f1e8;
+  --page: #121514;
+  --sheet: #1c1e1d;
+  --well: #292c2a;
+  --edge: #343836;
+  --line: #242826;
+  --soft: #a5a9a4;
+  --orange-deep: #f5b368;
+  --orange-wash: #33281a;
+  --hover: rgba(255, 255, 255, 0.08);
+  color-scheme: dark;
+}
+.app {
   --round: 14px;
   --bar: 64px;
   /* Both sides of the page together, and the space above each part. */
@@ -37,7 +57,7 @@
 .brand { display: inline-flex; flex: none; align-items: center; gap: 9px; font-size: 20px; font-weight: 660; letter-spacing: -0.045em; line-height: 1; text-decoration: none; }
 .nav { display: flex; align-items: center; gap: 2px; margin: 0 20px 0 24px; }
 .nav > a, .drop > summary { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border-radius: 999px; color: var(--soft); font-size: 14.5px; font-weight: 480; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.nav > a:hover, .drop > summary:hover, .drop[open] > summary { background: rgba(11, 11, 11, 0.05); color: var(--ink); }
+.nav > a:hover, .drop > summary:hover, .drop[open] > summary { background: var(--hover); color: var(--ink); }
 .nav > a[aria-current], .drop > summary[data-current] { color: var(--ink); font-weight: 560; }
 .top summary { list-style: none; }
 .top summary::-webkit-details-marker { display: none; }
@@ -53,17 +73,14 @@
 .menu b { font-size: 14.5px; font-weight: 540; line-height: 1.35; }
 .menu span { color: var(--soft); font-size: 13px; line-height: 1.4; }
 
-/* The skills, a column to a category. */
-.groups { grid-template-columns: repeat(3, 236px); gap: 0; width: auto; padding: 10px 7px 9px; }
-.groups > div + div { border-left: 1px solid var(--line); }
-.groups > div { display: grid; align-content: start; gap: 2px; padding: 0 7px; }
-.groups p a { display: flex; align-items: center; gap: 7px; padding: 8px 12px; color: var(--soft); font-size: 13px; font-weight: 540; line-height: 1.4; }
-.groups p a:hover { color: var(--ink); }
+.menu .all { display: flex; align-items: center; gap: 7px; color: var(--soft); font-size: 13.5px; font-weight: 520; }
+.menu .all:hover { color: var(--ink); }
+.menu[data-long] { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 620px; }
 
 .search { position: relative; flex: 0 1 236px; min-width: 132px; margin-left: auto; }
 .search input { width: 100%; height: 40px; padding: 0 42px 0 17px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 14px/1 var(--sans); text-overflow: ellipsis; appearance: none; }
-.search input::placeholder { color: #77736a; opacity: 1; }
-.search input:hover { border-color: #c9c4b8; }
+.search input::placeholder { color: var(--soft); opacity: 1; }
+.search input:hover { border-color: var(--soft); }
 .search input::-webkit-search-cancel-button { appearance: none; }
 .search button { position: absolute; top: 3px; right: 4px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; }
 .search button:hover { color: var(--ink); }
@@ -71,8 +88,8 @@
 .ways { display: flex; flex: none; align-items: center; gap: 6px; margin-left: 12px; }
 .search:first-child, .brand + .ways { margin-left: auto; }
 .signin { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; font-size: 14.5px; font-weight: 480; text-decoration: none; }
-.signin:hover { background: rgba(11, 11, 11, 0.05); }
-.start { display: flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--orange); font-size: 14.5px; font-weight: 560; text-decoration: none; white-space: nowrap; }
+.signin:hover { background: var(--hover); }
+.start { display: flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--orange); color: #0b0b0b; font-size: 14.5px; font-weight: 560; text-decoration: none; white-space: nowrap; }
 .start:hover { background: var(--orange-light); }
 .phone { display: none; }
 .phone > summary { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--edge); border-radius: 50%; background: var(--sheet); cursor: pointer; }
@@ -142,7 +159,7 @@
   .phone { display: block; }
   .top .phone { position: static; }
   .sheet { inset: calc(var(--bar) - 1px) 0 auto; display: grid; gap: 2px; max-height: calc(100dvh - var(--bar)); padding: 14px 12px 20px; overflow-y: auto; border-width: 1px 0; border-radius: 0 0 20px 20px; }
-  .sheet a { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 10px; font-size: 16px; font-weight: 500; text-decoration: none; }
+  .sheet a { display: flex; align-items: center; min-height: 44px; padding: 9px 10px; border-radius: 10px; font-size: 16px; font-weight: 500; line-height: 1.3; text-decoration: none; }
   .sheet a:hover, .sheet a[aria-current] { background: var(--well); }
   .sheet p { padding: 12px 10px 4px; color: var(--soft); font-size: 13px; font-weight: 540; }
 }

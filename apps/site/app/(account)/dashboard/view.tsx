@@ -8,7 +8,7 @@ import { GpuTab } from "./gpu";
 import { McpTab } from "./mcp";
 import { SkillsTab } from "./skills";
 
-/** The dashboard's pages, as `?tab=` names them, in the header's order. The first is the default. */
+/** The dashboard's pages, as `?tab=` names them, in the header's order, but for the GPUs, which are in the account menu. The first is the default. */
 export const TABS = ["skills", "mcp", "gpu", "billing", "devices"] as const;
 export type DashboardTab = (typeof TABS)[number];
 
@@ -34,7 +34,7 @@ export interface DashboardProps {
 export function DashboardView(props: DashboardProps) {
   const { tab } = props;
   return (
-    <AppShell current={tab === "mcp" ? "connect" : tab} account={<AccountMenu {...props} />}>
+    <AppShell current={tab === "mcp" ? "connect" : tab === "gpu" ? undefined : tab} account={<AccountMenu {...props} />}>
       {tab === "skills" && <SkillsTab {...props} />}
       {tab === "mcp" && <McpTab {...props} />}
       {tab === "gpu" && <GpuTab {...props} />}

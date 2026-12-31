@@ -1,14 +1,12 @@
 .hero { display: grid; justify-items: center; width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: clamp(26px, 3vw, 40px); text-align: center; }
-/* Down a page, it stands apart from what is above it. */
-.hero[data-below] { padding-top: var(--between); }
 .stage { width: 100%; margin: 26px 0 24px; }
-.hero :is(h1, h2) { max-width: 15.5em; font-size: clamp(30px, 3.6vw, 44px); font-weight: 600; letter-spacing: -0.05em; line-height: 1.18; text-wrap: balance; }
+.hero h1 { max-width: 15.5em; font-size: clamp(30px, 3.6vw, 44px); font-weight: 600; letter-spacing: -0.05em; line-height: 1.18; text-wrap: balance; }
+.lede { max-width: 58ch; margin-top: 16px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
 .names { display: inline-block; }
 .names > span { white-space: nowrap; }
 .logo { position: relative; top: -0.09em; display: inline-grid; place-items: center; width: 1em; height: 1em; margin: 0 0.18em 0 0.04em; border: 1px solid rgba(11, 11, 11, 0.07); border-radius: 0.27em; background: var(--sheet); box-shadow: 0 2px 7px rgba(11, 11, 11, 0.05); vertical-align: middle; }
 .logo svg { width: 62%; height: 62%; }
 .names > :last-child .logo svg { width: 74%; height: 74%; }
-.lede { max-width: 58ch; margin-top: 16px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
 .actions > :is(a, button) { min-height: 46px; }
 .chip { padding: 1px 6px 1px 4px; border-radius: 6px; background: var(--orange-wash); color: var(--orange-deep); font-weight: 560; white-space: nowrap; }

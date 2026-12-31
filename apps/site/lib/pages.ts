@@ -17,6 +17,14 @@ export const PAGES = {
     blurb: "How 3D films get made",
     share: "An animation studio run by your agent",
   },
+  skills: {
+    path: "/skills",
+    name: "Skills",
+    title: "Agent Skills Library: 3D, Stickman & Video Editing | Rendr",
+    description: "Every Rendr skill for your AI agent: 3D animation, stickman stories, and three that edit your talking-head videos. One monthly plan includes them all.",
+    blurb: "Every skill, by what it makes",
+    share: "Skills for the agent you already use",
+  },
   rendering: {
     path: "/product/blender-cloud-rendering",
     name: "Blender cloud rendering",
@@ -102,8 +110,8 @@ export const PAGES = {
 export type PageKey = keyof typeof PAGES;
 export type Page = (typeof PAGES)[PageKey];
 
-/** The skills' pages by category, then the others about what rendr does, in the order the menus list them. */
-export const PRODUCT_PAGES = [PAGES.stickman, PAGES.skill, PAGES.rendering, PAGES.cobalt, PAGES.crimson, PAGES.cutalike, PAGES.faceless, PAGES.mcp] as const;
+/** The skills' pages, then the others about what rendr does, in the order the site lists them. */
+export const PRODUCT_PAGES = [PAGES.skill, PAGES.stickman, PAGES.cobalt, PAGES.crimson, PAGES.cutalike, PAGES.rendering, PAGES.faceless, PAGES.mcp] as const;
 
 /** Where a page's or a blog post's share image is (app/og/[name]). */
 export function shareImage(key: PageKey | `blog-${string}`): string {

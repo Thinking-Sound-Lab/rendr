@@ -5,7 +5,7 @@ import { AgentLogo } from "./agent-logo";
 import { loop, shots, still, type Film, type Kind } from "./films.ts";
 import css from "./library-card.module.css";
 import { SilentLoop } from "./loop";
-import { CATEGORIES, skillHref, type Skill } from "./skills.ts";
+import { OUTPUTS, skillHref, type Skill } from "./skills.ts";
 
 type Level = 2 | 3;
 
@@ -16,16 +16,16 @@ const KIND: Record<Kind, string> = { "True stories": "True story", Fiction: "Fic
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /**
- * A card of the library: a 16:9 picture with a tag, what kind of thing it is and a figure on it, then its name and a line.
+ * A card, of a skill or a film: a 16:9 picture with a tag, what kind of thing it is and a figure on it, then its name and a line.
  * `title` holds the card's one link or button, which the whole card answers to. A Short is as wide as a third of the picture, so it
  * plays between two of its other shots.
  */
-function Card({ level, cover, tag, main = false, icon, figure, title, aside, by, short = false }: {
+function Card({ level, cover, tag, isNew = false, icon, figure, title, aside, by, short = false }: {
   level: Level;
   cover: Skill["cover"];
-  tag: string;
-  /** Whether it's one of the skills, whose tag is orange. */
-  main?: boolean;
+  tag?: string;
+  /** Whether it's tagged as new instead. */
+  isNew?: boolean;
   icon: IconName;
   figure: ReactNode;
   title: ReactNode;
@@ -43,7 +43,7 @@ function Card({ level, cover, tag, main = false, icon, figure, title, aside, by,
         {sides && side(sides[0])}
         <SilentLoop src={loop} poster={still} width={width} height={height} />
         {sides && side(sides[1])}
-        <span className={css.tag} data-main={main || undefined}>{tag}</span>
+        {isNew ? <span className={`${css.tag} ${css.new}`}><Icon name="sparkle" size={11} />New</span> : tag && <span className={css.tag}>{tag}</span>}
         <span className={css.type}><Icon name={icon} size={14} /></span>
         <span className={css.figure}>{figure}</span>
       </div>
@@ -55,9 +55,9 @@ function Card({ level, cover, tag, main = false, icon, figure, title, aside, by,
 
 /** One of rendr's skills, which opens its page. */
 export function SkillTile({ skill, level = 2, included = false }: { skill: Skill; level?: Level; included?: boolean }) {
-  const { name, promise, price, category, agents, cover } = skill;
+  const { name, promise, price, output, agents, cover, isNew } = skill;
   return (
-    <Card level={level} cover={cover} main tag="Skill" icon={CATEGORIES.find(({ name }) => name === category)!.icon} figure={included ? "In your plan" : price} title={<a href={skillHref(skill)}>{name}</a>} by={promise}
+    <Card level={level} cover={cover} isNew={isNew} icon={OUTPUTS.find(({ name }) => name === output)!.icon} figure={included ? "In your plan" : price} title={<a href={skillHref(skill)}>{name}</a>} by={promise}
       aside={<span className={css.agents} role="img" aria-label={`Works with ${agents.map(agent => agent.name).join(", ")}`}>{agents.map(({ id }) => <i key={id}><AgentLogo agent={id} size={12} /></i>)}</span>} />
   );
 }
@@ -73,7 +73,7 @@ export function FilmTile({ film, level = 2, onOpen }: { film: Film; level?: Leve
   );
 }
 
-/** Cards side by side: at most four, or two with `large`. */
-export function CardGrid({ large = false, children }: { large?: boolean; children: ReactNode }) {
-  return <ul className={css.grid} data-large={large || undefined}>{children}</ul>;
+/** Cards side by side, at most four: a page's films, two `large` ones, or the `skills`, which are wider than a film. `five` are one row, or three and two. */
+export function CardGrid({ size, children }: { size?: "skills" | "five" | "large"; children: ReactNode }) {
+  return <ul className={css.grid} data-size={size}>{children}</ul>;
 }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /*
  * What's typed in the header's search box, which the library on the same page shows at once. The two are far apart on the page, so
- * they share it here. On a page without the library, the box is a plain form that opens the home page with `?q=`.
+ * they share it here. On a page without the library, the box is a plain form that opens it with `?q=`.
  */
 let query = "";
 /** Whether this page has the library. */

@@ -1,7 +1,7 @@
 import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../components/facts.ts";
-import { CATEGORIES, SKILLS, skillHref } from "../components/app/skills.ts";
+import { SKILLS, skillHref } from "../components/app/skills.ts";
 import type { Post } from "./blog.ts";
 import { PAGES, PRODUCT_PAGES } from "./pages.ts";
 import { SKILL_PRICE } from "./skill-price.ts";
@@ -37,7 +37,7 @@ const localSkills = new Intl.ListFormat("en-GB").format(SKILLS.filter(skill => s
 export function agentGuide(origin: string, posts: readonly Pick<Post, "title" | "path" | "description">[] = []): string {
   return `# Rendr
 
-> Rendr is a library of agent skills for video, in three categories: stickman stories, 3D, and editing talking-head videos. For 3D, they teach Claude, ChatGPT, Codex or Cursor to take a topic through script, animation, narration and the final edit, in Blender on cloud NVIDIA GPUs. Rendr can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
+> Rendr is a library of agent skills for video: 3D animation, stickman stories, and editing talking-head videos. The 3D skill teaches Claude, ChatGPT, Codex or Cursor to take a topic through script, animation, narration and the final edit, in Blender on cloud NVIDIA GPUs. Rendr can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
 
 Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU infrastructure and managed ElevenLabs narration, music and sound effects. Customers do not need AWS credentials or an ElevenLabs key.
 
@@ -78,11 +78,7 @@ ${monthlyPricing()}
 
 ## Skills
 
-${CATEGORIES.map(({ name, text }) => `### ${name}
-
-${text}
-
-${SKILLS.filter(skill => skill.category === name).map(skill => `- [${skill.name}](${origin}${skillHref(skill)}) — ${skill.promise} ${skill.price}.`).join("\n")}`).join("\n\n")}
+${SKILLS.map(skill => `- [${skill.name}](${origin}${skillHref(skill)}) — ${skill.promise} It makes ${skill.output === "Video" ? "edits of a video the user filmed" : skill.output === "Stickman" ? "stickman Shorts" : "3D animation"}. ${skill.price}.`).join("\n")}
 
 Every monthly plan includes every skill. The rendr command installs them on a Mac or Linux computer, and a connected agent gets 3D animation and Blender cloud rendering through \`rendr_guide\`. The others work on the user's own computer, so they need an agent that runs commands there. ${localSkills} use no GPU credits. The video editing skills need a recording of the user talking, and don't make animation.
 
@@ -94,7 +90,8 @@ Plan prices are before applicable tax: rupees in India, US dollars elsewhere. Ea
 
 ## Useful links
 
-- [Rendr](${origin}/) — The library: every skill, and films made with Rendr.
+- [Rendr](${origin}/) — What Rendr is, and its skills.
+- [Skills](${origin}${PAGES.skills.path}) — ${PAGES.skills.description}
 - [How 3D films get made](${origin}${PAGES.product.path}) — ${PAGES.product.description}
 ${PRODUCT_PAGES.map(page => `- [${page.name}](${origin}${page.path}) — ${page.description}`).join("\n")}
 - [Pricing](${origin}${PAGES.pricing.path}) — Current plans, GPU rates and audio rates.

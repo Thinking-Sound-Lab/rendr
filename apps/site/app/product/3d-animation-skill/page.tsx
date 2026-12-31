@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { FilmGrid } from "../../../components/app/film-grid";
-import { film } from "../../../components/app/films.ts";
+import { FILMS } from "../../../components/app/films.ts";
 import { Points, Prompts } from "../../../components/app/page";
 import { Table } from "../../../components/app/plan-cards";
 import { ProductPage } from "../../../components/app/product-page";
@@ -52,18 +52,23 @@ const questions = [
   { q: "Can I sell the videos I make?", a: "Yes. Your videos are yours, including paid and client work. The skill’s files are for you only, so please don’t share or resell them." },
 ];
 
+/** The Shorts at the top of the page, or the others. */
+const TOP = ["lights-out", "one-dollar", "railroad-on-fire", "coin-test"];
+const shown = (top: boolean) => FILMS.filter(({ name, wide }) => !wide && TOP.includes(name) === top);
+
 export default function Page() {
   return (
     <ProductPage page="skill" title="Teach your AI agent 3D animation"
       lede={`Two skills for Claude or Codex. Describe a video, and your agent writes it, builds it in Blender on your computer, animates it and edits it. ${SKILL_PRICE}, once.`}
       actions={<SkillLink recovery />}
-      visual={<FilmGrid skill films={["lights-out", "one-dollar", "railroad-on-fire", "coin-test"].map(film)} />} note="Made with the same workflow, on Rendr’s cloud GPUs."
+      visual={<FilmGrid skill films={shown(true)} />} note="Made with the same workflow, on Rendr’s cloud GPUs."
       service="3D animation skill for AI agents" questions={questions}
       nodes={origin => [productNode(origin, { name: "Rendr 3D Animation skill", description: PAGES.skill.description, path: PAGES.skill.path, image: shareImage("skill"), cents: SKILL_CENTS })]}
       close={{ title: "Make your first 3D animation", text: `${SKILL_PRICE} once, for the version on sale today. Install it and ask for something short.`, actions: <SkillLink /> }}>
       <Part id="included" title="What’s in the zip" lede="Two skills your agent reads before it touches Blender, so it works like a small studio instead of guessing.">
         <Points items={included} />
       </Part>
+      <Part id="films" title="More films made this way" lede="Open one to watch it with sound."><FilmGrid skill films={shown(false)} /></Part>
       <Part id="choose" title="You choose how it’s made" lede="For each video, your agent asks who provides the voiceover and where Blender runs. Mix them however you like."
         action={<ButtonLink href={PAGES.pricing.path}>See Rendr plans</ButtonLink>}>
         <Table label="Your own computer and Rendr compared" head={["", "On your own", "With Rendr"]} rows={compare} />

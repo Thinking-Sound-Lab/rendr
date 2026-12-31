@@ -16,6 +16,7 @@ const CARDS = "/blog/render-cost.jpg";
 
 const PICTURES: Record<PageKey, readonly string[]> = {
   product: [dollar.poster, coin.poster],
+  skills: ["/renders/stickman.jpg", "/renders/cobalt-reels.jpg"],
   rendering: ["/blog/cloud-rendering.jpg"],
   faceless: [coin.poster, mirror.poster],
   mcp: ["/blog/blender-mcp.jpg"],

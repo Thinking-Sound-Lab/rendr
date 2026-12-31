@@ -21,7 +21,7 @@ function nextOf(form: FormData): string | undefined {
   return typeof next === "string" && next ? next : undefined;
 }
 
-/** Whether they came to buy the 3D animation skill, as the step's form carries it. */
+/** Whether they came to buy the skills on their own, as the step's form carries it. */
 function buyOf(form: FormData): "skill" | undefined {
   return form.get("buy") === "skill" ? "skill" : undefined;
 }
@@ -42,7 +42,7 @@ export async function saveHeardFrom(form: FormData): Promise<void> {
 }
 
 /**
- * Starts a checkout for the 3D animation skill, sold once beside the plans. It's billed to the account's email, where
+ * Starts a checkout for the five skills, sold once beside the plans. It's billed to the account's email, where
  * Dodo sends the download, and Dodo sends the person on to the skill's thank-you page: it adds no plan to wait for.
  */
 export async function buySkill(): Promise<void> {

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { MACHINES } from "@rendr/core/catalog";
 
+import { SKILL_NAME, SOLD_SKILLS } from "../../../packages/cli/scripts/animation-skill.ts";
 import { FILMS, film, KINDS, LOOKS, loop, shots, still } from "../components/app/films.ts";
 import { gpuCard } from "../components/app/gpus.ts";
 import { byOutput, pickedIn, search, SKILLS } from "../components/app/skills.ts";
@@ -45,6 +46,11 @@ test("each video skill's page names a skill the rendr command installs", () => {
     const folder = source.match(/folder="([a-z-]+)"/)?.[1];
     assert.ok(folder && existsSync(new URL(`../../../packages/cli/skills/${folder}/SKILL.md`, import.meta.url)), name);
   }
+});
+
+test("the zip sold once holds every skill in the library, as the site says", () => {
+  const folders = { skill: SKILL_NAME, stickman: "stickman", cobalt: "cobalt-reels", crimson: "crimson-studio-reels", cutalike: "cutalike" };
+  assert.deepEqual(SKILLS.map(({ page }) => folders[page]), [...SOLD_SKILLS]);
 });
 
 test("the library narrows by output and words together", () => {

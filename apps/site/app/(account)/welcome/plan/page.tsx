@@ -25,8 +25,8 @@ export const dynamic = "force-dynamic";
 /**
  * Onboarding's paywall: after saying where they heard of rendr, a person chooses a plan before the dashboard, or before
  * approving a sign-in (`next`). Dodo's checkout sends them back here (`?subscription=pending`) to wait for its webhook,
- * then on to the dashboard or `next`. The 3D animation skill is sold here too, once, and its page's Buy button leads here
- * (`?buy=skill`). It isn't offered to someone approving a sign-in, which takes a plan.
+ * then on to the dashboard or `next`. The five skills are sold here too, once, and the Buy buttons lead here
+ * (`?buy=skill`). They aren't offered to someone approving a sign-in, which takes a plan.
  */
 export default async function PaywallPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
@@ -41,7 +41,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
     const action = skillAction(state, account?.subscription);
     if (action !== "buy") redirect(SKILL_LINKS[action].href);
   }
-  // An account with a prepaid balance from before plans skips the paywall, unless it came to buy the skill.
+  // An account with a prepaid balance from before plans skips the paywall, unless it came to buy the skills.
   if (step !== "plan" && !(step === undefined && buying)) {
     // Paid: on to the destination of the checkout chosen last, which a reused checkout's address may not name.
     const chosen = step ? undefined : jar.get(CHECKOUT_NEXT.name)?.value;
@@ -59,7 +59,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
   const access = signingIn || waiting ? "none" : (await skillAccess(user.id)).state;
   const skill = !signingIn && access === "none";
   const currency = visitorCurrency(request);
-  const skillCard = skill && <SkillCard><form action={buySkill}><button type="submit" className={cards.choose}>Buy the skill</button></form></SkillCard>;
+  const skillCard = skill && <SkillCard><form action={buySkill}><button type="submit" className={cards.choose}>Buy the skills</button></form></SkillCard>;
 
   return (
     <AppShell bare account={<SignOut email={user.email} />}>
@@ -72,8 +72,8 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
               {waiting
                 ? "Dodo Payments sent you back to rendr. We're waiting for them to confirm your plan."
                 : skill
-                  ? "Subscribe for every stickman, 3D and video editing skill, with cloud GPUs, or buy the animation skills once and use your own computer."
-                  : <>A monthly plan is required to connect to Rendr’s cloud services. Bought the standalone skill? <a href={SKILL_THANKS}>Download it here</a> to use it on your computer without connecting.</>}
+                  ? "Subscribe for every stickman, 3D and video editing skill, with cloud GPUs, or buy the five skills once and use your own computer."
+                  : <>A monthly plan is required to connect to Rendr’s cloud services. Bought the skills on their own? <a href={SKILL_THANKS}>Download them here</a> to use them on your computer without connecting.</>}
             </p>
           </>
         ) : (
@@ -115,7 +115,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
             <small>
               {currency === "INR" ? "Rupees before GST, for customers in India." : "USD before tax."} Plans renew monthly. Unused credits
               expire. No top-ups or automatic overages.
-              {skill && ` The skill is ${SKILL_PRICE} in US dollars before tax, paid once. Every plan includes both of its skills and the video editing ones, with updates.`}
+              {skill && ` The five skills on their own are ${SKILL_PRICE} in US dollars before tax, paid once. Every plan includes them, with updates.`}
             </small>
           </PlanChoices>
         )}

@@ -4,6 +4,7 @@ import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../components/facts.ts";
 import { SKILLS, skillHref } from "../components/app/skills.ts";
 import type { Post } from "./blog.ts";
 import { PAGES, PRODUCT_PAGES } from "./pages.ts";
+import { BUY_CARD } from "./skill-links.ts";
 import { SKILL_PRICE } from "./skill-price.ts";
 
 function monthlyPricing(): string {
@@ -78,13 +79,13 @@ ${monthlyPricing()}
 
 ## Skills
 
-${SKILLS.map(skill => `- [${skill.name}](${origin}${skillHref(skill)}) — ${skill.promise} It makes ${skill.output === "Video" ? "edits of a video the user filmed" : skill.output === "Stickman" ? "stickman Shorts" : "3D animation"}. ${skill.price}.`).join("\n")}
+${SKILLS.map(skill => `- [${skill.name}](${origin}${skillHref(skill)}) — ${skill.promise} It makes ${skill.output === "Video" ? "edits of a video the user filmed" : skill.output === "Stickman" ? "stickman Shorts" : "3D animation"}.`).join("\n")}
 
 Every monthly plan includes every skill. The rendr command installs them on a Mac or Linux computer, and a connected agent gets 3D animation and Blender cloud rendering through \`rendr_guide\`. The others work on the user's own computer, so they need an agent that runs commands there. ${localSkills} use no GPU credits. The video editing skills need a recording of the user talking, and don't make animation.
 
-## The two animation skills, bought once
+## The five skills, bought once
 
-[The 3D animation skill](${origin}${PAGES.skill.path}) costs ${SKILL_PRICE} once, in US dollars before tax, with no subscription. The buyer signs in with Google and chooses it beside the monthly plans. It's a zip with two skills, 3D animation and Stickman stories, for Claude, Codex and other agents that run commands on the user's computer. They work with the user's own Blender and voice recording. Buyers keep the version they bought, without updates, and get no credits. Every monthly plan includes both with their updates, the video editing skills and new skills, and Rendr's voiceover and cloud GPUs need one.
+[All five skills](${origin}${BUY_CARD}) cost ${SKILL_PRICE} together, once, in US dollars before tax, with no subscription. The buyer signs in with Google and chooses them beside the monthly plans. They come in one zip, for Claude, Codex and other agents that run commands on the user's computer. They work with the user's own Blender, voice recording and footage. The video editing skills need a Mac or Linux computer. Buyers keep the version they bought, without updates, and get no credits. Every monthly plan includes the five with their updates and new skills, and Rendr's voiceover and cloud GPUs need one.
 
 Plan prices are before applicable tax: rupees in India, US dollars elsewhere. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
 

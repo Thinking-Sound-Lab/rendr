@@ -38,7 +38,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="December 24, 2026"
+      updated="December 31, 2026"
       contents={contents}
       summary={
         <p>
@@ -108,9 +108,9 @@ export default function TermsPage() {
             are charged to your prepaid balance in dollars, at the prices shown in Dashboard → Billing.
           </li>
           <li>
-            You can buy the 3D animation skill once, for {SKILL_PRICE} in US dollars before tax, without a monthly plan. You sign in to buy it. It&apos;s a set of files
-            for your AI agent, with the skills its page lists. You get the version on sale when you buy it, without later updates or new skills, which monthly plans include. It comes with no plan, credits, GPU time or generated audio. You may use it for as many projects as you like,
-            including paid work, and what you make with it is yours. You may not share, resell or publish its files.
+            You can buy our skills together once, for {SKILL_PRICE} in US dollars before tax, without a monthly plan. You sign in to buy them. They&apos;re files
+            for your AI agent, and our pricing page lists the skills included. You get the version on sale when you buy them, without later updates or new skills, which monthly plans include. They come with no plan, credits, GPU time or generated audio. You may use them for as many projects as you like,
+            including paid work, and what you make with them is yours. You may not share, resell or publish their files.
           </li>
           <li>
             Payments are processed by Dodo Payments, the merchant of record for these purchases, so its terms also apply to them. Tax is added at

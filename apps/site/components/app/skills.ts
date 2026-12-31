@@ -1,6 +1,5 @@
 import type { AgentId } from "../../lib/agents.ts";
 import { PAGES, type PageKey } from "../../lib/pages.ts";
-import { SKILL_PRICE } from "../../lib/skill-price.ts";
 import type { IconName } from "../icons.tsx";
 import { shots } from "./films.ts";
 
@@ -24,8 +23,6 @@ export interface Skill {
   output: Output;
   /** What it does, in a line. */
   promise: string;
-  /** How people get it. */
-  price: string;
   /** Whether its card says it's new. */
   isNew?: boolean;
   agents: readonly { id: AgentId; name: string }[];
@@ -48,31 +45,31 @@ export const SKILLS: readonly Skill[] = [
   {
     page: "skill", name: "3D animation", output: "3D animation",
     promise: "From a topic to a finished 3D film, one approved step at a time.",
-    price: `${SKILL_PRICE} once, or any plan`, agents: CONNECTED,
+    agents: CONNECTED,
     cover: cover("animation"),
   },
   {
     page: "stickman", name: "Stickman stories", output: "Stickman",
     promise: "One strange act and its hidden reason, told by ink-drawn people.",
-    price: `${SKILL_PRICE} once, or any plan`, agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true,
     cover: cover("stickman"),
   },
   {
     page: "cobalt", name: "Cobalt Reels", output: "Video", isNew: true,
     promise: "Your talking-head video as a tutorial, with the demo above you.",
-    price: "Any plan", agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true,
     cover: cover("cobalt-reels"),
   },
   {
     page: "crimson", name: "Crimson Studio Reels", output: "Video", isNew: true,
     promise: "Your talking-head video in a dark studio, with big type.",
-    price: "Any plan", agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true,
     cover: cover("crimson-studio-reels"),
   },
   {
     page: "cutalike", name: "Cutalike", output: "Video", isNew: true,
     promise: "Your talking-head video, cut in the style of a reel you like.",
-    price: "Any plan", agents: ON_COMPUTER, local: true,
+    agents: ON_COMPUTER, local: true,
     cover: cover("cutalike"),
   },
 ];

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { SKILL_PRICE } from "../../lib/skill-price.ts";
 import { Icon, type IconName } from "../icons";
 import { AgentLogo } from "./agent-logo";
 import { loop, shots, still, type Film, type Kind } from "./films.ts";
@@ -55,9 +56,9 @@ function Card({ level, cover, tag, isNew = false, icon, figure, title, aside, by
 
 /** One of rendr's skills, which opens its page. */
 export function SkillTile({ skill, level = 2, included = false }: { skill: Skill; level?: Level; included?: boolean }) {
-  const { name, promise, price, output, agents, cover, isNew } = skill;
+  const { name, promise, output, agents, cover, isNew } = skill;
   return (
-    <Card level={level} cover={cover} isNew={isNew} icon={OUTPUTS.find(({ name }) => name === output)!.icon} figure={included ? "In your plan" : price} title={<a href={skillHref(skill)}>{name}</a>} by={promise}
+    <Card level={level} cover={cover} isNew={isNew} icon={OUTPUTS.find(({ name }) => name === output)!.icon} figure={included ? "In your plan" : `All five for ${SKILL_PRICE}`} title={<a href={skillHref(skill)}>{name}</a>} by={promise}
       aside={<span className={css.agents} role="img" aria-label={`Works with ${agents.map(agent => agent.name).join(", ")}`}>{agents.map(({ id }) => <i key={id}><AgentLogo agent={id} size={12} /></i>)}</span>} />
   );
 }

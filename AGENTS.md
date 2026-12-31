@@ -169,7 +169,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `middleware.ts` refreshes the session and guards `/dashboard`, `/welcome` and `/device`. Before the dashboard, a
   person is onboarded (`lib/onboarding.ts`, which the dashboard redirects by): `/welcome` asks where they heard of rendr
   (one chip of core's `HEARD_FROM`, kept in `accounts.heard_from`), then `/welcome/plan` is the paywall, skipped by an
-  account with a plan or a prepaid balance from before plans. Monthly plans and the 3D animation skill are all rendr sells: top-ups aren't sold any
+  account with a plan or a prepaid balance from before plans. Monthly plans, and the five skills together once, are all rendr sells: top-ups aren't sold any
   more, though the webhook still settles old ones' refunds and disputes. Dodo's checkout sends people back there to wait for
   the webhook that adds the plan, then on to the dashboard. Signing a device in or out needs a plan too: approving on
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
@@ -256,13 +256,14 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `pnpm cli:release` (`scripts/release.ts`, over `cloud/aws/s3-downloads.ts`) publishes it where `/install` gets it:
   `cli/<version>/` (never changed once published) and then `cli/latest`. The systems it's built for are core's
   `CLI_TARGETS` (`account/targets.ts`), which the build, the release and the website's installer share.
-- The 3D animation skill: sold on its own for $15 once (`apps/site/lib/skill.ts`), to use with any agent and the buyer's own
-  Blender and voice, without a plan. Its page's Buy button leads through onboarding (`BUY_SKILL`): sign in, say where they heard
-  of rendr, then the paywall, which sells it beside the plans (but not to someone approving a sign-in, which takes a plan), so
-  every sale has an account and its email. `pnpm skill:build` (`packages/cli/scripts/animation-skill.ts`) makes
-  `dist/rendr-skills.zip`, which holds two skills: `rendr-3d-animation`, from its own files in `packages/cli/animation-skill`
+- The skills on their own: all five sold together for $15 once (`apps/site/lib/skill.ts`), to use with any agent on the buyer's own
+  computer, without a plan. Every Buy button leads through onboarding (`BUY_SKILL`): sign in, say where they heard
+  of rendr, then the paywall, which sells them beside the plans (but not to someone approving a sign-in, which takes a plan), so
+  every sale has an account and its email. Say "all five for $15", never $15 on one skill alone. `pnpm skill:build` (`packages/cli/scripts/animation-skill.ts`) makes
+  `dist/rendr-skills.zip`, which holds `rendr-3d-animation`, from its own files in `packages/cli/animation-skill`
   (`SKILL.md`, `references/rendr.md`, and the zip's `README.md`) and the rendr-animation skill's guides and scripts, and
-  `stickman`, the same folder the command ships. The first one's `SKILL.md` asks who provides the voiceover
+  `stickman`, `cobalt-reels`, `crimson-studio-reels` and `cutalike`, the same folders the command ships. `apps/site/test/app-pages.test.ts` checks that it holds
+  every skill in the library, so a new skill goes in both. The first one's `SKILL.md` asks who provides the voiceover
   and where Blender runs; `references/rendr.md` sends anyone who picks rendr's to subscribe, then hands over to
   `rendr guide animation`. Keep `animation-skill`'s own files out of `packages/cli/skill` and `skills`, which the free command ships. Dodo
   delivers it: one product (`DODO_SKILL_PRODUCT_ID`) with the zip as a Digital Files entitlement, emailed to the buyer.
@@ -272,10 +273,10 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   file from an entitlement someone has bought: Dodo deletes it for past buyers too, whatever its guide says (seen on
   2026-12-30), and it can't be put back. Orders stay in Dodo: the webhook only
   sends `skill bought` to PostHog (`skillSale`). The paywall, checkout action and `/product/3d-animation-skill/thanks`
-  check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skill
+  check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skills'
   pages ask `/api/skill` which action to show. A standalone purchase keeps its download even after the buyer subscribes.
-  `/dashboard/skill` checks again for a fresh download of the version bought. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` shows as
-  the bar over the public pages' header (`components/app/offer.tsx`), which says it's on the skill and not on plans. Its price rise after its last day must really happen.
+  `/dashboard/skill` checks again for a fresh download of the version bought. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` (the New Year sale) shows as
+  the bar over the public pages' header (`components/app/offer.tsx`), which says it's on the skills and not on plans. Its price rise after its last day must really happen.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
   and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no

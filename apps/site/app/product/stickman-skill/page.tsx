@@ -42,7 +42,7 @@ const questions = [
   { q: "Do I need Blender?", a: "No. The film is drawn in Chrome, Edge, Brave or Chromium, unseen in the background. It also needs Python 3, FFmpeg and a few free Python packages. Your agent asks before it installs anything." },
   { q: "How long does a film take to draw?", a: "About 20 minutes for a minute of film on a laptop with an ordinary graphics chip. We measured that on an Apple M1. It can stop and carry on later." },
   { q: "Which AI agents does it work with?", a: "Claude and Codex, and other agents that load SKILL.md files and run commands on your computer. You start it by typing /stickman." },
-  { q: "Is it sold on its own?", a: `It comes with the 3D animation skill, for ${SKILL_PRICE} once. Every Rendr plan includes both, with their updates.` },
+  { q: "Is it sold on its own?", a: `It comes with our four other video skills, all five for ${SKILL_PRICE} once. Every Rendr plan includes them too, with their updates.` },
   { q: "Do I need a Rendr plan for the voice?", a: "Only for Rendr’s narrator or a score made on Rendr. You can record the voice yourself, and the skill writes its own tune for free." },
 ];
 
@@ -59,14 +59,14 @@ export default function Page() {
         </div>
       )} note="From the example film that comes with the skill. It was drawn in a browser, without Blender."
       service="Stickman animation skill for AI agents" questions={questions}
-      close={{ title: "Make your first stickman story", text: `Both animation skills are ${SKILL_PRICE} once, for the version on sale today, or part of any plan.`, actions: <SkillLink /> }}>
+      close={{ title: "Make your first stickman story", text: `All five skills are ${SKILL_PRICE} once, for the version on sale today, or part of any plan.`, actions: <SkillLink /> }}>
       <Part id="steps" title="How a story gets made" lede="You decide at every step that matters, and your agent does the rest.">
         <Points items={steps} />
       </Part>
       <Part id="compare" title="Which skill to use" action={<ButtonLink href={PAGES.skill.path}>See the 3D animation skill</ButtonLink>}>
         <Table label="The two animation skills compared" head={["", "Stickman stories", "3D animation"]} rows={compare} />
       </Part>
-      <Part id="install" title="Install it in a minute" lede="Bought on their own, both skills come in one zip. On a plan, the rendr command installs them for you.">
+      <Part id="install" title="Install it in a minute" lede="Bought on their own, all five skills come in one zip. On a plan, the rendr command installs them for you.">
         <InstallSkill />
       </Part>
       <Part id="ideas" title="Three to start with" lede="Each one really happened, so your agent checks the facts before you approve the script.">

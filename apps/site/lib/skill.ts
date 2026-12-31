@@ -7,7 +7,7 @@ import { planOptions } from "./plan-options.ts";
 import { SKILL_THANKS, type SkillAction } from "./skill-links.ts";
 
 /*
- * The 3D animation skill (a zip of two: rendr-3d-animation and stickman), sold once beside the plans (app/(account)/welcome/plan), to a signed-in account. It's one Dodo
+ * The five skills, in one zip (packages/cli/scripts/animation-skill.ts builds it), sold together once beside the plans (app/(account)/welcome/plan), to a signed-in account. They're one Dodo
  * product with the zip attached (`pnpm skill:build`), so Dodo takes the payment, emails the buyer their download, lets
  * them fetch it again and takes the download away on a refund. Dodo keeps the orders; the webhook only counts each sale (skillSale).
  *

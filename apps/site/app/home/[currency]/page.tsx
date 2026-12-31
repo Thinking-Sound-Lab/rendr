@@ -37,7 +37,7 @@ function questions(currency: Currency) {
   const shorts = list.format(PLAN_IDS.map(id => `${PRICES[currency][id].credits / 100} on ${PLANS[id].name}`));
   return [
     { q: "What is an agent skill?", a: "A folder of instructions, craft guides and tested tools that your AI agent reads before it starts. A Rendr skill takes it through a video the way a small studio works, one step at a time, and has it show you the work." },
-    { q: "Which skills do I get?", a: `Every plan includes all five, with their updates and any new ones we add: 3D animation, Stickman stories, and three that edit talking-head videos. The two animation skills are also sold together for ${SKILL_PRICE} once, to use on your own computer.` },
+    { q: "Which skills do I get?", a: `Every plan includes all five, with their updates and any new ones we add: 3D animation, Stickman stories, and three that edit talking-head videos. All five are also sold together for ${SKILL_PRICE} once, to use on your own computer, without credits or updates.` },
     { q: "What do the video skills edit?", a: "A video you filmed of yourself talking. Cobalt Reels makes tutorials with a demo above you, Crimson Studio Reels gives you a dark studio look, and Cutalike follows the style of a reel you like. They don’t make animation or invent footage of you." },
     { q: "Do I need to know Blender or video editing?", a: "No. You describe what you want in plain language, and your agent does the work. 3D films are built in the cloud, with nothing to install." },
     { q: "Which agents can I use?", a: "For 3D films, Claude, ChatGPT and Cursor, which is now called Grok Build. ChatGPT works on Business, Enterprise and Edu plans, which allow custom MCP servers. Stickman stories and the editing skills work on files on your Mac or Linux computer, so they need an agent that runs commands there, like Claude or Codex." },
@@ -60,9 +60,9 @@ export default async function Page({ params }: Props) {
       serviceNode(origin, { name: "Rendr, agent skills for video", type: "AI agent skills for stickman, 3D and edited videos", description: description(currency), path: "/", offers: true }),
       faqNode(asked),
     ])}>
-      <LandingHero title="Agent Skills for Video" url={`${origin}/mcp`} />
+      <LandingHero title="High Quality Agent Skills" url={`${origin}/mcp`} />
       <Outputs />
-      <SkillCards title={`${countSkills(SKILLS.length)}, one plan`}>Every plan has them all, from {fromPrice(currency)} a month.</SkillCards>
+      <SkillCards title={`${countSkills(SKILLS.length)}, one plan`}>Every plan has them all, from {fromPrice(currency)} a month. Or buy all five for {SKILL_PRICE}, once.</SkillCards>
       <Questions questions={asked} />
     </AppShell>
   );

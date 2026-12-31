@@ -10,13 +10,13 @@ import { BUY_SKILL, SKILL_THANKS } from "../../../../lib/skill-links.ts";
 import { currentUser } from "../../../../lib/user.ts";
 import { FIRST_IDEA, InstallSkill } from "../install";
 
-export const metadata: Metadata = { title: "Your 3D animation skill · rendr", robots: { index: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Your Rendr skills · rendr", robots: { index: false }, referrer: "no-referrer" };
 
 /** The return URL is only a hint. The signed-in account's order decides whether there's a download. */
 async function Purchase({ status }: { status?: string }) {
   const user = await currentUser();
   if (!user) {
-    return <PageHead title="Find your 3D animation skill"
+    return <PageHead title="Find your Rendr skills"
       lede={<>Sign in with the Google account you used at checkout. You can also open the {portal} from your receipt.</>}
       actions={<ButtonLink main href={`/login?next=${SKILL_THANKS}`}>Sign in to download</ButtonLink>} />;
   }
@@ -36,10 +36,10 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
   return (
     <AppShell>
       <Purchase status={param((await searchParams).status)} />
-      <Part id="install" title="Install it" lede="You need Blender, Python 3 and FFmpeg on your computer. All three are free, and your agent can check for them.">
+      <Part id="install" title="Install it" lede="You need Python 3 and FFmpeg on your computer, and Blender for 3D animation. All three are free, and your agent can check for them.">
         <InstallSkill />
       </Part>
-      <Part id="first" title="Then make something short" lede="Your agent asks about the voiceover and where to run Blender. For a video that costs nothing more, choose your own voice and your own computer.">
+      <Part id="first" title="Then make something short" lede="This one is for 3D animation. Your agent asks about the voiceover and where to run Blender. For a video that costs nothing more, choose your own voice and your own computer.">
         <Paste title="Your first prompt" value={skillPrompt(FIRST_IDEA)} main />
       </Part>
     </AppShell>

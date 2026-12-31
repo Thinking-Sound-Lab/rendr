@@ -28,6 +28,6 @@ export default function Page() {
         { q: "Do I need a screen recording?", a: "It helps, since the upper half is for showing what you talk about. Without one, your agent makes simple 3D cards from your words." },
       ]}
       service="Talking-head tutorial editing skill for AI agents"
-      close="Cobalt Reels comes with every plan, beside the other editing skills, Stickman stories and 3D animation." />
+      close="Cobalt Reels comes with the other editing skills, Stickman stories and 3D animation: bought together once, or with any plan." />
   );
 }

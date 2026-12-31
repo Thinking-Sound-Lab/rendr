@@ -148,8 +148,8 @@ test("public skill links keep the original ZIP available to buyers who later sub
     status: "active", cancelling: false, credits: 0, until: 200,
   };
   const link = (state: Parameters<typeof skillAction>[0], plan?: Subscription) => SKILL_LINKS[skillAction(state, plan, 100)];
-  assert.deepEqual(link("none"), { label: "Buy the skill", href: BUY_SKILL });
-  assert.deepEqual(link("ready"), { label: "Download the skill", href: SKILL_DOWNLOAD });
+  assert.deepEqual(link("none"), { label: "Buy the skills", href: BUY_SKILL });
+  assert.deepEqual(link("ready"), { label: "Download the skills", href: SKILL_DOWNLOAD });
   assert.deepEqual(link("ready", sub), link("ready"));
   assert.deepEqual(link("none", sub), { label: "Included in your plan", href: "/dashboard?tab=mcp#computer" });
   assert.equal(link("none", { ...sub, status: "cancelled" }), SKILL_LINKS.included);

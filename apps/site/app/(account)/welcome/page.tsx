@@ -31,7 +31,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
     <AuthShell title="How did you hear about rendr?" above={<Steps at={1} of={2} />} lede={
       <>
         {endsAtSignIn(next) && "Two quick steps, then you'll approve your sign-in. "}
-        {buying && "Two quick steps, then you'll pay for the skill. "}Pick one. It helps us find more creators like
+        {buying && "Two quick steps, then you'll pay for the skills. "}Pick one. It helps us find more creators like
         you.
       </>
     }>

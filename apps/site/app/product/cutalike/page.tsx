@@ -29,6 +29,6 @@ export default function Page() {
         { q: "Which languages does it understand?", a: "English, Hindi mixed with English, and most others. It writes down your words on your own computer, with a free speech model it downloads once." },
       ]}
       service="Reel style matching skill for AI agents"
-      close="Cutalike comes with every plan, beside the other editing skills, Stickman stories and 3D animation." />
+      close="Cutalike comes with the other editing skills, Stickman stories and 3D animation: bought together once, or with any plan." />
   );
 }

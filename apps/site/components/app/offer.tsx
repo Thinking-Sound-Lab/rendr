@@ -2,18 +2,18 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { PAGES } from "../../lib/pages.ts";
+import { BUY_CARD } from "../../lib/skill-links.ts";
 import { SKILL_OFFER, SKILL_PRICE } from "../../lib/skill-price.ts";
 import { Icon } from "../icons";
 import css from "./offer.module.css";
 
 /*
- * The Christmas offer on the 3D animation skill (lib/skill-price.ts), the only thing on sale: a bar over the header of every
+ * The New Year offer on the skills, bought once (lib/skill-price.ts), the only thing on sale: a bar over the header of every
  * public page. The pages are built ahead of time, so the offer is in them as built, and the browser takes it out once it's
  * over, or once this visitor has closed it.
  */
 const { ends, lastDay, percentOff, regular } = SKILL_OFFER;
-const CLOSED = "rendr-christmas-2026-bar";
+const CLOSED = "rendr-new-year-2027-bar";
 
 const listeners = new Set<() => void>();
 
@@ -71,8 +71,8 @@ export function OfferBar() {
     <aside className={css.bar} aria-label="Offer">
       <Countdown />
       <span className={css.off}>{percentOff}% off</span>
-      <p><Icon name="sparkle" size={15} />Christmas sale: the 3D animation skill is {SKILL_PRICE} through {lastDay}<span>, then {regular}</span></p>
-      <a href={PAGES.skill.path}>See the skill<Icon name="right" size={13} /></a>
+      <p><Icon name="sparkle" size={15} />New Year sale: all five skills are {SKILL_PRICE} through {lastDay}<span>, then {regular}</span></p>
+      <a href={BUY_CARD}>Get the skills<Icon name="right" size={13} /></a>
       <button type="button" aria-label="Close this offer" onClick={close}><Icon name="cross" size={15} /></button>
     </aside>
   );

@@ -8,6 +8,7 @@ import { Points, Prompts } from "./page";
 import { Table } from "./plan-cards";
 import { ProductPage } from "./product-page";
 import { ButtonLink, Part } from "./shell";
+import { SkillLink } from "./skill-link";
 import { SKILLS } from "./skills.ts";
 
 const compare = [
@@ -43,12 +44,12 @@ export function VideoSkillPage({ page, folder, title, lede, alts, steps, ideas, 
     { q: "Can it make a video without me on camera?", a: "No. It starts from a recording of someone talking. For videos nobody appears in, use Stickman stories or 3D animation." },
     { q: "What does my computer need?", a: `A Mac or Linux computer with ${needs}. The rest is free, and your agent asks before it installs anything.` },
     { q: "Does my footage leave my computer?", a: "The edit is made on your computer, and Rendr never gets your video. Your agent does look at some frames and read your words to check its work, so the company that runs it sees those." },
-    { q: "Does it use my credits?", a: "No. It needs no cloud GPU. Your credits stay for voiceover, music and 3D rendering." },
-    { q: "Can I buy it on its own?", a: `No. The video editing skills come with every monthly plan. The ${SKILL_PRICE} purchase has the two animation skills.` },
+    { q: "Does it use my credits?", a: "No. It needs no cloud GPU. On a plan, your credits stay for voiceover, music and 3D rendering." },
+    { q: "Can I buy it without a plan?", a: `Yes, with our four other video skills: all five for ${SKILL_PRICE}, once. You keep the version you buy. A monthly plan adds updates, new skills and credits.` },
   ];
   return (
     <ProductPage page={page} title={title} lede={lede}
-      actions={<><ButtonLink main href={PAGES.pricing.path}>Get it with a plan</ButtonLink><ButtonLink href="#install">How to install it</ButtonLink></>}
+      actions={<><SkillLink /><ButtonLink href="#install">How to install it</ButtonLink></>}
       visual={(
         <div className={`${css.shots} ${css.three}`}>
           <img src={cover.sides![0]} alt={alts[0]} width="400" height="711" />
@@ -57,18 +58,18 @@ export function VideoSkillPage({ page, folder, title, lede, alts, steps, ideas, 
         </div>
       )} note="Made with the skill’s own tools. The silhouette is a stand-in for you: your edit uses the video you filmed."
       service={service} questions={asked} guides={false}
-      close={{ title: "Edit your next video with your agent", text: close, actions: <><ButtonLink main href={PAGES.pricing.path}>See plans</ButtonLink><ButtonLink href="/#video-editor">All editing skills</ButtonLink></> }}>
+      close={{ title: "Edit your next video with your agent", text: close, actions: <><SkillLink /><ButtonLink href={PAGES.pricing.path}>See plans</ButtonLink></> }}>
       <Part id="steps" title="How your edit gets made" lede="You bring the recording. Your agent makes the cuts and shows you the result.">
         <Points items={steps} />
       </Part>
       <Part id="compare" title="Which editing skill to use">
         <Table label="The three video editing skills compared" head={["", PAGES.cobalt.name, PAGES.crimson.name, PAGES.cutalike.name]} rows={compare} />
       </Part>
-      <Part id="install" title="It comes with every plan" lede="These skills work on files on your computer, so they come with the rendr command.">
+      <Part id="install" title="Install it in a minute" lede={`Buy all five skills for ${SKILL_PRICE} once, or get them with any plan.`}>
         <Points items={[
-          ["Choose a plan", "Any plan includes every skill, with updates and new ones."],
-          ["Set up the rendr command", "Copy the setup prompt from Connect on your dashboard into Claude or Codex. It installs the command and every skill."],
-          ["Give it your video", `Type /${folder} in Claude, or ask Codex for ${PAGES[page].name}, and say where your recording is.`],
+          ["Bought on their own", "Download the zip and ask Claude or Codex to install the skills in it."],
+          ["On a plan", "Copy the setup prompt from Connect on your dashboard into Claude or Codex. It installs the rendr command and every skill. Later, rendr update brings their new versions."],
+          ["Then give it your video", `Type /${folder} in Claude, or ask Codex for ${PAGES[page].name}, and say where your recording is.`],
         ]} />
       </Part>
       <Part id="ideas" title="Three ways to start" lede="Change the file names to yours.">

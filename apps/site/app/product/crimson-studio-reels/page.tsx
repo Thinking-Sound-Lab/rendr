@@ -28,6 +28,6 @@ export default function Page() {
         { q: "Can it put a studio behind me?", a: "Yes, if your computer has a model that cuts people out of video, which isn’t part of the skill. Without one, it darkens your own room. Your agent tells you which it used." },
       ]}
       service="Studio-look talking-head editing skill for AI agents"
-      close="Crimson Studio Reels comes with every plan, beside the other editing skills, Stickman stories and 3D animation." />
+      close="Crimson Studio Reels comes with the other editing skills, Stickman stories and 3D animation: bought together once, or with any plan." />
   );
 }

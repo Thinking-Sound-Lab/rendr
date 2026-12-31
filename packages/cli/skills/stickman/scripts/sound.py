@@ -295,7 +295,7 @@ def write(path, y):
 
 def join(film, wav, out, lufs=-14):
     run = lambda a: subprocess.run([ff(), *a], capture_output=True, text=True)
-    j = json.loads(re.search(r'\{[^{}]+\}\s*$', run(['-hide_banner', '-i', wav, '-af', f'loudnorm=I={lufs}:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-']).stderr)[0]); gain = min(lufs - float(j['input_i']), 24)
+    j = json.loads(re.findall(r'\{[^{}]+\}', run(['-hide_banner', '-i', wav, '-af', f'loudnorm=I={lufs}:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-']).stderr)[-1]); gain = min(lufs - float(j['input_i']), 24)
     chain = f'volume={gain:.2f}dB,alimiter=limit=0.80:attack=2:release=60:level=false'
     r = run(['-v', 'error', '-y', *(['-i', film] if film else []), '-i', wav, *(['-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-shortest'] if film else []), '-af', chain, '-ar', str(SR), '-ac', '2', out])
     if r.returncode: sys.exit('ffmpeg: ' + r.stderr[-600:])

@@ -260,6 +260,18 @@ S.mix({'effects': [['kazoo', 1]]}, '.', 6)
   assert.match(result.stderr, /"kazoo" is neither a file nor one of coin, /);
 });
 
+test("the mix reads how loud it is wherever ffmpeg prints it", { skip: skipSound }, (t) => {
+  const { root } = computer(t, PLAN);
+  const ffmpeg = join(root, "bin/ffmpeg"), measured = `printf '[Parsed_loudnorm_0]\\n{\\n\\t"input_i" : "-20.00"\\n}\\n'`, totals = "echo 'size=N/A time=00:00:04.00'";
+  // ffmpeg 7.1 and 9.0 print the totals after the loudness.
+  for (const said of [`${totals}; ${measured}`, `${measured}; ${totals}`]) {
+    writeFileSync(ffmpeg, `#!/bin/sh\nexec >&2\ncase "$*" in\n  *loudnorm*) ${said} ;;\n  *ebur128*) printf 'Summary:\\n  I: -14.0 LUFS\\n  Peak: -1.9 dBFS\\n' ;;\n  *) echo "$*" > '${join(root, "asked")}' ;;\nesac\n`, { mode: 0o755 });
+    const result = python(["-c", "import sys; sys.path.insert(0, sys.argv[1]); import sound; sound.join(None, 'mix.wav', 'short.m4a')", scripts], { FFMPEG: ffmpeg });
+    assert.equal(result.stdout.trim(), "short.m4a  -14.0 LUFS, peak -1.9 dB", result.stderr);
+    assert.match(readFileSync(join(root, "asked"), "utf8"), /volume=6\.00dB/);
+  }
+});
+
 test("the example can be drawn as it is", () => {
   const { scenes } = JSON.parse(readFileSync(join(example, "scenes.json"), "utf8"));
   const film = readFileSync(join(example, "film.js"), "utf8");

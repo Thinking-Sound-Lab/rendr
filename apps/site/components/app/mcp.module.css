@@ -4,7 +4,7 @@
 .lede { max-width: 58ch; margin-top: 16px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
 .names { display: inline-block; }
 .names > span { white-space: nowrap; }
-.logo { position: relative; top: -0.09em; display: inline-grid; place-items: center; width: 1em; height: 1em; margin: 0 0.18em 0 0.04em; border: 1px solid rgba(11, 11, 11, 0.07); border-radius: 0.27em; background: var(--sheet); box-shadow: 0 2px 7px rgba(11, 11, 11, 0.05); vertical-align: middle; }
+.logo { position: relative; top: -0.09em; display: inline-grid; place-items: center; width: 1em; height: 1em; margin: 0 0.18em 0 0.04em; border: 1px solid var(--edge); border-radius: 0.27em; background: var(--sheet); vertical-align: middle; }
 .logo svg { width: 62%; height: 62%; }
 .names > :last-child .logo svg { width: 74%; height: 74%; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }

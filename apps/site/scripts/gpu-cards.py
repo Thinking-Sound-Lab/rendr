@@ -1,6 +1,6 @@
 """
 The graphics cards on the GPU rates: models of the real ones, at their real sizes, without NVIDIA's logo. Each is a picture
-and a loop of it turning slowly (public/art/gpu-*.webp and .mp4), on white, which the page multiplies away. Run it in Blender
+and a loop of it turning slowly (public/art/gpu-*.webp and .mp4), on black, which the page's `lighten` drops. Run it in Blender
 after changing a card or adding one, with ffmpeg on the PATH or in FFMPEG:
 
     blender -b --factory-startup --python apps/site/scripts/gpu-cards.py -- [--still] [name ...]
@@ -27,6 +27,8 @@ SIZE = (720, 480)
 # One swing there and back. It passes each angle twice, so a quarter of it each way is all that's rendered.
 FRAMES, RATE = 120, 24
 # Says which colors the video is in, so browsers show the ones the still has.
+# Raises the darks, so a card's black base still shows on the page's dark tile, then lays the card on black.
+ON_BLACK = "[1]curves=all='0/0.17 1/1'[card];[0][card]overlay"
 TAGS = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
 TURN, TILT = math.radians(13), math.radians(5)
 
@@ -236,8 +238,8 @@ def frame(turn, swing, path):
 
 
 def encode(*args):
-    white = ["-f", "lavfi", "-i", f"color=white:s={SIZE[0]}x{SIZE[1]}:r={RATE}"]
-    subprocess.run([os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-y", *white, *args], check=True)
+    black = ["-f", "lavfi", "-i", f"color=black:s={SIZE[0]}x{SIZE[1]}:r={RATE}"]
+    subprocess.run([os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-y", *black, *args], check=True)
 
 
 def render(name, card, still_only):
@@ -245,7 +247,7 @@ def render(name, card, still_only):
         folder = Path(folder)
         turn = stage(card, 256)
         frame(turn, 0, folder / "still.png")
-        encode("-i", str(folder / "still.png"), "-filter_complex", "[0][1]overlay", "-frames:v", "1", "-quality", "84", str(OUT / f"gpu-{name}.webp"))
+        encode("-i", str(folder / "still.png"), "-filter_complex", ON_BLACK, "-frames:v", "1", "-quality", "84", str(OUT / f"gpu-{name}.webp"))
         if still_only:
             return
         bpy.context.scene.cycles.samples = 64
@@ -258,7 +260,7 @@ def render(name, card, still_only):
         for at in range(FRAMES):
             angle = at if at <= quarter else FRAMES // 2 - at if at <= 3 * quarter else at - FRAMES
             os.link(folder / f"angle{angle + quarter:03}.png", folder / f"loop{at:03}.png")
-        encode("-framerate", str(RATE), "-i", str(folder / "loop%03d.png"), "-filter_complex", f"[0][1]overlay=shortest=1:format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{TAGS}",
+        encode("-framerate", str(RATE), "-i", str(folder / "loop%03d.png"), "-filter_complex", f"{ON_BLACK}=shortest=1:format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{TAGS}",
                "-c:v", "libx264", "-crf", "24", "-preset", "veryslow", "-movflags", "+faststart", str(OUT / f"gpu-{name}.mp4"))
 
 

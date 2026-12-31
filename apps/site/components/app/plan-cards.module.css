@@ -10,9 +10,11 @@
 .plan { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; min-width: 0; scroll-margin-top: 20px; }
 .card { position: relative; display: flex; flex-direction: column; min-height: 232px; padding: 20px 18px 16px; border: 1px solid transparent; border-radius: 18px; }
 .card[data-plan="creator"] { border-color: var(--edge); background: var(--sheet); }
+/* The bright cards: orange and cream, with ink on them. */
+.card:is([data-plan="pro"], [data-plan="studio"]) { --ink: var(--on-bright); color: var(--on-bright); color-scheme: light; }
 .card[data-plan="pro"] { background: var(--orange); }
-.card[data-plan="studio"] { background: #121514; color: #fff; }
-.card[data-plan="skill"] { border: 1.5px dashed #b5af9f; }
+.card[data-plan="studio"] { background: #f5f1e8; }
+.card[data-plan="skill"] { border: 1.5px dashed var(--edge-strong); }
 /* On the paywall, someone who came to buy the skill finds it first. */
 .plan:first-child .card[data-plan="skill"] { border: 2px solid var(--ink); }
 .name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -20,19 +22,19 @@
 .card[data-plan="skill"] h3 { font-size: 21.5px; line-height: 32px; }
 .name span { padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.5); font-size: 12px; font-weight: 560; line-height: 1.3; white-space: nowrap; }
 .card[data-plan="creator"] .name span { background: var(--well); }
-.card[data-plan="studio"] .name span { background: rgba(255, 255, 255, 0.18); }
+.card[data-plan="studio"] .name span { background: rgba(11, 11, 11, 0.09); }
 .for { margin-top: 4px; color: var(--soft); font-size: 14.5px; }
 .card[data-plan="pro"] .for { color: #4c2805; }
-.card[data-plan="studio"] .for { color: #cbc6bd; }
+.card[data-plan="studio"] .for { color: #5d574e; }
 .price { margin-top: auto; padding: 26px 0 14px; font-size: 14.5px; white-space: nowrap; }
 .price b { margin-right: 2px; font-size: 40px; font-weight: 520; letter-spacing: -0.05em; line-height: 1; }
 /* On Billing an upgrade asks to agree to its price, which makes its card taller: the prices stay level. */
 .plans[data-cards="3"] .price { margin-top: 0; }
 .plans[data-cards="3"] .price + * { margin-top: auto; }
-.choose { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font: 560 15px/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: background 120ms ease; }
-.choose:hover { background: #f3f0ea; }
-.card[data-plan="creator"] .choose, .card[data-plan="skill"] .choose { background: var(--ink); color: #fff; }
-.card[data-plan="creator"] .choose:hover, .card[data-plan="skill"] .choose:hover { background: #33302c; }
+.choose { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ink); color: var(--on-bright); font: 560 15px/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: background 120ms ease; }
+.choose:hover { background: #fff; }
+.card:is([data-plan="pro"], [data-plan="studio"]) .choose { color: #fff; }
+.card:is([data-plan="pro"], [data-plan="studio"]) .choose:hover { background: #33302c; }
 
 .credits { padding: 20px 18px 18px; border-bottom: 1px solid var(--edge); font-size: 15px; }
 .credits > p { color: var(--soft); }
@@ -40,23 +42,23 @@
 .credits b { font-weight: 560; }
 .credits ul { display: grid; gap: 7px; margin: 9px 0 0 3px; padding: 0; list-style: none; }
 .credits li { position: relative; padding-left: 20px; }
-.credits li::before { content: ""; position: absolute; left: 0; top: -9px; width: 11px; height: 21px; border: solid rgba(11, 11, 11, 0.22); border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 5px; }
+.credits li::before { content: ""; position: absolute; left: 0; top: -9px; width: 11px; height: 21px; border: solid var(--edge-strong); border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 5px; }
 .credits li + li::before { top: -20px; height: 32px; }
 .gives { display: grid; align-content: start; gap: 10px; margin: 0; padding: 18px; list-style: none; font-size: 14.5px; line-height: 1.4; }
 .gives li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 10px; }
-.gives svg { margin-top: 3px; color: #2c7a4b; }
+.gives svg { margin-top: 3px; color: var(--good); }
 .gives li[data-missing], .gives li[data-missing] svg { color: var(--soft); }
 .gives a { text-underline-offset: 3px; }
 
 .gpus { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .gpus li { padding: 18px 18px 16px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--sheet); font-size: 14.5px; }
-/* The cards are filmed on white, which multiplying makes the tile's own color. */
+/* The cards are filmed on black, which lightening makes the tile's own color. */
 .picture { margin: -6px -14px 8px; }
-.picture video { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+.picture video { display: block; width: 100%; height: auto; mix-blend-mode: lighten; }
 .gpus h3 { font-size: 17px; }
 .gpus p { color: var(--soft); }
 .gpus .rate { margin: 14px 0 2px; color: var(--ink); }
-.gpus .included { display: flex; align-items: center; gap: 6px; color: #21633b; font-weight: 520; }
+.gpus .included { display: flex; align-items: center; gap: 6px; color: var(--good); font-weight: 520; }
 .rate b { margin-right: 2px; font-size: 34px; font-weight: 520; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
 
 .table { overflow-x: auto; }

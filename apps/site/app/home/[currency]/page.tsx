@@ -56,7 +56,7 @@ export default async function Page({ params }: Props) {
   const origin = await siteOrigin();
   const asked = questions(currency);
   return (
-    <AppShell dark jsonLd={jsonLd(origin, [
+    <AppShell jsonLd={jsonLd(origin, [
       serviceNode(origin, { name: "Rendr, agent skills for video", type: "AI agent skills for stickman, 3D and edited videos", description: description(currency), path: "/", offers: true }),
       faqNode(asked),
     ])}>

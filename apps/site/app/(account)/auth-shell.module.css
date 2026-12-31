@@ -1,10 +1,10 @@
-/* One narrow column, and a film on the desk's grey beside it. Colors come from components/app/shell.module.css. */
+/* One narrow column, and a film on a sheet beside it. Colors come from app/globals.css. */
 .frame { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.86fr); min-height: 100dvh; }
 .side { display: grid; grid-template-rows: auto 1fr; justify-items: center; padding: 22px 20px 40px; }
 .side > a { justify-self: start; }
 .column { align-self: center; width: min(100%, 420px); padding: 36px 0; }
 .column h1 { font-size: clamp(29px, 3vw, 36px); font-weight: 540; letter-spacing: -0.045em; line-height: 1.15; text-wrap: balance; }
-.lede { margin-top: 12px; color: #4b4944; font-size: 16px; line-height: 1.55; text-wrap: pretty; overflow-wrap: break-word; }
+.lede { margin-top: 12px; color: var(--soft); font-size: 16px; line-height: 1.55; text-wrap: pretty; overflow-wrap: break-word; }
 .lede strong { color: var(--ink); font-weight: 580; }
 .lede code { padding: 1px 5px; border-radius: 5px; background: var(--well); font: 0.88em var(--mono); }
 .stack { display: grid; gap: 12px; margin-top: 26px; }
@@ -15,13 +15,13 @@
 .fine a { text-underline-offset: 3px; }
 
 .field { display: grid; gap: 7px; font-size: 14.5px; font-weight: 520; }
-.field input { width: 100%; height: 50px; padding: 0 14px; border: 1px solid rgba(11, 11, 11, 0.28); border-radius: 12px; background: var(--sheet); color: var(--ink); font: 18px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
-.field input::placeholder { color: #8d8a84; }
+.field input { width: 100%; height: 50px; padding: 0 14px; border: 1px solid var(--edge-strong); border-radius: 12px; background: var(--sheet); color: var(--ink); font: 18px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.field input::placeholder { color: var(--soft); }
 .code { padding: 16px; border: 1px solid var(--edge); border-radius: 14px; background: var(--well); font: 28px/1.2 var(--mono); letter-spacing: 0.1em; text-align: center; }
 .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.film { display: grid; align-content: center; justify-items: center; gap: 14px; margin: 8px 8px 8px 0; padding: 32px; border-radius: 18px; background: var(--desk); }
-.film video { display: block; width: auto; max-width: 100%; height: min(72vh, 680px); aspect-ratio: 9 / 16; object-fit: cover; border-radius: 20px; background: #dedbd4; }
+.film { display: grid; align-content: center; justify-items: center; gap: 14px; margin: 8px 8px 8px 0; padding: 32px; border-radius: 18px; background: var(--sheet); }
+.film video { display: block; width: auto; max-width: 100%; height: min(72vh, 680px); aspect-ratio: 9 / 16; object-fit: cover; border-radius: 20px; background: var(--well); }
 .film figcaption { color: var(--soft); font-size: 13.5px; }
 
 @media (max-width: 860px) {

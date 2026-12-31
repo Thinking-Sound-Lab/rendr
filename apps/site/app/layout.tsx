@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
@@ -21,6 +21,9 @@ const mono = localFont({
   weight: "100 900",
   variable: "--font-mono",
 });
+
+/** The browser's own bars and controls, in the page's color (app/globals.css's --page). */
+export const viewport: Viewport = { themeColor: "#121514", colorScheme: "dark" };
 
 export async function generateMetadata(): Promise<Metadata> {
   return {

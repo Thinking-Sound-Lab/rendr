@@ -175,11 +175,11 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `/device` or `/oauth/authorize` (denying never waits) and the dashboard's Devices (and their actions) send an account
   that isn't onboarded through it, with their address as `next`, which both steps carry and which onboarding ends at
   (a cookie keeps the paywall's latest choice, since a checkout reused within 15 minutes returns to its first address). Every
-  public page is one frame (`components/app/shell.tsx`, whose module names its colors): a header with Skills (a menu of them),
-  Pricing and Learn (a menu of every blog post) and nothing else, a search box and the way in, on a cream page, with the site's links at its foot, the
-  pages in no menu among them. It's laid out like a skills library, in rendr's own logo, orange and films. Pages are flat: solid colors and thin borders, no blur,
+  public page is one frame (`components/app/shell.tsx`): a header with Skills (a menu of them),
+  Pricing and Learn (a menu of every blog post) and nothing else, a search box and the way in, on a dark page, with the site's links at its foot, the
+  pages in no menu among them. It's laid out like a skills library, in rendr's own logo, orange and films. Every page, the signed-in ones and the windows they open are the same dark (`--page` in `app/globals.css`, which names every color; use those names). Pages are flat: solid colors and thin borders, no blur,
   and icons from `components/icons.tsx` (Phosphor's). The one soft thing is the agent's window (`demo.tsx`), which has a light glow and
-  fades into the page. The home page is the landing page (`landing.tsx`), the one dark page (the frame's `dark`, though the windows it opens stay light): a title
+  fades into the page. The home page is the landing page (`landing.tsx`): a title
   over two rows of drawings that slide past each other (`tiles.tsx`; `node scripts/tiles.ts` draws them, rendr's own), the ways on, a card for each output
   and one for each skill. `/skills` is the library (`library.tsx`, over `skills.ts`): the five skills and one filter, by output (`OUTPUTS`: 3D animation,
   Stickman and Video; `/skills?output=video` picks one), with counts that are real, and search as people type (`lib/library-search.ts`, which the header's box shares and
@@ -199,7 +199,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   beside a film (`auth-shell.tsx`). The public pages are built ahead, so they learn in the browser whether to offer the
   dashboard in place of signing in, from the name of Supabase's session cookie (`lib/signed-in.ts`): a hint, never a check. `/product` and
   its pages are built from `components/app/page.tsx` and `product-page.tsx`, the blog and the legal pages (`components/legal.tsx`) from
-  `posts.tsx` and `reading.module.css`, and `app/globals.css` holds only what every page starts from. The logo is a mascot, Blender's default
+  `posts.tsx` and `reading.module.css`, and `app/globals.css` holds the colors and what every page starts from. The logo is a mascot, Blender's default
   cube with a face (`components/mark-svg.ts`, the one drawing behind `Mark`, `app/icon.svg` and `public/logo*.svg`). The tables
   are in `supabase/migrations/`; only the server reaches them, with the secret key (`lib/accounts.ts`), and the
   browser gets no grants. Links that leave the site use `RENDR_SITE_URL` (or Vercel's own address), never the
@@ -222,7 +222,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   pricing page shows them, so keep them there. Every picture is a render made on rendr or drawn by its skills or scripts, or made from one
   (`public/renders/`, named in `components/renders.ts` and `components/app/films.ts`; `public/art/`, `public/blog/`), and videos stay still for people
   who ask for less motion. One button in the window's corner (`LoopSwitch` in `components/app/loop.tsx`) stops every silent loop on a page and the landing page's rows, so play loops only with `SilentLoop` and ask `useMoving` before anything slides by itself. The graphics cards on the GPU rates (`public/art/gpu-*`, found by `components/app/gpus.ts`) are
-  models of the real ones, without NVIDIA's logo, which `apps/site/scripts/gpu-cards.py` builds and films in Blender: a GPU
+  models of the real ones, without NVIDIA's logo, which `apps/site/scripts/gpu-cards.py` builds and films in Blender, on black, which the page blends away: a GPU
   added to the catalog needs a card there. Don't offer model runs or LoRA training until `GPU_TASKS_ON_IMAGE` lists them. `apps/site/.env.example` lists
   the settings; `apps/site/test` runs with `pnpm test`. The Vercel project `rendr` builds `apps/site` from the repo
   root (root directory `apps/site`, install `pnpm install --frozen-lockfile --filter @rendr/site...`, so the desktop

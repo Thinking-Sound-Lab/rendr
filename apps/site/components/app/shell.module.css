@@ -1,39 +1,7 @@
 /*
- * The site's look, for the pages in components/app/shell.tsx: one cream page under a bar with the menus, thin borders, soft
- * cards, Geist, and the logo's orange with ink on it. Its colors are named here, and the other files in this folder use them.
- * The landing page is dark, except for the windows it opens.
+ * The site's look, for the pages in components/app/shell.tsx: one dark page under a bar with the menus, thin borders, soft
+ * cards, Geist, and the logo's orange with ink on it. Its colors are named in app/globals.css.
  */
-.app, .app[data-dark] dialog {
-  --ink: #0b0b0b;
-  /* The page, what stands on it (cards, fields, windows), and what's pressed into it (tracks, tiles). */
-  --page: #f4f1e9;
-  --sheet: #fdfbf6;
-  --well: #ece8de;
-  --edge: #dcd8ce;
-  --line: #e4e0d6;
-  --soft: #625f58;
-  --orange: #f0a14a;
-  --orange-light: #f5b368;
-  --orange-deep: #984008;
-  --orange-wash: #f9e5cb;
-  --sale: #b3202c;
-  /* What a link or a button turns when pointed at, where it has no color of its own. */
-  --hover: rgba(11, 11, 11, 0.05);
-  color-scheme: light;
-}
-.app[data-dark] {
-  --ink: #f5f1e8;
-  --page: #121514;
-  --sheet: #1c1e1d;
-  --well: #292c2a;
-  --edge: #343836;
-  --line: #242826;
-  --soft: #a5a9a4;
-  --orange-deep: #f5b368;
-  --orange-wash: #33281a;
-  --hover: rgba(255, 255, 255, 0.08);
-  color-scheme: dark;
-}
 .app {
   --round: 14px;
   --bar: 64px;
@@ -66,7 +34,7 @@
 .drop[open] > summary svg { transform: rotate(180deg); }
 
 /* What opens under the bar */
-.menu, .sheet { position: absolute; z-index: 11; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(52, 44, 28, 0.13); }
+.menu, .sheet { position: absolute; z-index: 11; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.45); }
 .menu { top: calc(100% + 9px); left: 0; display: grid; gap: 2px; width: 312px; padding: 7px; }
 .menu a { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; text-decoration: none; }
 .menu a:hover { background: var(--well); }
@@ -89,7 +57,7 @@
 .search:first-child, .brand + .ways { margin-left: auto; }
 .signin { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; font-size: 14.5px; font-weight: 480; text-decoration: none; }
 .signin:hover { background: var(--hover); }
-.start { display: flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--orange); color: #0b0b0b; font-size: 14.5px; font-weight: 560; text-decoration: none; white-space: nowrap; }
+.start { display: flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--orange); color: var(--on-bright); font-size: 14.5px; font-weight: 560; text-decoration: none; white-space: nowrap; }
 .start:hover { background: var(--orange-light); }
 .phone { display: none; }
 .phone > summary { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--edge); border-radius: 50%; background: var(--sheet); cursor: pointer; }
@@ -110,13 +78,13 @@
 
 .message { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 13px 15px; border-radius: 12px; background: var(--orange-wash); font-size: 14.5px; line-height: 1.5; text-align: left; }
 .message svg { margin-top: 2px; color: var(--orange-deep); }
-.message[data-tone="bad"] { background: #f8dedd; }
-.message[data-tone="bad"] svg { color: var(--sale); }
+.message[data-tone="bad"] { background: var(--bad-wash); }
+.message[data-tone="bad"] svg { color: var(--bad); }
 .message a { font-weight: 540; text-underline-offset: 3px; }
 
-.button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 18px; border: 1px solid #cdc8bb; border-radius: 999px; background: var(--sheet); color: var(--ink); font: 520 15px/1 var(--sans); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
-.button:hover { border-color: #aaa496; background: #fff; }
-.primary { border-color: transparent; background: var(--orange); }
+.button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 520 15px/1 var(--sans); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+.button:hover { border-color: var(--edge-strong); background: var(--well); }
+.primary { border-color: transparent; background: var(--orange); color: var(--on-bright); }
 .primary:hover { border-color: transparent; background: var(--orange-light); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }

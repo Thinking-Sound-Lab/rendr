@@ -1,18 +1,18 @@
-/* The dashboard's own parts. Its frame and colors are the app's (components/app/shell.module.css). */
+/* The dashboard's own parts. Its frame is the app's (components/app/shell.module.css). */
 
 /* The end of the header: what's left, and who is signed in */
 .left { display: grid; gap: 5px; min-width: 116px; padding: 0 10px; font-size: 13px; line-height: 1.2; text-decoration: none; }
 .left:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .left b { font-weight: 560; font-variant-numeric: tabular-nums; }
 .left i { color: var(--soft); font-style: normal; font-weight: 440; }
-.credits { display: block; width: 100%; height: 5px; overflow: hidden; border: 0; border-radius: 3px; background: #e2ddd1; appearance: none; }
-.credits::-webkit-progress-bar { background: #e2ddd1; }
+.credits { display: block; width: 100%; height: 5px; overflow: hidden; border: 0; border-radius: 3px; background: var(--well); appearance: none; }
+.credits::-webkit-progress-bar { background: var(--well); }
 .credits::-webkit-progress-value { border-radius: 3px; background: var(--orange); }
 .credits::-moz-progress-bar { border-radius: 3px; background: var(--orange); }
-.person > summary { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 15px; cursor: pointer; }
+.person > summary { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--on-bright); font-size: 15px; cursor: pointer; }
 .person > summary b { font-weight: 580; }
-.person > summary:hover { background: #33302c; }
-.account { position: absolute; top: calc(100% + 9px); right: 0; z-index: 11; display: grid; width: 268px; padding: 7px; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(52, 44, 28, 0.13); font-size: 14.5px; }
+.person > summary:hover { background: #fff; }
+.account { position: absolute; top: calc(100% + 9px); right: 0; z-index: 11; display: grid; width: 268px; padding: 7px; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.45); font-size: 14.5px; }
 .account p { padding: 9px 11px 12px; color: var(--soft); font-size: 13px; line-height: 1.45; }
 .account p b { display: block; overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 540; text-overflow: ellipsis; white-space: nowrap; }
 .account :is(a, button) { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 11px; border: 0; border-radius: 10px; background: none; color: inherit; font: 480 14.5px/1 var(--sans); text-decoration: none; cursor: pointer; }
@@ -21,9 +21,9 @@
 .account form { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
 
 /* The first thing to do with the library, until an agent is signed in */
-.begin { display: flex; align-items: center; justify-content: space-between; gap: 14px 32px; margin-bottom: 20px; padding: 16px 18px; border-radius: var(--round); background: var(--orange-wash); }
+.begin { display: flex; align-items: center; justify-content: space-between; gap: 14px 32px; margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--sheet); }
 .begin h2 { font-size: 16.5px; }
-.begin p { margin-top: 3px; color: #5b5245; font-size: 14.5px; }
+.begin p { margin-top: 3px; color: var(--soft); font-size: 14.5px; }
 
 /* Above the first part of a page */
 .notice { display: grid; gap: 18px; width: min(100% - var(--gutter), 1160px); margin-inline: auto; }
@@ -42,7 +42,7 @@
 .byhand li > span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .byhand code { max-width: 100%; padding: 8px 11px; border-radius: 9px; background: var(--well); font: 12.5px/1.5 var(--mono); overflow-wrap: anywhere; }
 .copy { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: inherit; font: 500 13px/1 var(--sans); cursor: pointer; }
-.copy:hover { border-color: rgba(11, 11, 11, 0.3); }
+.copy:hover { border-color: var(--edge-strong); }
 
 /* Billing */
 .plan { display: flex; align-items: center; justify-content: space-between; gap: 20px 40px; padding: 22px 24px; border: 1px solid var(--edge); border-radius: 18px; background: var(--sheet); }
@@ -50,7 +50,7 @@
 .plan p { color: var(--soft); font-size: 14.5px; }
 .plan h2 { display: flex; align-items: center; gap: 10px; font-size: 19px; }
 .plan h2 span { padding: 4px 9px; border-radius: 999px; background: var(--well); font-size: 12.5px; font-weight: 540; letter-spacing: 0; line-height: 1.2; }
-.plan h2 span[data-active="true"] { background: #e3f1e7; color: #1d5a35; }
+.plan h2 span[data-active="true"] { background: var(--good-wash); color: var(--good); }
 .plan .figure { margin: 14px 0 10px; font-size: 15.5px; }
 .figure b { margin-right: 2px; color: var(--ink); font-size: 34px; font-weight: 520; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
 .plan .credits { height: 8px; margin-bottom: 11px; border-radius: 4px; }

@@ -7,14 +7,14 @@
 .grid[data-size="large"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(270px, (100% - 16px) / 2)), 1fr)); }
 
 .card { position: relative; min-width: 0; }
-.picture { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--edge); border-radius: var(--round); background: #fff; isolation: isolate; }
+.picture { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--edge); border-radius: var(--round); background: var(--well); isolation: isolate; }
 .picture > :is(video, img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* Three frames of a Short fill the picture almost exactly. */
 .picture[data-sides] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--page); }
-.card:hover .picture { border-color: #a9a395; }
+.card:hover .picture { border-color: var(--edge-strong); }
 
 .tag, .type, .figure { position: absolute; z-index: 1; display: flex; align-items: center; line-height: 1; }
-.tag { top: 10px; left: 10px; min-height: 24px; padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: #0b0b0b; font-size: 11.5px; font-weight: 560; }
+.tag { top: 10px; left: 10px; min-height: 24px; padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: var(--on-bright); font-size: 11.5px; font-weight: 560; }
 .new { gap: 5px; min-height: 25px; font-size: 11px; font-weight: 640; letter-spacing: 0.02em; text-transform: uppercase; }
 .type { top: 10px; right: 10px; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, 0.94); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); color: #35322c; }
 .figure { right: 8px; bottom: 8px; gap: 5px; min-height: 21px; padding: 0 9px; border-radius: 999px; background: rgba(18, 21, 20, 0.86); color: #fff; font-size: 11.5px; font-weight: 540; font-variant-numeric: tabular-nums; }
@@ -27,7 +27,7 @@
 .name :is(a, button):focus-visible { outline: none; }
 .name :is(a, button):focus-visible::after { outline: 2px solid var(--orange-deep); outline-offset: 4px; }
 .agents { display: flex; flex: none; }
-.agents i { display: grid; place-items: center; width: 21px; height: 21px; border: 1px solid #dcd8ce; border-radius: 50%; background: #fdfbf6; color: #0b0b0b; }
+.agents i { display: grid; place-items: center; width: 21px; height: 21px; border: 1px solid var(--page); border-radius: 50%; background: var(--ink); color: var(--on-bright); }
 .agents i + i { margin-left: -4px; }
 .look { flex: none; color: var(--soft); font-size: 12.5px; }
 .by { margin-top: 3px; color: var(--soft); font-size: 13px; line-height: 1.4; }

@@ -22,11 +22,11 @@ export async function shareCard({ text, pictures, side = "center" }: { text: str
     ...pictures.map(picture => readFile(join(root, "public", picture))),
   ]);
   const width = images.length === 1 ? 500 : 288;
-  const mark = `data:image/svg+xml;base64,${Buffer.from(markFile({ size: 54 })).toString("base64")}`;
+  const mark = `data:image/svg+xml;base64,${Buffer.from(markFile({ size: 54, tone: "dark" })).toString("base64")}`;
   return new ImageResponse(
     (
-      <div style={{ display: "flex", width: "100%", height: "100%", padding: 20, background: "#f4f1e9", color: "#0b0b0b", fontFamily: "Geist" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", width: "100%", padding: 24, border: "1px solid #dcd8ce", borderRadius: 32, background: "#fdfbf6" }}>
+      <div style={{ display: "flex", width: "100%", height: "100%", padding: 20, background: "#121514", color: "#f5f1e8", fontFamily: "Geist" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", width: "100%", padding: 24, border: "1px solid #343836", borderRadius: 32, background: "#1c1e1d" }}>
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: images.length === 1 ? 560 : 496, padding: "16px 0 14px 22px" }}>
             <div style={{ display: "flex", alignItems: "center", fontSize: 44, letterSpacing: "-0.045em" }}><img src={mark} width={54} height={54} style={{ marginRight: 14 }} />rendr</div>
             <div style={{ display: "flex", fontSize: text.length > 44 ? 60 : 70, letterSpacing: "-0.045em", lineHeight: 1.06 }}>{text}</div>

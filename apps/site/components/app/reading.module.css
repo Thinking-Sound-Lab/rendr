@@ -37,9 +37,9 @@
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 22px; }
 .share p { width: 100%; margin: 0 0 2px; }
 .share :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 0 12px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 500 13px/1 var(--sans); text-decoration: none; cursor: pointer; }
-.share :is(a, button):hover { border-color: #a9a395; background: var(--sheet); }
+.share :is(a, button):hover { border-color: var(--edge-strong); background: var(--sheet); }
 
-.text { grid-area: 1 / 1; min-width: 0; color: #2b2925; font-size: 17px; line-height: 1.68; }
+.text { grid-area: 1 / 1; min-width: 0; color: var(--ink-2); font-size: 17px; line-height: 1.68; }
 .text > :first-child, .text > section:first-child > :first-child { margin-top: 0; }
 .text h2 { margin: 46px 0 0; color: var(--ink); font-size: 26px; letter-spacing: -0.035em; line-height: 1.25; }
 .text h3 { margin: 32px 0 0; color: var(--ink); font-size: 19.5px; letter-spacing: -0.025em; line-height: 1.35; }
@@ -49,7 +49,7 @@
 .text li + li { margin-top: 7px; }
 .text li::marker { color: var(--soft); }
 .text :is(b, strong) { color: var(--ink); font-weight: 600; }
-.text a { color: var(--ink); text-decoration-color: rgba(11, 11, 11, 0.32); text-underline-offset: 4px; }
+.text a { color: var(--ink); text-decoration-color: var(--edge-strong); text-underline-offset: 4px; }
 .text a:hover { text-decoration-color: currentColor; }
 .text code { padding: 2px 6px; border-radius: 6px; background: var(--well); font: 0.86em/1.5 var(--mono); overflow-wrap: anywhere; }
 .text pre { overflow-x: auto; padding: 16px 18px; border: 1px solid var(--edge); border-radius: 14px; background: var(--sheet); font: 13.5px/1.65 var(--mono); }
@@ -63,9 +63,9 @@
 .text th { color: var(--ink); font-weight: 580; }
 .text table:has(tr > :nth-child(4)) { min-width: 520px; }
 /* What the post is about, at its end */
-.text .next { display: grid; gap: 2px; margin-top: 44px; padding: 18px 20px; border-radius: 16px; background: var(--orange-wash); line-height: 1.4; text-decoration: none; }
-.text .next:hover { background: #f7ddbc; }
-.next span { color: #5d574e; font-size: 15px; }
+.text .next { display: grid; gap: 2px; margin-top: 44px; padding: 18px 20px; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); line-height: 1.4; text-decoration: none; }
+.text .next:hover { border-color: var(--edge-strong); }
+.next span { color: var(--soft); font-size: 15px; }
 .next b { display: flex; align-items: center; gap: 7px; font-size: 18px; letter-spacing: -0.02em; }
 
 @media (max-width: 1160px) { .posts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

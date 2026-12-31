@@ -1,5 +1,5 @@
 /* In the root layout, outside .app, so its colors are given here. */
-.switch { position: fixed; right: 20px; bottom: 20px; z-index: 20; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #dddbd6; border-radius: 50%; background: #fff; color: var(--ink); cursor: pointer; }
+.switch { position: fixed; right: 20px; bottom: 20px; z-index: 20; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #dcd8ce; border-radius: 50%; background: #fdfbf6; color: var(--ink); cursor: pointer; }
 .switch:hover { border-color: rgba(11, 11, 11, 0.4); }
 .switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 @media (max-width: 860px) { .switch { right: 12px; bottom: 12px; } }

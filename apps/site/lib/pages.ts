@@ -49,6 +49,14 @@ export const PAGES = {
     blurb: `${SKILL_PRICE} once, on your own computer`,
     share: "A 3D animation skill for your AI agent",
   },
+  stickman: {
+    path: "/product/stickman-skill",
+    name: "Stickman stories skill",
+    title: "Stickman Animation Skill for Claude and Codex | Rendr",
+    description: `Make stickman story Shorts with your AI agent. It writes, draws and edits each one in the browser on your computer, without Blender. ${SKILL_PRICE} once, or any plan.`,
+    blurb: "Story Shorts, drawn without Blender",
+    share: "Stickman stories, made by your agent",
+  },
   pricing: {
     path: "/pricing",
     name: "Pricing",
@@ -70,8 +78,8 @@ export const PAGES = {
 export type PageKey = keyof typeof PAGES;
 export type Page = (typeof PAGES)[PageKey];
 
-/** The pages under Product, in the order the menus list them. */
-export const PRODUCT_PAGES = [PAGES.faceless, PAGES.skill, PAGES.rendering, PAGES.mcp] as const;
+/** The skills' pages, then the others about what rendr does, in the order the menus list them. */
+export const PRODUCT_PAGES = [PAGES.skill, PAGES.stickman, PAGES.rendering, PAGES.faceless, PAGES.mcp] as const;
 
 /** Where a page's or a blog post's share image is (app/og/[name]). */
 export function shareImage(key: PageKey | `blog-${string}`): string {

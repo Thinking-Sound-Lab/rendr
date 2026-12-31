@@ -1,9 +1,11 @@
-.hero { display: grid; justify-items: center; width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: clamp(28px, 4.2vw, 52px); text-align: center; }
+.hero { display: grid; justify-items: center; width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: clamp(26px, 3vw, 40px); text-align: center; }
+/* Down a page, it stands apart from what is above it. */
+.hero[data-below] { padding-top: var(--between); }
 .stage { width: 100%; margin: 26px 0 24px; }
-.hero h1 { max-width: 15.5em; font-size: clamp(33px, 4.2vw, 50px); font-weight: 540; letter-spacing: -0.05em; line-height: 1.18; text-wrap: balance; }
+.hero :is(h1, h2) { max-width: 15.5em; font-size: clamp(30px, 3.6vw, 44px); font-weight: 600; letter-spacing: -0.05em; line-height: 1.18; text-wrap: balance; }
 .names { display: inline-block; }
 .names > span { white-space: nowrap; }
-.logo { position: relative; top: -0.09em; display: inline-grid; place-items: center; width: 1em; height: 1em; margin: 0 0.18em 0 0.04em; border: 1px solid rgba(11, 11, 11, 0.07); border-radius: 0.27em; background: #fff; box-shadow: 0 2px 7px rgba(11, 11, 11, 0.05); vertical-align: middle; }
+.logo { position: relative; top: -0.09em; display: inline-grid; place-items: center; width: 1em; height: 1em; margin: 0 0.18em 0 0.04em; border: 1px solid rgba(11, 11, 11, 0.07); border-radius: 0.27em; background: var(--sheet); box-shadow: 0 2px 7px rgba(11, 11, 11, 0.05); vertical-align: middle; }
 .logo svg { width: 62%; height: 62%; }
 .names > :last-child .logo svg { width: 74%; height: 74%; }
 .lede { max-width: 58ch; margin-top: 16px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
@@ -12,16 +14,19 @@
 .chip { padding: 1px 6px 1px 4px; border-radius: 6px; background: var(--orange-wash); color: var(--orange-deep); font-weight: 560; white-space: nowrap; }
 .chip svg { margin-right: 4px; vertical-align: -0.16em; }
 
-.examples { display: grid; justify-items: center; width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: clamp(56px, 7vw, 88px); }
-.example { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr); width: 100%; margin-top: 18px; padding: 8px; border: 1px solid var(--edge); border-radius: 20px; }
+.examples { display: grid; justify-items: center; width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: clamp(56px, 7vw, 88px); }
+.example { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr); width: 100%; margin-top: 18px; padding: 8px; border: 1px solid var(--edge); border-radius: 18px; background: var(--sheet); }
 .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; overflow: hidden; border-radius: 13px; }
-.shots > * { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; background: #edeae4; }
+.shots > * { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; background: var(--well); }
+/* Three shots of one Short, on their own */
+.three { max-width: 900px; gap: 10px; border-radius: 0; }
+.three > * { border: 1px solid var(--edge); border-radius: var(--round); }
 .ask { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 22px 18px 14px 26px; }
 .ask h2 { font-size: 22px; letter-spacing: -0.03em; }
 .ask p { font-size: 16px; line-height: 1.6; }
 .ask small { margin-top: auto; padding-top: 14px; color: var(--soft); font-size: 13px; line-height: 1.45; }
 
-@media (max-width: 1080px) {
+@media (max-width: 1160px) {
   .example { grid-template-columns: minmax(0, 1fr); }
   .ask { padding: 18px 10px 10px; }
 }

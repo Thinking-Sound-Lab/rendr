@@ -1,7 +1,7 @@
 /* Onboarding's own parts: its steps, the chips, and what the paywall shows while a payment is confirmed. */
 .steps { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--soft); font-size: 14px; }
 .steps ol { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.steps li { width: 26px; height: 5px; border-radius: 3px; background: #dcd9d2; }
+.steps li { width: 26px; height: 5px; border-radius: 3px; background: #d8d3c6; }
 .steps li[data-on="true"] { background: var(--orange); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
@@ -25,6 +25,6 @@
 .waiting p { display: flex; gap: 12px; font-size: 16px; }
 .waiting .gone { display: block; }
 .waiting a { text-underline-offset: 3px; }
-.spinner { flex: none; width: 18px; height: 18px; margin-top: 3px; border: 2px solid #dcd9d2; border-top-color: var(--orange-deep); border-radius: 50%; animation: turn 800ms linear infinite; }
+.spinner { flex: none; width: 18px; height: 18px; margin-top: 3px; border: 2px solid #d8d3c6; border-top-color: var(--orange-deep); border-radius: 50%; animation: turn 800ms linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

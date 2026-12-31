@@ -2,54 +2,91 @@ import { Fragment, type ReactNode } from "react";
 
 import type { Question } from "../../lib/seo.ts";
 import { PAGES, PRODUCT_PAGES } from "../../lib/pages.ts";
-import { Icon, McpMark } from "../icons";
+import { Icon } from "../icons";
 import { Mark } from "../mark";
+import { Drop } from "./drop";
+import { OfferBar } from "./offer";
+import { SearchBox } from "./search-box";
 import css from "./shell.module.css";
-import { BarWays, SidebarWays } from "./ways-in";
+import { WaysIn } from "./ways-in";
 
-/** What rendr is made of, in the sidebar: connecting an agent, and the GPUs. */
-export type AppSection = "mcp" | "gpu";
+/** The header's entries, each a link or, with `links`, a menu. `id` is what a page gives as `current`. */
+type Section = "skills" | "faceless" | "gpu" | "pricing" | "learn" | "connect" | "billing" | "devices";
+interface Entry { id: Section; label: string; href: string; links?: readonly { href: string; label: string; text: string }[] }
 
-/** Each section's public page (`href`), and where it is once signed in (`inside`). */
-const SECTIONS: { id: AppSection; label: string; href: string; inside: string; icon: ReactNode }[] = [
-  { id: "mcp", label: "MCP", href: "/", inside: "/dashboard", icon: <McpMark size={17} /> },
-  { id: "gpu", label: "GPU", href: PAGES.rendering.path, inside: "/dashboard?tab=gpu", icon: <Icon name="gpu" size={19} /> },
+const page = ({ path, name, blurb }: { path: string; name: string; blurb: string }) => ({ href: path, label: name, text: blurb });
+
+const PUBLIC: readonly Entry[] = [
+  { id: "skills", label: "Skills", href: "/", links: [page(PAGES.skill), page(PAGES.stickman), page(PAGES.rendering), { href: "/", label: "The whole library", text: "Every skill, and the films made with them" }] },
+  { id: "faceless", label: "Faceless videos", href: PAGES.faceless.path },
+  { id: "gpu", label: "Cloud GPUs", href: PAGES.rendering.path },
+  { id: "pricing", label: "Pricing", href: PAGES.pricing.path },
+  {
+    id: "learn", label: "Learn", href: PAGES.blog.path, links: [
+      { href: PAGES.product.path, label: "How Rendr works", text: "From a topic to a finished film" },
+      page(PAGES.mcp),
+      page(PAGES.blog),
+      { href: "/blog/how-to-start-a-faceless-youtube-channel", label: "Start a faceless channel", text: "A guide to the first videos" },
+    ],
+  },
+];
+
+const SIGNED_IN: readonly Entry[] = [
+  { id: "skills", label: "Skills", href: "/dashboard" },
+  { id: "connect", label: "Connect", href: "/dashboard?tab=mcp" },
+  { id: "gpu", label: "Cloud GPUs", href: "/dashboard?tab=gpu" },
+  { id: "billing", label: "Billing", href: "/dashboard?tab=billing" },
+  { id: "devices", label: "Devices", href: "/dashboard?tab=devices" },
 ];
 
 /**
- * The frame of every page that looks like the app: a sidebar with rendr's two sections, beside one sheet that holds the page.
- * On a phone the sidebar is a bar across the top. The public pages have the prices and the ways in at its foot. A signed-in person's pages put `account` there instead, and their sections stay in the dashboard.
- * `sidebar={false}` leaves only a bar with the logo and that foot, for pages about buying.
+ * The frame of every page: a bar across the top with the logo, the menus and a search, over the page itself. The public pages
+ * have the skill's offer above it while that runs, and the ways in at its end. A signed-in person's pages put `account` there
+ * instead, and their menus stay in the dashboard. `bare` leaves only the logo and `account`, for the paywall.
  */
-export function AppShell({ current, sidebar = true, account, jsonLd, children }: {
-  current?: AppSection;
-  sidebar?: boolean;
+export function AppShell({ current, bare = false, account, jsonLd, children }: {
+  current?: Section;
+  bare?: boolean;
   account?: ReactNode;
   /** The page's structured data, from lib/seo.ts's jsonLd(). */
   jsonLd?: string;
   children: ReactNode;
 }) {
-  const brand = <a className={css.brand} href={account && sidebar ? "/dashboard" : "/"} aria-label={account && sidebar ? "rendr dashboard" : "rendr home"}><Mark size={30} />rendr</a>;
+  const home = account && !bare ? "/dashboard" : "/";
+  const entries = account ? SIGNED_IN : PUBLIC;
   return (
-    <div className={[css.app, !sidebar && css.plain, account && css.inside].filter(Boolean).join(" ")}>
+    <div className={account ? `${css.app} ${css.inside}` : css.app}>
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />}
       <a className="skip" href="#main">Skip to content</a>
-      {sidebar ? (
-        <header className={css.side}>
-          {brand}
-          <nav className={css.sections} aria-label="Main">
-            {SECTIONS.map(({ id, label, href, inside, icon }) => (
-              <a key={id} href={account ? inside : href} aria-current={current === id ? "page" : undefined}>
-                <span className={css.tile} data-tile={id}>{icon}</span>
-                {label}
-              </a>
-            ))}
-          </nav>
-          {account ?? <SidebarWays />}
-        </header>
-      ) : (
-        <header className={css.bar}>{brand}<div>{account ?? <BarWays />}</div></header>
-      )}
+      {!account && <OfferBar />}
+      <header className={css.top}>
+        <a className={css.brand} href={home} aria-label={home === "/" ? "rendr home" : "rendr dashboard"}><Mark size={32} />rendr</a>
+        {!bare && (
+          <>
+            <nav className={css.nav} aria-label="Main">
+              {entries.map(({ id, label, href, links }) => links ? (
+                <Drop key={id} className={css.drop} label={label} current={current === id}>
+                  <div className={css.menu}>{links.map(link => <a key={link.href} href={link.href}><b>{link.label}</b><span>{link.text}</span></a>)}</div>
+                </Drop>
+              ) : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
+            </nav>
+            <SearchBox action={home} className={css.search} />
+          </>
+        )}
+        <div className={css.ways}>
+          {account ?? <WaysIn />}
+          {!bare && (
+            <Drop className={css.phone} label={<><Icon name="menu" size={20} /><span className="visually-hidden">Menu</span></>}>
+              <nav className={css.sheet} aria-label="Menu">
+                {entries.map(({ id, label, href, links }) => links
+                  ? <div key={id}><p>{label}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}</div>
+                  : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
+                {!account && <a href="/login">Sign in</a>}
+              </nav>
+            </Drop>
+          )}
+        </div>
+      </header>
       <main id="main" tabIndex={-1} className={css.main}>{children}{account ? <ShortFooter /> : <Footer />}</main>
     </div>
   );
@@ -60,10 +97,11 @@ const RELEASE = process.env.RENDR_RELEASE ? ` · rendr ${process.env.RENDR_RELEA
 
 /** The site's links, at the foot of every public page. */
 const FOOTER_LINKS: { title: string; links: (readonly [href: string, label: string])[] }[] = [
-  { title: "Product", links: [[PAGES.product.path, "How Rendr works"], ...PRODUCT_PAGES.map(page => [page.path, page.name] as const), [PAGES.pricing.path, "Pricing"]] },
+  { title: "Skills", links: [["/", "The whole library"], ...PRODUCT_PAGES.map(page => [page.path, page.name] as const), [PAGES.pricing.path, "Pricing"]] },
   {
     title: "Learn",
     links: [
+      [PAGES.product.path, "How Rendr works"],
       [PAGES.blog.path, "Blog"],
       ["/blog/how-to-start-a-faceless-youtube-channel", "Start a faceless channel"],
       ["/blog/faceless-youtube-channel-ideas", "Faceless channel ideas"],

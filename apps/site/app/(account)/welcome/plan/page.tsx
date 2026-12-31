@@ -62,7 +62,7 @@ export default async function PaywallPage({ searchParams }: { searchParams: Prom
   const skillCard = skill && <SkillCard><form action={buySkill}><button type="submit" className={cards.choose}>Buy the skill</button></form></SkillCard>;
 
   return (
-    <AppShell sidebar={false} account={<SignOut email={user.email} />}>
+    <AppShell bare account={<SignOut email={user.email} />}>
       <section className={cards.page} aria-labelledby="page-title">
         {access === "none" ? (
           <>

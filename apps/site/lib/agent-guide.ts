@@ -1,6 +1,7 @@
 import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES } from "@rendr/core/account";
 import { MACHINES } from "@rendr/core/catalog";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../components/facts.ts";
+import { SKILLS, skillHref } from "../components/app/skills.ts";
 import type { Post } from "./blog.ts";
 import { PAGES, PRODUCT_PAGES } from "./pages.ts";
 import { SKILL_PRICE } from "./skill-price.ts";
@@ -34,7 +35,7 @@ Narration costs 5 credits per 600 characters, effects 1 per 5 seconds and music 
 export function agentGuide(origin: string, posts: readonly Pick<Post, "title" | "path" | "description">[] = []): string {
   return `# Rendr
 
-> Rendr makes 3D videos for faceless YouTube channels with an AI agent. Connect it to Claude, ChatGPT, Codex or Cursor, give your agent a topic, and it writes, animates and narrates each one in Blender on cloud NVIDIA GPUs. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
+> Rendr is a library of agent skills for 3D video. They teach Claude, ChatGPT, Codex or Cursor to take a topic through script, animation, narration and the final edit, in Blender on cloud NVIDIA GPUs, for faceless YouTube channels and anything else in 3D. It can also render Blender scenes you already have. Cloud projects run Blender ${BLENDER}. Unreal Engine is coming soon and can’t be used yet.
 
 Bring your own AI agent account and sign in to Rendr. Rendr provides the GPU infrastructure and managed ElevenLabs narration, music and sound effects. Customers do not need AWS credentials or an ElevenLabs key.
 
@@ -73,15 +74,21 @@ Run \`rendr check scene.blend\` to inspect the file and \`rendr render scene.ble
 
 ${monthlyPricing()}
 
-## 3D animation skill, bought once
+## Skills
 
-[The 3D animation skill](${origin}${PAGES.skill.path}) costs ${SKILL_PRICE} once, in US dollars before tax, with no subscription. The buyer signs in with Google and chooses it beside the monthly plans. It's a zip with a SKILL.md for Claude, Codex and other agents that run commands on the user's computer. It builds films with the user's own Blender and voice recording. Buyers keep the version they bought, without updates, and get no credits. Every monthly plan includes the skill with its updates and new skills, and Rendr's voiceover and cloud GPUs need one.
+${SKILLS.map(skill => `- [${skill.name}](${origin}${skillHref(skill)}) — ${skill.promise} ${skill.price}.`).join("\n")}
+
+Every monthly plan includes every skill. The rendr command installs them, and a connected agent gets 3D animation and Blender cloud rendering through \`rendr_guide\`. Stickman stories draws in a browser on the user's computer, so it needs an agent that runs commands there. There is no video editing skill yet.
+
+## The two animation skills, bought once
+
+[The 3D animation skill](${origin}${PAGES.skill.path}) costs ${SKILL_PRICE} once, in US dollars before tax, with no subscription. The buyer signs in with Google and chooses it beside the monthly plans. It's a zip with two skills, 3D animation and Stickman stories, for Claude, Codex and other agents that run commands on the user's computer. They work with the user's own Blender and voice recording. Buyers keep the version they bought, without updates, and get no credits. Every monthly plan includes both with their updates and new skills, and Rendr's voiceover and cloud GPUs need one.
 
 Plan prices are before applicable tax: rupees in India, US dollars elsewhere. Each GPU is metered by the second from startup to shutdown, including idle time. Default shutdown limits are ${IDLE_MINUTES} idle minutes or ${MAX_HOURS} hours total. Check the signed-in account before quoting a job.
 
 ## Useful links
 
-- [Rendr](${origin}/) — Watch example Shorts and Blender renders.
+- [Rendr](${origin}/) — The library: every skill, and films made with Rendr.
 - [How Rendr works](${origin}${PAGES.product.path}) — ${PAGES.product.description}
 ${PRODUCT_PAGES.map(page => `- [${page.name}](${origin}${page.path}) — ${page.description}`).join("\n")}
 - [Pricing](${origin}${PAGES.pricing.path}) — Current plans, GPU rates and audio rates.

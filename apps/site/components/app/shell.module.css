@@ -1,26 +1,27 @@
 /*
- * The app's look, for the pages in components/app/shell.tsx: a soft grey desk, one white sheet, Geist, and the logo's
- * orange with ink on it. Its colors are named here, and the other files in this folder use them.
+ * The site's look, for the pages in components/app/shell.tsx: one cream page under a bar with the menus, thin borders, soft
+ * cards, Geist, and the logo's orange with ink on it. Its colors are named here, and the other files in this folder use them.
  */
 .app {
-  --desk: #f2f1ee;
-  --sheet: #ffffff;
-  --well: #f7f6f4;
-  --edge: rgba(11, 11, 11, 0.1);
-  --soft: #65635e;
+  /* The page, what stands on it (cards, fields, windows), and what's pressed into it (tracks, tiles). */
+  --page: #f4f1e9;
+  --sheet: #fdfbf6;
+  --well: #ece8de;
+  --edge: #dcd8ce;
+  --line: #e4e0d6;
+  --soft: #625f58;
   --orange: #f0a14a;
   --orange-light: #f5b368;
-  --orange-deep: #a8480a;
-  --orange-wash: #fdf1e2;
+  --orange-deep: #984008;
+  --orange-wash: #f9e5cb;
   --sale: #b3202c;
-  --round: 18px;
-  /* Both sides of the sheet together, and the space above each part. */
-  --gutter: 40px;
-  --between: clamp(64px, 8vw, 104px);
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  --round: 14px;
+  --bar: 64px;
+  /* Both sides of the page together, and the space above each part. */
+  --gutter: 64px;
+  --between: clamp(60px, 7vw, 92px);
   min-height: 100dvh;
-  background: var(--desk);
+  background: var(--page);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 15px;
@@ -31,89 +32,76 @@
 .app dialog:focus-visible { outline: none; }
 .app h1, .app h2, .app h3 { font-family: var(--sans); font-weight: 560; letter-spacing: -0.02em; line-height: 1.2; }
 
-/* The sidebar */
-.side {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  padding: 18px 10px 12px;
-}
+/* The bar: the logo, the menus, the search and the ways in. It stays as the page scrolls. */
+.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; height: var(--bar); padding: 0 32px; border-bottom: 1px solid var(--line); background: var(--page); }
+.brand { display: inline-flex; flex: none; align-items: center; gap: 9px; font-size: 20px; font-weight: 660; letter-spacing: -0.045em; line-height: 1; text-decoration: none; }
+.nav { display: flex; align-items: center; gap: 2px; margin: 0 20px 0 24px; }
+.nav > a, .drop > summary { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border-radius: 999px; color: var(--soft); font-size: 14.5px; font-weight: 480; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.nav > a:hover, .drop > summary:hover, .drop[open] > summary { background: rgba(11, 11, 11, 0.05); color: var(--ink); }
+.nav > a[aria-current], .drop > summary[data-current] { color: var(--ink); font-weight: 560; }
+.top summary { list-style: none; }
+.top summary::-webkit-details-marker { display: none; }
+.top details { position: relative; }
+.drop > summary svg { opacity: 0.7; transition: transform 140ms ease; }
+.drop[open] > summary svg { transform: rotate(180deg); }
 
-.brand { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 21px; font-weight: 680; letter-spacing: -0.045em; line-height: 1; text-decoration: none; }
-.sections { display: grid; gap: 2px; margin-top: 26px; }
-.sections a, .ways a { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 9px; border-radius: 10px; font-size: 14.5px; font-weight: 480; text-decoration: none; }
-.sections a:hover, .signin:hover { background: rgba(11, 11, 11, 0.05); }
-.sections a[aria-current] { background: rgba(11, 11, 11, 0.085); font-weight: 560; }
-.tile { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; background: var(--ink); color: #fff; }
-.tile[data-tile="gpu"] { background: var(--orange); color: var(--ink); }
-.ways { display: grid; gap: 6px; margin-top: auto; }
-.pricing { background: rgba(179, 32, 44, 0.07); }
-.pricing:hover { background: rgba(179, 32, 44, 0.12); }
-.pricing svg { color: var(--sale); }
-.ways .start { justify-content: flex-start; background: var(--orange); font-weight: 560; }
-.ways .start:hover { background: var(--orange-light); }
+/* What opens under the bar */
+.menu, .sheet { position: absolute; z-index: 11; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(52, 44, 28, 0.13); }
+.menu { top: calc(100% + 9px); left: 0; display: grid; gap: 2px; width: 312px; padding: 7px; }
+.menu a { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; text-decoration: none; }
+.menu a:hover { background: var(--well); }
+.menu b { font-size: 14.5px; font-weight: 540; line-height: 1.35; }
+.menu span { color: var(--soft); font-size: 13px; line-height: 1.4; }
 
-/* The sheet */
-.main {
-  min-width: 0;
-  margin: 8px 8px 8px 0;
-  overflow-x: clip;
-  border: 1px solid var(--edge);
-  border-radius: var(--round);
-  background: var(--sheet);
-  outline: none;
-}
+.search { position: relative; flex: 0 1 236px; min-width: 132px; margin-left: auto; }
+.search input { width: 100%; height: 40px; padding: 0 42px 0 17px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 14px/1 var(--sans); text-overflow: ellipsis; appearance: none; }
+.search input::placeholder { color: #77736a; opacity: 1; }
+.search input:hover { border-color: #c9c4b8; }
+.search input::-webkit-search-cancel-button { appearance: none; }
+.search button { position: absolute; top: 3px; right: 4px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; }
+.search button:hover { color: var(--ink); }
 
-/* Without the sidebar, one bar and the page. */
-.plain { display: block; background: var(--sheet); }
-.plain .main { margin: 0; border: 0; border-radius: 0; }
-.bar { display: flex; align-items: center; justify-content: space-between; width: min(100% - 32px, 1160px); height: 76px; margin-inline: auto; }
-.bar > div { display: flex; align-items: center; gap: 18px; font-size: 15px; }
-.bar .brand { padding: 0; }
-.quiet { text-decoration: none; }
-.quiet:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ways { display: flex; flex: none; align-items: center; gap: 6px; margin-left: 12px; }
+.search:first-child, .brand + .ways { margin-left: auto; }
+.signin { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; font-size: 14.5px; font-weight: 480; text-decoration: none; }
+.signin:hover { background: rgba(11, 11, 11, 0.05); }
+.start { display: flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--orange); font-size: 14.5px; font-weight: 560; text-decoration: none; white-space: nowrap; }
+.start:hover { background: var(--orange-light); }
+.phone { display: none; }
+.phone > summary { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--edge); border-radius: 50%; background: var(--sheet); cursor: pointer; }
 
-.plain .part, .plain .footer { width: min(100% - 32px, 1160px); }
+.main { min-width: 0; overflow-x: clip; outline: none; }
 
 /* What pages are built from */
-.part { width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: var(--between); }
-.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 32px; margin-bottom: 24px; }
-.head h2 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -0.035em; text-wrap: balance; }
-.head p { max-width: 60ch; margin-top: 8px; color: var(--soft); font-size: 16px; text-wrap: pretty; }
+.part { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: var(--between); }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-bottom: 20px; }
+.head h2 { font-size: clamp(23px, 2.3vw, 28px); font-weight: 600; letter-spacing: -0.035em; text-wrap: balance; }
+.head p { max-width: 74ch; margin-top: 6px; color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
 
-/* A signed-in person's pages: everything down the middle, choices (tabs and filters) included. */
-.inside { --between: clamp(56px, 7vw, 88px); }
-.inside .head { justify-content: center; text-align: center; }
-.inside .part > [role="tablist"] { margin-inline: auto; }
-.inside .part > [role="group"] { justify-content: safe center; }
-/* Billing has a plain title instead of a hero, so its parts are smaller and closer. */
-.inside .title ~ .part { --between: 60px; }
-.inside .title ~ .part h2 { font-size: 25px; letter-spacing: -0.03em; }
-.title { width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: clamp(28px, 4.2vw, 52px); text-align: center; }
-.title h1 { font-size: clamp(29px, 3.4vw, 38px); font-weight: 540; letter-spacing: -0.045em; text-wrap: balance; }
-.title p { margin-top: 8px; color: var(--soft); font-size: 16.5px; text-wrap: pretty; }
+/* A signed-in person's pages */
+.inside { --between: clamp(48px, 5vw, 68px); }
+.title { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 34px; }
+.title h1 { font-size: 27px; font-weight: 580; letter-spacing: -0.035em; }
+.title p { margin-top: 6px; color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
 
 .message { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 13px 15px; border-radius: 12px; background: var(--orange-wash); font-size: 14.5px; line-height: 1.5; text-align: left; }
 .message svg { margin-top: 2px; color: var(--orange-deep); }
-.message[data-tone="bad"] { background: #fbeaea; }
+.message[data-tone="bad"] { background: #f8dedd; }
 .message[data-tone="bad"] svg { color: var(--sale); }
 .message a { font-weight: 540; text-underline-offset: 3px; }
 
-.button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 18px; border: 1px solid rgba(11, 11, 11, 0.2); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 520 15px/1 var(--sans); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
-.button:hover { border-color: rgba(11, 11, 11, 0.4); background: var(--well); }
-.primary { border-color: #d98426; background: var(--orange); }
-.primary:hover { border-color: #c27016; background: var(--orange-light); }
+.button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 18px; border: 1px solid #cdc8bb; border-radius: 999px; background: var(--sheet); color: var(--ink); font: 520 15px/1 var(--sans); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+.button:hover { border-color: #aaa496; background: #fff; }
+.primary { border-color: transparent; background: var(--orange); }
+.primary:hover { border-color: transparent; background: var(--orange-light); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .cards[data-columns="3"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
-.cards li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 20px; border-radius: 16px; background: var(--well); }
+.cards li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 20px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--sheet); }
 .cards h3 { font-size: 16.5px; }
 .cards p { color: var(--soft); text-wrap: pretty; }
 .cards .figure { margin-bottom: 4px; color: var(--ink); font-size: 34px; font-weight: 540; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-.cards code { margin-top: auto; padding: 9px 11px; border-radius: 9px; background: #e9e7e2; font: 12.5px/1.45 var(--mono); }
+.cards code { margin-top: auto; padding: 9px 11px; border-radius: 9px; background: var(--well); font: 12.5px/1.45 var(--mono); }
 .cards code span { display: inline-block; white-space: pre; }
 
 .questions { border-top: 1px solid var(--edge); }
@@ -125,7 +113,7 @@
 .questions h3 { font-size: 16.5px; }
 .questions details > p { max-width: 74ch; margin: -4px 0 20px 2px; color: var(--soft); font-size: 15.5px; }
 
-.footer { width: min(100% - var(--gutter), 1080px); margin: calc(var(--between) + 12px) auto 0; padding: 34px 0 30px; border-top: 1px solid var(--edge); font-size: 14px; }
+.footer { width: min(100% - var(--gutter), 1160px); margin: calc(var(--between) + 12px) auto 0; padding: 34px 0 30px; border-top: 1px solid var(--edge); font-size: 14px; }
 .links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 20px; }
 .links nav { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; }
 .links p { margin-bottom: 2px; font-weight: 560; }
@@ -137,31 +125,25 @@
 .short a { color: inherit; text-decoration: none; }
 .short a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-/* On a phone, the sidebar is a bar across the top, and its rows are two lines of it. */
-@media (max-width: 860px) {
-  .app { --gutter: 32px; display: flex; flex-direction: column; }
-  .side { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; height: auto; padding: 10px 12px 8px; background: var(--desk); }
-  .plain .main, .main { flex: 1 0 auto; margin: 0; border: 0; border-radius: var(--round) var(--round) 0 0; }
-  .brand { grid-area: 1 / 1; justify-self: start; }
-  .sections { grid-area: 2 / 1; display: flex; margin: 0; }
-  .sections a { padding: 0 11px 0 6px; }
-  .ways { display: contents; }
-  .ways a { font-size: 14px; }
-  .ways .start { grid-area: 1 / 3; padding: 0 14px; }
-  .ways .start svg, .signin svg { display: none; }
-  .ways .pricing { grid-area: 2 / 2 / auto / span 2; justify-self: end; padding: 0 9px; }
-  .ways .signin { grid-area: 1 / 2; }
-  /* Signed in: the account's foot (dashboard.module.css) fills both lines, which break after its sign-out button. */
-  .inside .side { display: flex; flex-flow: row wrap; }
-  .inside .side::after { content: ""; order: 2; flex-basis: 100%; }
-  .inside .brand { margin-right: auto; }
-  .inside .sections { order: 3; }
-  .bar form > span { display: none; }
+/* On a narrower screen the menus are behind one button, and the search is over the library itself (library.module.css). */
+@media (max-width: 1180px) { .nav { margin-inline: 14px 12px; } .nav > a, .drop > summary { padding: 0 9px; } }
+@media (max-width: 1020px) {
+  .app { --gutter: 40px; }
+  .top { padding: 0 20px; }
+  .nav, .search { display: none; }
+  .ways { margin-left: auto; }
+  .phone { display: block; }
+  .top .phone { position: static; }
+  .sheet { inset: calc(var(--bar) - 1px) 0 auto; display: grid; gap: 2px; max-height: calc(100dvh - var(--bar)); padding: 14px 12px 20px; overflow-y: auto; border-width: 1px 0; border-radius: 0 0 20px 20px; }
+  .sheet a { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 10px; font-size: 16px; font-weight: 500; text-decoration: none; }
+  .sheet a:hover, .sheet a[aria-current] { background: var(--well); }
+  .sheet p { padding: 12px 10px 4px; color: var(--soft); font-size: 13px; font-weight: 540; }
+}
+@media (max-width: 720px) {
+  .app { --gutter: 32px; --bar: 58px; }
+  .top { padding: 0 16px; }
+  .signin { display: none; }
   .head { display: grid; justify-items: start; }
-  .inside .head { justify-items: center; }
   .links { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
   .cards li { padding: 18px; }
 }
-
-@media (max-width: 380px) { .ways .pricing svg, .inside .tile { display: none; } .inside .sections a { padding: 0 10px; } }
-@media (max-width: 350px) { .ways .signin, .ways .pricing span { display: none; } }

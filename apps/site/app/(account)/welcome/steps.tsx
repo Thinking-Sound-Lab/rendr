@@ -11,7 +11,7 @@ export function Steps({ at, of }: { at: number; of: number }) {
   );
 }
 
-/** The way out of onboarding: signing out, as the dashboard's sidebar does. */
+/** The way out of onboarding: signing out, as the dashboard's account menu does. */
 export function SignOut({ email }: { email: string }) {
   return (
     <form action={signOut} className={css.signout}>

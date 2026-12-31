@@ -58,9 +58,9 @@ export default async function Page({ params }: Props) {
   ]);
   const more = <Part id="more" title="More from the blog" action={<ButtonLink href={PAGES.blog.path}>All posts</ButtonLink>}><PostGrid posts={others} /></Part>;
   // A guide has its own way on at its end.
-  if (post.guide) return <AppShell jsonLd={data}><Guide post={post} guide={post.guide} above={<Breadcrumbs trail={trail} />} />{more}</AppShell>;
+  if (post.guide) return <AppShell current="learn" jsonLd={data}><Guide post={post} guide={post.guide} above={<Breadcrumbs trail={trail} />} />{more}</AppShell>;
   return (
-    <AppShell jsonLd={data}>
+    <AppShell current="learn" jsonLd={data}>
       <article className={css.page}>
         <header>
           <Breadcrumbs trail={trail} />

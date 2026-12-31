@@ -1,25 +1,25 @@
 /* A page about choosing a plan: /pricing and onboarding's paywall. */
-.page { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 34px; }
-.page h1 { font-size: clamp(30px, 3.6vw, 42px); font-weight: 540; letter-spacing: -0.045em; text-wrap: balance; }
-.lede { max-width: 72ch; margin: 8px 0 28px; color: var(--soft); font-size: 17px; text-wrap: pretty; }
+.page { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 32px; }
+.page h1 { font-size: clamp(28px, 3.2vw, 38px); font-weight: 600; letter-spacing: -0.045em; text-wrap: balance; }
+.lede { max-width: 76ch; margin: 8px 0 24px; color: var(--soft); font-size: 16px; text-wrap: pretty; }
 .page > small { display: block; max-width: 92ch; margin-top: 18px; color: var(--soft); font-size: 14px; }
 
 /* Each card's three parts share their rows with the cards beside it, so they line up however tall one gets. */
 .plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 14px; }
 .plans[data-cards="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .plan { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; min-width: 0; scroll-margin-top: 20px; }
-.card { position: relative; display: flex; flex-direction: column; min-height: 232px; padding: 20px 18px 16px; border: 1px solid transparent; border-radius: 22px; }
-.card[data-plan="creator"] { border-color: var(--edge); background: var(--well); }
+.card { position: relative; display: flex; flex-direction: column; min-height: 232px; padding: 20px 18px 16px; border: 1px solid transparent; border-radius: 18px; }
+.card[data-plan="creator"] { border-color: var(--edge); background: var(--sheet); }
 .card[data-plan="pro"] { background: var(--orange); }
-.card[data-plan="studio"] { background: #171513; color: #fff; }
-.card[data-plan="skill"] { border: 1.5px dashed rgba(11, 11, 11, 0.28); }
+.card[data-plan="studio"] { background: #121514; color: #fff; }
+.card[data-plan="skill"] { border: 1.5px dashed #b5af9f; }
 /* On the paywall, someone who came to buy the skill finds it first. */
 .plan:first-child .card[data-plan="skill"] { border: 2px solid var(--ink); }
 .name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .name h3 { font-size: 27px; font-weight: 520; letter-spacing: -0.045em; white-space: nowrap; }
 .card[data-plan="skill"] h3 { font-size: 21.5px; line-height: 32px; }
 .name span { padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.5); font-size: 12px; font-weight: 560; line-height: 1.3; white-space: nowrap; }
-.card[data-plan="creator"] .name span { background: #fff; }
+.card[data-plan="creator"] .name span { background: var(--well); }
 .card[data-plan="studio"] .name span { background: rgba(255, 255, 255, 0.18); }
 .for { margin-top: 4px; color: var(--soft); font-size: 14.5px; }
 .card[data-plan="pro"] .for { color: #4c2805; }
@@ -29,7 +29,7 @@
 /* On Billing an upgrade asks to agree to its price, which makes its card taller: the prices stay level. */
 .plans[data-cards="3"] .price { margin-top: 0; }
 .plans[data-cards="3"] .price + * { margin-top: auto; }
-.choose { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff; color: var(--ink); font: 540 15px/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: background 120ms ease; }
+.choose { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font: 560 15px/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: background 120ms ease; }
 .choose:hover { background: #f3f0ea; }
 .card[data-plan="creator"] .choose, .card[data-plan="skill"] .choose { background: var(--ink); color: #fff; }
 .card[data-plan="creator"] .choose:hover, .card[data-plan="skill"] .choose:hover { background: #33302c; }
@@ -49,7 +49,7 @@
 .gives a { text-underline-offset: 3px; }
 
 .gpus { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.gpus li { padding: 18px 18px 16px; border-radius: 16px; background: var(--well); font-size: 14.5px; }
+.gpus li { padding: 18px 18px 16px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--sheet); font-size: 14.5px; }
 /* The cards are filmed on white, which multiplying makes the tile's own color. */
 .picture { margin: -6px -14px 8px; }
 .picture video { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }

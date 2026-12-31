@@ -13,6 +13,11 @@ export function skillPrompt(idea: string): string {
   return `Use the rendr-3d-animation skill. ${idea}`;
 }
 
+/** The same for the stickman skill. */
+export function stickmanPrompt(idea: string): string {
+  return `Use the stickman skill. ${idea}`;
+}
+
 export const previewPrompt = "Use Rendr to estimate the cost of one preview frame from my Blender project. If you need local access to my .blend file, walk me through setup first. Ask before spending credits.";
 
 /** What the dashboard asks people to paste into their agent. It holds no secret: it's the same for everyone. */

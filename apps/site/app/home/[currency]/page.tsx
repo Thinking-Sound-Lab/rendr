@@ -1,11 +1,8 @@
 import { PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
 import type { Metadata } from "next";
 
-import { Examples } from "../../../components/app/examples";
-import { FilmGrid } from "../../../components/app/film-grid";
-import { FILMS } from "../../../components/app/films.ts";
+import { Library } from "../../../components/app/library";
 import { McpHero } from "../../../components/app/mcp";
-import { OfferPopup } from "../../../components/app/offer";
 import { PricesInShort } from "../../../components/app/plan-cards";
 import { AppShell, ButtonLink, Part, Questions } from "../../../components/app/shell";
 import { BLENDER, IDLE_MINUTES, MAX_HOURS } from "../../../components/facts.ts";
@@ -14,8 +11,9 @@ import { PAGE_CURRENCIES, pageCurrency } from "../../../lib/currency.ts";
 import { PAGES } from "../../../lib/pages.ts";
 import { faqNode, fromPrice, jsonLd, pageMetadata, serviceNode } from "../../../lib/seo.ts";
 import { siteOrigin } from "../../../lib/site.ts";
+import { SKILL_PRICE } from "../../../lib/skill-price.ts";
 
-const TITLE = "Make 3D Videos in Claude, ChatGPT & Cursor | Rendr";
+const TITLE = "Agent Skills for 3D Videos in Claude and ChatGPT | Rendr";
 
 /** Built once per currency, served at "/" by `middleware.ts`: rupees to visitors in India, dollars to everyone else. */
 export const dynamicParams = false;
@@ -26,7 +24,7 @@ export function generateStaticParams() {
 type Props = { params: Promise<{ currency: string }> };
 
 function description(currency: Currency): string {
-  return `Connect Rendr to Claude, ChatGPT or Cursor, and ask for a narrated 3D video for your faceless YouTube channel. Plans start at ${fromPrice(currency)}/month.`;
+  return `Skills that teach Claude, ChatGPT and Cursor to make finished 3D videos. Every plan has them all, with voiceover, music and cloud GPUs. From ${fromPrice(currency)}/month.`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -41,6 +39,8 @@ const list = new Intl.ListFormat("en", { type: "conjunction" });
 function questions(currency: Currency) {
   const shorts = list.format(PLAN_IDS.map(id => `${PRICES[currency][id].credits / 100} on ${PLANS[id].name}`));
   return [
+    { q: "What is an agent skill?", a: "A folder of instructions, craft guides and tested tools that your AI agent reads before it starts. A Rendr skill takes it through a film the way a small studio works, from the script to the final edit, and has it show you each step." },
+    { q: "Which skills do I get?", a: `Every plan includes all of them, with their updates and any new ones we add. The two animation skills are also sold together for ${SKILL_PRICE} once, to use on your own computer. Video editing skills are next, and there’s no date for them yet.` },
     { q: "Do I need to know Blender or animation?", a: "No. You describe the video in plain language, and your agent builds it in Blender in the cloud. There’s nothing to install on your computer." },
     { q: "Which agents can I use?", a: "Claude, ChatGPT and Cursor, which is now called Grok Build. ChatGPT works on Business, Enterprise and Edu plans, which allow custom MCP servers. You bring your own account with the agent." },
     { q: "Can I run a faceless YouTube channel with Rendr?", a: "Yes, in 3D. Your agent writes, animates and narrates each video, so you never have to be on camera. You choose the topics, approve the work and upload the finished MP4 yourself." },
@@ -58,24 +58,20 @@ export default async function Page({ params }: Props) {
   const origin = await siteOrigin();
   const asked = questions(currency);
   return (
-    <AppShell current="mcp" jsonLd={jsonLd(origin, [
-      serviceNode(origin, { name: "Rendr for 3D videos with AI agents", type: "AI 3D video production", description: description(currency), path: "/", offers: true }),
+    <AppShell current="skills" jsonLd={jsonLd(origin, [
+      serviceNode(origin, { name: "Rendr, agent skills for 3D videos", type: "AI agent skills for 3D video production", description: description(currency), path: "/", offers: true }),
       faqNode(asked),
     ])}>
-      <McpHero url={`${origin}/mcp`}>
+      <Library title="Agent Skills for 3D Video" lede="Skills that teach Claude, ChatGPT and Cursor to make finished 3D films. Open a film to watch it and copy its prompt." />
+      <McpHero url={`${origin}/mcp`} below>
         Give your agent a topic for your faceless YouTube channel. It writes the script, animates every scene in Blender
         and adds a narrator. You approve each step.
       </McpHero>
-      <Examples />
-      <Part id="films" title="3D videos made with Rendr" lede="Every one is a Blender scene rendered on Rendr’s GPUs. Open one to watch it with sound, and copy a prompt for your own.">
-        <FilmGrid films={FILMS} filter />
-      </Part>
       <Part id="pricing" title="What it costs" lede="A 30-second Short with narration and music takes about 100 credits. The same credits pay for GPU time, by the second."
         action={<ButtonLink href={PAGES.pricing.path}>Compare plans</ButtonLink>}>
         <PricesInShort currency={currency} />
       </Part>
       <Questions questions={asked} />
-      <OfferPopup />
     </AppShell>
   );
 }

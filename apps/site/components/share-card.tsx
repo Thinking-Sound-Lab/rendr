@@ -11,7 +11,7 @@ const height = 542;
 const WIDE = Math.round((height * 16) / 9);
 
 /**
- * What a page shows when someone shares it: the site's white sheet, with its words beside one picture or two stills of
+ * What a page shows when someone shares it: a sheet of the site's, with its words beside one picture or two stills of
  * Shorts. The pictures are JPEGs in public/, which is all the renderer reads. A wide one is cropped to its middle, or to `side`.
  */
 export async function shareCard({ text, pictures, side = "center" }: { text: string; pictures: readonly string[]; side?: "center" | "left" }): Promise<ImageResponse> {
@@ -25,8 +25,8 @@ export async function shareCard({ text, pictures, side = "center" }: { text: str
   const mark = `data:image/svg+xml;base64,${Buffer.from(markFile({ size: 54 })).toString("base64")}`;
   return new ImageResponse(
     (
-      <div style={{ display: "flex", width: "100%", height: "100%", padding: 20, background: "#f2f1ee", color: "#0b0b0b", fontFamily: "Geist" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", width: "100%", padding: 24, border: "1px solid #dddbd6", borderRadius: 32, background: "#ffffff" }}>
+      <div style={{ display: "flex", width: "100%", height: "100%", padding: 20, background: "#f4f1e9", color: "#0b0b0b", fontFamily: "Geist" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", width: "100%", padding: 24, border: "1px solid #dcd8ce", borderRadius: 32, background: "#fdfbf6" }}>
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: images.length === 1 ? 560 : 496, padding: "16px 0 14px 22px" }}>
             <div style={{ display: "flex", alignItems: "center", fontSize: 44, letterSpacing: "-0.045em" }}><img src={mark} width={54} height={54} style={{ marginRight: 14 }} />rendr</div>
             <div style={{ display: "flex", fontSize: text.length > 44 ? 60 : 70, letterSpacing: "-0.045em", lineHeight: 1.06 }}>{text}</div>

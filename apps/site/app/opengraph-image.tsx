@@ -6,5 +6,5 @@ export const size = SHARE_SIZE;
 export const contentType = "image/png";
 
 export default function Image() {
-  return shareCard({ text: "Make 3D videos in Claude, ChatGPT and Cursor", pictures: [SHORTS[0].poster, SHORTS[1].poster] });
+  return shareCard({ text: "Agent skills for 3D video", pictures: [SHORTS[0].poster, SHORTS[1].poster] });
 }

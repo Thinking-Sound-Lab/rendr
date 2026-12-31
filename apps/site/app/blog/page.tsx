@@ -17,7 +17,7 @@ export default async function Page() {
   const [latest, ...rest] = posts;
   const trail = [PAGES.blog];
   return (
-    <AppShell jsonLd={jsonLd(origin, [
+    <AppShell current="learn" jsonLd={jsonLd(origin, [
       breadcrumbNode(origin, trail),
       {
         "@type": "Blog", "@id": `${origin}/blog#blog`, name: "Rendr blog", description: PAGES.blog.description, url: `${origin}/blog`,

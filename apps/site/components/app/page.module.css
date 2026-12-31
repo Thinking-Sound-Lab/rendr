@@ -7,32 +7,32 @@
 .crumbs a { text-decoration: none; }
 .crumbs a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-.head { display: grid; justify-items: center; width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: clamp(24px, 3.4vw, 40px); text-align: center; }
-.head ol { justify-content: center; }
-.head h1 { max-width: 17em; margin-top: clamp(26px, 3.6vw, 46px); font-size: clamp(33px, 4.2vw, 50px); font-weight: 540; letter-spacing: -0.05em; line-height: 1.12; text-wrap: balance; }
-.head > p { max-width: 62ch; margin-top: 16px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
-.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
+.head { display: grid; justify-items: start; width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 26px; }
+.head h1 { max-width: 22em; margin-top: 22px; font-size: clamp(30px, 3.4vw, 42px); font-weight: 600; letter-spacing: -0.045em; line-height: 1.12; text-wrap: balance; }
+.head > p { max-width: 68ch; margin-top: 12px; color: var(--soft); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.close .actions { justify-content: center; }
 .actions > :is(a, button) { min-height: 46px; }
 
-.visual { width: min(100% - var(--gutter), 1080px); margin-inline: auto; padding-top: clamp(34px, 4.4vw, 52px); }
-.visual > p { margin-top: 14px; color: var(--soft); font-size: 13.5px; text-align: center; }
+.visual { width: min(100% - var(--gutter), 1160px); margin-inline: auto; padding-top: 34px; }
+.visual > p { margin-top: 14px; color: var(--soft); font-size: 13.5px; }
 
 .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.features > li { position: relative; padding: 8px 8px 22px; border: 1px solid var(--edge); border-radius: 20px; }
-.features > li:has(h3 a):hover { border-color: rgba(11, 11, 11, 0.28); }
+.features > li { position: relative; padding: 8px 8px 22px; border: 1px solid var(--edge); border-radius: 18px; background: var(--sheet); }
+.features > li:has(h3 a):hover { border-color: #a9a395; }
 .features h3, .features > li > p { padding-inline: 14px; }
 .features h3 { margin: 18px 0 5px; font-size: 19px; letter-spacing: -0.025em; }
 .features h3 a { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
 /* The whole card is the link. */
 .features h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
 .features > li > p { max-width: 58ch; color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
-.art { display: grid; justify-items: center; align-items: start; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 13px; background: linear-gradient(#fef7ee, #fbe6cc); }
+.art { display: grid; justify-items: center; align-items: start; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 13px; background: linear-gradient(#fbeedd, #f7dcb9); }
 .wide { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tall { display: block; width: 37%; height: auto; margin-top: 7%; border-radius: 14px; box-shadow: 0 0 0 1px rgba(240, 161, 74, 0.55), 0 0 0 5px rgba(240, 161, 74, 0.15); }
 /* A few words in place of a picture */
-.art > p { align-self: center; width: min(100% - 40px, 380px); padding: 14px 18px; border-radius: 16px; background: #fff; font-size: 15.5px; line-height: 1.5; }
+.art > p { align-self: center; width: min(100% - 40px, 380px); padding: 14px 18px; border-radius: 16px; background: var(--sheet); font-size: 15.5px; line-height: 1.5; }
 .art > ul { display: grid; align-self: center; gap: 8px; width: min(100% - 40px, 300px); margin: 0; padding: 0; list-style: none; }
-.art > ul li { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border: 0; border-radius: 12px; background: #fff; font-size: 15px; font-weight: 520; line-height: 1.3; }
+.art > ul li { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border: 0; border-radius: 12px; background: var(--sheet); font-size: 15px; font-weight: 520; line-height: 1.3; }
 .art > ul svg { color: #2c7a4b; }
 
 .points { margin: 0; padding: 0; border-top: 1px solid var(--edge); list-style: none; counter-reset: point; }
@@ -42,33 +42,33 @@
 .points p { max-width: 70ch; color: var(--soft); font-size: 16px; text-wrap: pretty; }
 
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
-.paste { min-width: 0; border: 1px solid var(--edge); border-radius: 18px; }
+.paste { min-width: 0; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); }
 .paste > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--edge); }
 .paste h3 { font-size: 16.5px; }
 .paste pre { margin: 0; padding: 18px 20px 20px; overflow-wrap: anywhere; font: 13px/1.65 var(--mono); white-space: pre-wrap; }
 .paste > p { padding: 0 20px 18px; color: var(--soft); font-size: 14.5px; }
 
 .prompts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.prompts li { display: flex; flex-direction: column; align-items: flex-start; padding: 18px 18px 16px; border-radius: 16px; background: var(--well); }
+.prompts li { display: flex; flex-direction: column; align-items: flex-start; padding: 18px 18px 16px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--sheet); }
 .prompts h3 { color: var(--soft); font-size: 14px; font-weight: 500; letter-spacing: 0; }
 .prompts p { margin: 6px 0 18px; font-size: 16.5px; line-height: 1.5; text-wrap: pretty; }
-.copy { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-top: auto; padding: 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: inherit; font: 500 14px/1 var(--sans); cursor: pointer; }
+.copy { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin-top: auto; padding: 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: var(--sheet); color: inherit; font: 500 14px/1 var(--sans); cursor: pointer; }
 .copy:hover { border-color: rgba(11, 11, 11, 0.3); }
 
 /* Each agent's way to connect, on the MCP page */
 .agents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.agents > li { min-width: 0; padding: 20px; border: 1px solid var(--edge); border-radius: 18px; }
+.agents > li { min-width: 0; padding: 20px; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); }
 .agents h3 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
 .agents p { margin-top: 8px; color: var(--soft); text-wrap: pretty; }
 
-.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
-.more a { display: grid; align-content: start; gap: 3px; padding: 18px; border-radius: 16px; background: var(--well); text-decoration: none; }
-.more a:hover { background: #f0eeea; }
+.more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(200px, (100% - 24px) / 3)), 1fr)); gap: 12px; }
+.more a { display: grid; align-content: start; gap: 3px; padding: 18px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--sheet); text-decoration: none; }
+.more a:hover { border-color: #a9a395; }
 .more b { font-size: 16.5px; font-weight: 560; letter-spacing: -0.02em; line-height: 1.3; }
 .more span { color: var(--soft); }
 
-.close { display: grid; justify-items: center; width: min(100% - var(--gutter), 1080px); margin: var(--between) auto 0; padding: clamp(40px, 5vw, 60px) 24px clamp(44px, 5.4vw, 64px); border-radius: 26px; background: var(--orange-wash); text-align: center; }
-.close h2 { margin-top: 14px; font-size: clamp(28px, 3.4vw, 40px); font-weight: 540; letter-spacing: -0.045em; text-wrap: balance; }
+.close { display: grid; justify-items: center; width: min(100% - var(--gutter), 1160px); margin: var(--between) auto 0; padding: clamp(40px, 5vw, 60px) 24px clamp(44px, 5.4vw, 64px); border-radius: 20px; background: var(--orange-wash); text-align: center; }
+.close h2 { margin-top: 14px; font-size: clamp(26px, 3vw, 36px); font-weight: 600; letter-spacing: -0.045em; text-wrap: balance; }
 .close > p { max-width: 54ch; margin-top: 10px; color: #5d574e; font-size: 17px; text-wrap: pretty; }
 
 @media (max-width: 1000px) { .prompts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

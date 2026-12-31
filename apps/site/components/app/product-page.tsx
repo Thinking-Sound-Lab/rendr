@@ -8,12 +8,15 @@ import { Close, MorePages, PageHead, Visual } from "./page";
 import { PostGrid } from "./posts";
 import { AppShell, ButtonLink, Part, Questions } from "./shell";
 
+/** The header's menu each page is in. */
+const MENU = { product: "learn", faceless: "faceless", mcp: "learn", skill: "skills", stickman: "skills" } as const;
+
 /**
  * A page about one thing rendr does: its title and picture, its parts, its own questions, the posts that belong to it,
  * and links to the others.
  */
 export async function ProductPage({ page: key, title, lede, actions, visual, note, service, nodes, questions, close, children }: {
-  page: Extract<PageKey, "product" | "faceless" | "mcp" | "skill">;
+  page: Extract<PageKey, "product" | "faceless" | "mcp" | "skill" | "stickman">;
   title: string;
   lede: string;
   actions: ReactNode;
@@ -29,11 +32,11 @@ export async function ProductPage({ page: key, title, lede, actions, visual, not
 }) {
   const page = PAGES[key];
   const origin = await siteOrigin();
-  const trail = page === PAGES.product ? [page] : [PAGES.product, page];
+  const trail = page === PAGES.product || MENU[key] === "skills" ? [page] : [PAGES.product, page];
   // This page's own posts first.
   const posts = allPosts().sort((a, b) => Number(b.related === page.path) - Number(a.related === page.path)).slice(0, 3);
   return (
-    <AppShell jsonLd={jsonLd(origin, [
+    <AppShell current={MENU[key]} jsonLd={jsonLd(origin, [
       breadcrumbNode(origin, trail),
       serviceNode(origin, { name: service, type: page.name, description: page.description, path: page.path }),
       ...(nodes?.(origin) ?? []),

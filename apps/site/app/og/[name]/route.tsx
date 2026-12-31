@@ -20,6 +20,7 @@ const PICTURES: Record<PageKey, readonly string[]> = {
   faceless: [coin.poster, mirror.poster],
   mcp: ["/blog/blender-mcp.jpg"],
   skill: ["/blog/faceless-channel.jpg"],
+  stickman: ["/renders/stickman.jpg", "/renders/stickman-crowd.jpg"],
   pricing: [CARDS],
   blog: ["/blog/faster-renders.jpg"],
 };

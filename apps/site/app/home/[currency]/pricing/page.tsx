@@ -1,7 +1,6 @@
 import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
 import type { Metadata } from "next";
 
-import { OfferBanner } from "../../../../components/app/offer";
 import { GpuRates, PlanCards, Table } from "../../../../components/app/plan-cards";
 import { AppShell, ButtonLink, Cards, Part, Questions } from "../../../../components/app/shell";
 import { IDLE_MINUTES, MAX_HOURS } from "../../../../components/facts.ts";
@@ -58,11 +57,10 @@ export default async function Page({ params }: { params: Promise<{ currency: str
   const currency = pageCurrency((await params).currency);
   const origin = await siteOrigin();
   return (
-    <AppShell sidebar={false} jsonLd={jsonLd(origin, [
+    <AppShell current="pricing" jsonLd={jsonLd(origin, [
       serviceNode(origin, { name: "Rendr monthly plans", type: "3D video production and cloud GPU rendering", description: PAGES.pricing.description, path: PAGES.pricing.path, offers: true }),
       faqNode(questions),
     ])}>
-      <OfferBanner />
       <section className={css.page} aria-labelledby="page-title">
         <h1 id="page-title">Pick a plan for your 3D videos</h1>
         <p className={css.lede}>One set of credits pays for rendering, narration, music and sound effects. Cancel anytime.</p>

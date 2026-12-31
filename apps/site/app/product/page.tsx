@@ -50,10 +50,10 @@ export default function Page() {
       visual={<>
         <h2 className="visually-hidden">What Rendr does</h2>
         <Features items={[
+          { title: PAGES.skill.name, href: PAGES.skill.path, art: <Shot name="coin-test" alt="A coin rolling through a vending machine, from The Coin Test" />, text: "No plan? Teach your agent to make 3D videos with the Blender on your own computer." },
           { title: PAGES.faceless.name, href: PAGES.faceless.path, art: <Shot name="daily-pizza" alt="A man at a red door with a stack of pizza boxes, from The Daily Pizza" />, text: "From a topic to a finished 3D video with narration, music and captions." },
           { title: PAGES.rendering.name, href: PAGES.rendering.path, art: <Shot name="canyon" alt="A canyon megastructure rendered in Blender" />, text: "Send a .blend file, see the estimate, and get frames or a video back." },
           { title: PAGES.mcp.name, href: PAGES.mcp.path, art: <Shot name="train" alt="A train platform at sunset rendered in Blender" />, text: "One URL gives your agent a Blender workspace it can build in from anywhere." },
-          { title: PAGES.skill.name, href: PAGES.skill.path, art: <Shot name="coin-test" alt="A coin rolling through a vending machine, from The Coin Test" />, text: "No plan? Teach your agent to make 3D videos with the Blender on your own computer." },
         ]} />
       </>}>
       <Part id="workflow" title="From a topic to a finished video" lede="Your agent works through the same departments a small studio would, in order, and stops for your notes.">

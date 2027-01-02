@@ -1,6 +1,6 @@
 ---
 name: stickman
-description: Make a Short in the Stickman format - a 40-75 s "strange act, hidden reason" story told fast by one narrator, with flat ink-outlined people living inside a lit 3D world, one camera that never stands still, and one-word captions. Drawn with three.js in the browser that is already on the user's computer, free and without Blender. Holds the format measured on the biggest Shorts of its kind and 35 scripts (idea test, script, faces and acting, camera, light and colour, voice, music, effects, captions) plus tested tools - a script checker, a scene timer, a kit of people, 22 moves, props, places, weather and moods, a renderer, a sound maker and a video checker. The voice comes from the user or from Rendr, price first. Use when the user types /stickman, asks for a stickman Short, a stick-figure story in a 3D world, a "why X did Y" story with a mocked hero, or our version of one of that channel's Shorts.
+description: Make a Short in the Stickman format - a 40-75 s "strange act, hidden reason" story told fast by one narrator, with flat ink-outlined people living inside a lit 3D world, one camera that never stands still, and one-word captions. Drawn with three.js in the browser that is already on the user's computer, free and without Blender. Holds the format measured on the biggest Shorts of its kind and 35 scripts (idea test, script, faces and acting, camera, light and colour, voice, music, effects, captions) plus tested tools - a script checker, a scene timer, a kit of people, 24 moves, props, places, weather and moods, a director's desk where the user drags people and cameras and comments on the picture, a renderer, a sound maker and a video checker. The voice comes from the user or from Rendr, price first. Use when the user types /stickman, asks for a stickman Short, a stick-figure story in a 3D world, a "why X did Y" story with a mocked hero, or our version of one of that channel's Shorts.
 ---
 
 # Stickman format
@@ -12,6 +12,7 @@ Read before the step that needs it:
 - `references/script.md` before proposing ideas or writing
 - `references/look.md` before designing people, scenes, light or camera
 - `references/kit.md` before writing `people.js` or `film.js`
+- `references/desk.md` before writing `film.js`, and before the user directs the film
 - `references/sound.md` before voice, music or mix
 - `references/teardown.md` for how the five biggest stage each beat (37.6M, 36.4M, 19.9M, 18.4M, 17.0M)
 - `references/own-computer.md` to check the computer, and when the user records the voice or brings the music
@@ -51,12 +52,12 @@ Do them in order. The user decides at the marked points; everything else runs wi
 3. **Cast.** Write `people.js` with the kit: the hero, the authority, the crowd, each with one loud costume idea. `python3 SKILL/scripts/film.py sheet people.js lineup`, then `faces` and `moves --who hero`. Everybody is the same height; the black outlines in the line-up must tell who is who. *User approves the sheet.*
 4. **Voice** (on Rendr, unless they record it)**.** `python3 SKILL/scripts/rendr_audio.py voice spoken.txt OUT` prints the price; *user says yes*, add `--pay` (sound.md, "Voice"). It leaves voice.wav and words.json. *User approves the reading.* Then:
    `python3 SKILL/scripts/scenes.py words.json plan.txt --script script.txt --out scenes.json`
-   `plan.txt` has one scene per line: `id | first words | place | what we see + the gag`. Aim for 10-18 joins a minute, median scene 3-4.7 s.
+   `plan.txt` has one scene per line: `id | first words | place | what we see + the gag`. Aim for 10-18 joins a minute, median scene 3-4.7 s. Each scene becomes a shot of `film.js`; neighbours in the same place become one.
 5. **Colour story.** One line per scene: mood / key colour / opposite, and why it changes.
-6. **The first act.** Write `film.js` for the first two or three scenes only; the others stay grey until they exist. Copy the structure of `example/film.js`. Every time in it comes from a word: `at('mud')`. Look at stills first: `film.py look film.js --scene hook`, then the joins: `film.py look film.js --joins`, then `film.py draft film.js`. *User watches the first act and corrects it.* What they say here holds for the whole film; write it down.
-7. **The other acts.** One at a time, the same way: stills, joins, draft. Read the main action of every scene frame by frame (`film.py look film.js 12.0 12.03 12.07 ...`).
+6. **The first act.** Write `film.js` as a list of shots (desk.md), for the first two or three scenes only, with `end` where the last of them is over. Copy the structure of `example/film.js`. Every time in it comes from a word: `at('mud')`. Look at stills first: `film.py look film.js --scene hook`, then the joins: `film.py look film.js --joins`, then `film.py draft film.js`. Go through look.md, "What a director sends back", before anybody sees it. Then open the desk: `python3 SKILL/scripts/desk.py open .` in the background. *User watches the first act there, changes it by hand and comments.* What they say here holds for the whole film; write it down.
+7. **The other acts.** One at a time, the same way: stills, joins, draft, desk. After each round `desk.py notes . --open`, do everything in it, `desk.py answer` each comment. Read the main action of every scene frame by frame (`film.py look film.js 12.0 12.03 12.07 ...`).
 8. **Sound.** Write `sound.json` (sound.md): voice, tune, air, effects on the frame where things happen. For a score from Rendr: `rendr_audio.py music score.txt OUT --scenes scenes.json --words words.fixed.json`, *yes to the price first*. Put it on the draft:
-   `python3 SKILL/scripts/sound.py mix sound.json --film build/draft.mp4 --out draft.mp4`. *User approves the draft with sound.*
+   `python3 SKILL/scripts/sound.py mix sound.json --film build/draft.mp4 --out draft.mp4`. *User approves the draft with sound, and says that the film is finished.* Never start step 10 before that: a full render in the middle of corrections is thrown away.
 9. **Full-size stills.** `film.py look film.js 3.2 --full` for every place where a body meets a prop, a seat, a page or another person. Half-size drafts hide legs through carts and floating hands. Fix, then render.
 10. **Render.** `python3 SKILL/scripts/film.py render film.js`, in the background or in pieces of `--seconds 500`: run the same command again and it goes on. After a fix, `--scene id` or `--from 51 --to 53.5` draws only that part again.
 11. **Join and check.** `sound.py mix sound.json --film build/film-silent.mp4 --out final.mp4`, then `python3 SKILL/scripts/check_video.py final.mp4 --words words.fixed.json --scenes scenes.json`, then read the list below against real frames.
@@ -72,7 +73,9 @@ Do them in order. The user decides at the marked points; everything else runs wi
 - [ ] Everybody who is thrown at, shouted at, laughed at or carried reacts with face, body and hands
 - [ ] Heads: 22-36 % of the width when acting; no face cut off or behind the captions unless passing through
 - [ ] In every shot of a group each head has its own body: nobody inside his neighbour, no helmet growing out of another one's hat
-- [ ] Hands hold what they carry; feet touch the ground; nothing pops in
+- [ ] Hands hold what they carry, for the whole shot; feet touch the ground; nothing pops in
+- [ ] Everything thrown, mopped, painted or shut has an effect in the picture
+- [ ] `desk.py notes . --open` has nothing left
 - [ ] Mouths move only on that person's quoted lines
 - [ ] No pose jumps from one frame to the next, except faces, which do
 - [ ] What the story is about can be recognised without sound: mud reads as mud, gold as gold
@@ -82,7 +85,7 @@ Do them in order. The user decides at the marked points; everything else runs wi
 - [ ] `sound.py` prints no warning, effects at least 8.5 dB under the words, film at -14 LUFS, no black or frozen frames
 
 ## Tools
-`scripts/`, `kit/` and `references/` are in this skill's folder; keep every output in the user's project and change nothing here. `film.py` needs only Python 3.9, a browser and FFmpeg. The other tools need a few packages. Ask before installing them, then run the tools with that Python from the project folder:
+`scripts/`, `kit/` and `references/` are in this skill's folder; keep every output in the user's project and change nothing here. `film.py` and `desk.py` need only Python 3.9, a browser and FFmpeg. The other tools need a few packages. Ask before installing them, then run the tools with that Python from the project folder:
 
 ```sh
 python3 -m venv .venv
@@ -97,6 +100,7 @@ python3 -m venv .venv
 | `scripts/check_script.py` | draft against the 35 scripts, "You see," position, first word, running time per line |
 | `scripts/scenes.py` | scenes on the narration's words, frame ranges, script spelling on the recogniser's times |
 | `scripts/film.py` | cast sheets, stills, joins, camera speeds, the cover, drafts and the finished pictures, drawn with three.js |
+| `scripts/desk.py` | the director's desk in the browser (`studio/` is its page), what the user changed there, answers to their comments |
 | `scripts/voice.py` | the user's recording: closes pauses, evens the level, puts the word times on the sound |
 | `scripts/sound.py` | composes the tune, makes 44 effects and 13 airs, keeps them under the words, -14 LUFS, mp4 |
 | `scripts/rendr_audio.py` | the voice and the music on Rendr: price first, then trims, paces, times the words, fits the score to the film |
@@ -104,4 +108,4 @@ python3 -m venv .venv
 | `kit/index.js` | people, moves, props, places, weather, light, camera: `references/kit.md` |
 | `references/profile.json` | the measured ranges the checkers read |
 
-Try it: copy the `example` folder into the project and run `python3 SKILL/scripts/film.py draft example/film.js`, then `python3 SKILL/scripts/sound.py mix example/sound.json --film example/build/draft.mp4 --out example/build/example.mp4`. Two scenes at a harbour, five seconds, no voice. Copy its structure, not its story.
+Try it: copy the `example` folder into the project and run `python3 SKILL/scripts/film.py draft example/film.js`, then `python3 SKILL/scripts/sound.py mix example/sound.json --film example/build/draft.mp4 --out example/build/example.mp4`. Two shots at a harbour, five seconds, no voice. `python3 SKILL/scripts/desk.py open example` opens it at the desk. Copy its structure, not its story.

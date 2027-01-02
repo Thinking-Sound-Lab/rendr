@@ -8,7 +8,9 @@ Options: --min 3000000 (channel: hide smaller ones)  --top 30  --out list.tsv
 Reads YouTube's public pages; views are rounded the way YouTube shows them. Search is incomplete and leans to new
 uploads: it can miss an old hit, and "0 found" means "unknown", not "nobody made it". Use 2-4 plain words, several ways.
 """
-import argparse, json, re, statistics, time, urllib.parse, urllib.request
+import argparse, json, re, statistics, sys, time, urllib.parse, urllib.request
+
+for out in (sys.stdout, sys.stderr): out.reconfigure(encoding='utf-8')  # Windows would stop at the first emoji
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 SCALE = {"": 1, "thousand": 1e3, "million": 1e6, "billion": 1e9}
@@ -95,5 +97,5 @@ for w in a.what:
     rows += [(w, v, age, vid, t) for v, age, vid, t in R]
     time.sleep(0.8)
 if a.out:
-    with open(a.out, "w") as f:
+    with open(a.out, "w", encoding='utf-8') as f:
         f.writelines("\t".join(map(str, r)) + "\n" for r in rows)

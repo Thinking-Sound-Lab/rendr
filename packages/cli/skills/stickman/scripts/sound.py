@@ -225,7 +225,7 @@ def read(path, channels=1):
 
 
 def seconds_of(film):
-    t = re.search(r'Duration: (\d+):(\d+):([\d.]+)', subprocess.run([ff(), '-hide_banner', '-i', film], capture_output=True, text=True).stderr); return int(t[1]) * 3600 + int(t[2]) * 60 + float(t[3]) if t else sys.exit(f'{film} is not a film')
+    t = re.search(r'Duration: (\d+):(\d+):([\d.]+)', subprocess.run([ff(), '-hide_banner', '-i', film], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr); return int(t[1]) * 3600 + int(t[2]) * 60 + float(t[3]) if t else sys.exit(f'{film} is not a film')
 
 
 def smooth(x, d):
@@ -294,7 +294,7 @@ def write(path, y):
 
 
 def join(film, wav, out, lufs=-14):
-    run = lambda a: subprocess.run([ff(), *a], capture_output=True, text=True)
+    run = lambda a: subprocess.run([ff(), *a], capture_output=True, text=True, encoding='utf-8', errors='replace')
     j = json.loads(re.findall(r'\{[^{}]+\}', run(['-hide_banner', '-i', wav, '-af', f'loudnorm=I={lufs}:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-']).stderr)[-1]); gain = min(lufs - float(j['input_i']), 24)
     chain = f'volume={gain:.2f}dB,alimiter=limit=0.80:attack=2:release=60:level=false'
     r = run(['-v', 'error', '-y', *(['-i', film] if film else []), '-i', wav, *(['-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-shortest'] if film else []), '-af', chain, '-ar', str(SR), '-ac', '2', out])
@@ -304,9 +304,10 @@ def join(film, wav, out, lufs=-14):
 
 
 def main():
+    for out in (sys.stdout, sys.stderr): out.reconfigure(encoding='utf-8')  # Windows would stop at the first emoji
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sub = p.add_subparsers(dest='command', required=True); q = sub.add_parser('mix'); q.add_argument('sound'); q.add_argument('--film'); q.add_argument('--out', required=True); sub.add_parser('list'); a = p.parse_args()
     if a.command == 'list': print('effects:', ', '.join(EFFECTS)); print('air:', ', '.join([*AIR, *GRAINS])); print('moods of the tune:', ', '.join(MOODS)); return
-    J = json.load(open(a.sound)); here = os.path.dirname(os.path.abspath(a.sound)); dur = seconds_of(a.film) if a.film else J.get('seconds') or sys.exit('how long? give --film, or "seconds" in sound.json')
+    J = json.load(open(a.sound, encoding='utf-8')); here = os.path.dirname(os.path.abspath(a.sound)); dur = seconds_of(a.film) if a.film else J.get('seconds') or sys.exit('how long? give --film, or "seconds" in sound.json')
     wav = os.path.splitext(a.out)[0] + '.mix.wav'; write(wav, mix(J, here, dur)); join(a.film, wav, a.out); os.remove(wav)
 
 

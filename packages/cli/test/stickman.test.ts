@@ -115,11 +115,15 @@ test("a camera key with `cut` begins a new shot, seen together with the old one 
   assert.deepEqual(flown.at(-1), [2, 0]); // a film without cuts flies as before
 });
 
-test("a scene that goes on in another one's flight keeps its own name, and one camera key is enough", async (t) => {
-  // The page's import map, for Node: where the kit finds three.js.
+/** The page's import map, for Node: where the kit finds three.js. */
+function withThree(t: TestContext) {
   const vendor = (file: string) => pathToFileURL(join(skill, "kit/vendor", file)).href;
   const hooks = registerHooks({ resolve: (name, context, next) => name === "three" ? next(vendor("three.module.js"), context) : name.startsWith("three/addons/") ? next(vendor(name.split("/").at(-1)!), context) : next(name, context) });
   t.after(() => hooks.deregister());
+}
+
+test("a scene that goes on in another one's flight keeps its own name, and one camera key is enough", async (t) => {
+  withThree(t);
   const { film, view } = await load("stage.js");
   const timing = { fps: 30, scenes: [{ id: "hook", start: 0, end: 2 }, { id: "guards", start: 2, end: 5 }, { id: "end", start: 5, end: 7 }, { id: "later", start: 7, end: 8 }] };
   for (const more of [{}, { t: 5.5 }, { t: 5.5, cut: 5 }]) {
@@ -128,6 +132,54 @@ test("a scene that goes on in another one's flight keeps its own name, and one c
     assert.ok(made.speeds().every((v: number) => Number.isFinite(v)));
     assert.deepEqual(made.cuts, []);
   }
+});
+
+test("a film of shots takes what the user changed at the desk, and says what is wrong in it", async (t) => {
+  withThree(t);
+  const { MOTIONS, directed } = await load("direct.js");
+  const { man } = await load("people.js");
+  const key = (az: number, more = {}) => [[0, 1.6, 0], 8, az, 5, more];
+  const film = (direction: unknown, more: any = {}, last: any = {}) => directed({
+    end: 6, words: [], people: { hero: man(), boss: man() }, direction, set: () => [], ...more,
+    shots: [
+      { id: "one", at: 0, cam: [key(0)], cast: { him: { who: "hero", act: "stand", at: [0, 0], dir: 90 } } },
+      { id: "two", at: 2, hard: true, cam: [key(0), key(90)], move: { wait: 1, motion: "out" }, cast: { him: { who: "hero", act: [[2, "walk"]], at: (s: number) => [s, 0], dir: 180 } } },
+      { id: "three", at: 4, cam: [key(0), key(40)], ...last },
+    ],
+  });
+  const plain = film(null), { list, along, pace, place, side, now } = plain.direct;
+  assert.deepEqual(plain.scenes.map((s: any) => [s.id, s.start, s.end]), [["one", 0, 2], ["two", 2, 4], ["three", 4, 6]]);
+  assert.deepEqual([plain.frames, plain.journey.trips.map((q: any) => q.melt)], [180, [0, 0.1]]);
+  assert.ok(Object.values(plain.direct.flight(list[0])(1).p).every(Number.isFinite), "a shot with one camera key stands still");
+  // The camera waits, goes off at once and comes softly to rest.
+  assert.deepEqual([along(list[1], 2.9), along(list[1], 4)], [0, 1]);
+  assert.ok(along(list[1], 3.5) > 0.75 && MOTIONS.in(0.5) < 0.25);
+  // Which side of somebody is seen follows from where they face and where the camera is.
+  assert.deepEqual([side(list[0], "him", 1).flip, side(list[1], "him", 2).back, side(list[1], "him", 4).back], [false, true, false]);
+
+  const changed = film({ comments: [], shots: {
+    one: { cast: { him: { who: "boss", pos: [[0, 0, 0], [2, 0, 0]] } }, added: [{ key: "g0", who: "boss", act: "laugh", at: [1, 1] }] },
+    two: { shift: -0.5, cut: "soft", move: { speed: 2 } }, three: { shift: -9 },
+  } });
+  assert.deepEqual(changed.scenes.map((s: any) => s.start), [0, 1.5, 1.9]); // a shot keeps .4 s
+  assert.deepEqual(changed.direct.list[0].who, ["him", "g0"]);
+  assert.deepEqual([changed.direct.now(changed.direct.list[0], "him").who, changed.direct.place(changed.direct.list[0], "him", 1.5)[0]], ["boss", 2]);
+  assert.deepEqual(changed.direct.pace(changed.direct.list[1]), { wait: 1, speed: 2, motion: "out" });
+  assert.deepEqual([pace(list[2]), place(list[1], "him", 3), now(list[0], "nobody")], [{ wait: 0, speed: 1, motion: "even" }, [3, 0, 0], null]);
+
+  for (const [last, says] of [
+    [{ id: "two" }, /"two" again/], [{ at: 1 }, /shot "three": it begins at 1/], [{ cam: [] }, /no camera/], [{ mood: "sunny" }, /no mood "sunny"; there are .*gold/],
+    [{ move: { motion: "fast" } }, /goes even, out, in, both, not "fast"/], [{ cam: [key(0), key(1, { ease: "slow" })] }, /not "slow"/],
+    [{ cast: { her: { who: "queen", act: "stand" } } }, /"her" is nobody: who is one of hero, boss/], [{ cast: { him: { who: "hero", act: [[0, "fly"]] } } }, /"him" can't "fly"; there are .*walk/],
+  ] as const) assert.throws(() => film(null, {}, last), says);
+  assert.throws(() => film(null, { end: undefined }), /`shots` and `end`/);
+});
+
+test("somebody who walks round a corner gets there at their own speed and turns the short way", async () => {
+  const { route } = await load("moves.js");
+  const walk = route([[0, 0], [0, 4], [-4, 4]], 10, 2, { then: 180 });
+  assert.deepEqual([walk.there, walk.end, walk.at(9), walk.at(11), walk.at(12), walk.at(13), walk.at(20)], [[10, 12, 14], 14, [0, 0], [0, 2], [0, 4], [-2, 4], [-4, 4]]);
+  assert.deepEqual([walk.dir(11), walk.dir(12), walk.dir(13), walk.dir(15)], [0, -45, -90, -180]); // left round the corner, and on to 180, never back through the front
 });
 
 test("the guide to the kit names everything a film can use", async () => {
@@ -141,6 +193,8 @@ test("the guide to the kit names everything a film can use", async () => {
   for (const name of [...Object.keys(MOVES), ...Object.keys(FACES), ...Object.keys(HATS), ...things, ...moods, ...exported("people.js").filter((name) => name !== "HATS"), ...exported("world/effects.js")]) {
     assert.ok(names(text, name), `${name} is not in references/kit.md`);
   }
+  const desk = readFileSync(join(skill, "references", "desk.md"), "utf8");
+  for (const name of [...exported("direct.js").filter((name) => name !== "MOTIONS"), "route", "go", "even", "out", "in", "both"]) assert.ok(names(desk, name), `${name} is not in references/desk.md`);
   // And what the guide's film imports is there.
   const index = readFileSync(join(skill, "kit/index.js"), "utf8") + exported("world/build.js").join(" ") + exported("world/effects.js").join(" ") + things.join(" ");
   for (const file of ["film.js", "people.js"]) {
@@ -184,6 +238,42 @@ for path in ('/film/film.js', '/kit/index.js', '/fonts/LibreFranklin-Black.ttf',
   const none = python([join(scripts, "film.py"), "look", join(example, "film.js"), "1"], { ...env, BROWSER_PATH: join(root, "none") });
   assert.match(none.stderr, /BROWSER_PATH is .*none, which is not there/);
   assert.match(python([join(scripts, "film.py"), "draft", join(root, "no.js")], env).stderr, /no\.js is not there/);
+});
+
+test("the desk saves only on top of what its page has seen, answers only itself, and a comment draws nothing again", { skip }, (t) => {
+  const { root, env } = computer(t, PLAN);
+  const film = join(root, "film");
+  mkdirSync(film);
+  const run = (...args: string[]) => python([join(scripts, "desk.py"), ...args], env);
+  assert.match(run("notes", film).stderr, /has no film\.js/);
+  writeFileSync(join(film, "film.js"), "");
+  writeFileSync(join(root, "secret.js"), "no");
+  const asked = python(["-c", `
+import http.client, json, pathlib, socket, sys, threading, time, types; sys.path.insert(0, sys.argv[1])
+import desk, film
+folder = pathlib.Path(sys.argv[2]).resolve(); s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+threading.Thread(target=desk.serve, args=[types.SimpleNamespace(folder=folder, port=port, quiet=True)], daemon=True).start()
+def ask(path, body=None, **more):
+    for _ in range(50):
+        try: c = http.client.HTTPConnection('127.0.0.1', port); c.request('PUT' if body else 'GET', path, json.dumps(body) if body else None, {k.replace('_', '-'): v for k, v in more.items()}); r = c.getresponse(); return r.status, r.read(), r.headers.get('mark')
+        except ConnectionRefusedError: time.sleep(.1)
+sys.stdout = open(sys.argv[2] + '/log', 'w'); out = []
+out.append([ask(p)[0] for p in ('/', '/studio/app.js', '/kit/direct.js', '/fonts/LibreFranklin-Black.ttf', '/film/film.js', '/film/%2e%2e/secret.js', '/film/../secret.js', '/scripts/desk.py', '/studio/../SKILL.md')])
+code, was, mark = ask('/direction'); mine = {'shots': {'one': {'shift': 1}}, 'comments': [{'id': 'c1', 'shot': 'one', 't': 1, 'text': 'too slow'}]}
+out.append([code, json.loads(was)])
+out.append([ask('/direction', mine, if_match='old')[0], ask('/direction', mine, if_match=mark, origin='http://evil.example')[0], ask('/direction', mine, if_match=mark, host='evil.example')[0], (folder / 'direction.json').exists()])
+code, now, new = ask('/direction', mine, if_match=mark, origin=f'http://127.0.0.1:{port}'); out.append([code, json.loads(now) == mine, ask('/direction', {'shots': {}, 'comments': []}, if_match=mark)[0], ask('/direction', {'shots': 1}, if_match=new)[0]])
+look = lambda: film.fingerprint(folder, {})
+a = look(); mine['comments'] = []; mine['shots']['one']['ok'] = True; mine['shots']['two'] = {'ok': True}; (folder / 'direction.json').write_text(json.dumps(mine)); b = look(); mine['shots']['one']['shift'] = 2; (folder / 'direction.json').write_text(json.dumps(mine)); out.append([a == b, b == look()])
+print(json.dumps(out), file=sys.stderr)
+`, scripts, film], env);
+  assert.deepEqual(JSON.parse(asked.stderr), [[200, 200, 200, 200, 200, 404, 404, 404, 404], [200, { shots: {}, comments: [] }], [409, 403, 403, false], [200, true, 409, 400], [true, false]]);
+
+  writeFileSync(join(film, "direction.json"), JSON.stringify({ shots: {}, comments: [{ id: "c1", shot: "one", t: 1, text: "too slow" }, { id: "c2", shot: "one", t: 2, text: "good", done: true }] }));
+  assert.match(run("notes", film, "--open").stdout, /2 comments, 1 of them open\n {2}c1 .*too slow\n$/);
+  assert.equal(run("answer", film, "c1", "It starts at once now.").status, 0);
+  assert.match(run("notes", film).stdout, /0 of them open[^]*\[done\] c1 .*too slow\n {6}answered: It starts at once now\./);
+  assert.match(run("answer", film, "c9", "?").stderr, /no comment c9/);
 });
 
 test("after a change every part asked for is drawn again, and the rest of the film is kept", { skip }, (t) => {
@@ -275,6 +365,6 @@ test("the mix reads how loud it is wherever ffmpeg prints it", { skip: skipSound
 test("the example can be drawn as it is", () => {
   const { scenes } = JSON.parse(readFileSync(join(example, "scenes.json"), "utf8"));
   const film = readFileSync(join(example, "film.js"), "utf8");
-  for (const { id } of scenes) assert.match(film, new RegExp(`^ {4}${id}: `, "m"));
+  for (const { id } of scenes) assert.match(film, new RegExp(`^ {6}id: '${id}', `, "m"));
   for (const file of ["words.fixed.json", "people.js", "sound.json"]) assert.ok(existsSync(join(example, file)));
 });

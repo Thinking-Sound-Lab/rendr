@@ -1,0 +1,103 @@
+/* The director's desk. The film is the only loud thing on the page: everything round it is quiet, amber means "selected", blue means "comment". */
+@font-face { font-family: Franklin; src: url(/fonts/LibreFranklin-Black.ttf) }
+:root { --back: #14161a; --panel: #1c1f25; --raised: #272b33; --line: #343943; --text: #ebe9e4; --quiet: #a3a7b1; --pick: #ffb02e; --pick-ink: #221500; --note: #62c6ff; --note-ink: #03202f; --bad: #ff8a73; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--back); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none }
+button, select, textarea, input { font: inherit; color: inherit }
+button { background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; cursor: pointer; white-space: nowrap }
+button:hover { border-color: #565d6b }
+button:disabled { opacity: .4; cursor: default }
+button[aria-pressed=true], button.on { background: var(--pick); border-color: var(--pick); color: var(--pick-ink); font-weight: 600 }
+:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px }
+h1 { font-size: 14px; margin: 0; font-weight: 650 }
+h2 { font-size: 13px; margin: 0 0 10px; font-weight: 650 }
+.label { color: var(--quiet); margin: 14px 0 6px }
+.quiet { color: var(--quiet) }
+.gap { flex: 1 }
+.chips { display: flex; flex-wrap: wrap; gap: 5px }
+.chips button { padding: 4px 9px }
+.row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 16px }
+
+#top { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel) }
+#saved { color: var(--quiet); margin-left: 6px } #saved.bad { color: var(--bad) }
+#news { grid-row: 2; padding: 8px 14px; background: #20384a; display: flex; gap: 12px; align-items: center }
+
+main { grid-row: 3; display: grid; grid-template-columns: 262px minmax(300px, 1fr) 300px; min-height: 0 }
+main > section { min-height: 0; min-width: 0 }
+#camera, #side { background: var(--panel) } #camera, #who, #notes { padding: 14px; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+#camera { border-right: 1px solid var(--line) } #side { border-left: 1px solid var(--line) }
+#side { display: grid; grid-template-rows: minmax(0, 1fr) auto } #notes { border-top: 1px solid var(--line); max-height: 42vh } #notes h2 { margin-bottom: 8px }
+#cast { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px } #cast h2 { grid-column: 1 / -1; margin-bottom: 4px } #cast > button:last-child { margin: 0 !important }
+
+#map { display: block; width: 100%; height: 176px; margin-top: 10px; border-radius: 7px; background: var(--back); border: 1px solid var(--line); touch-action: none; cursor: default }
+.slider { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 8px; margin-top: 8px }
+.row.tight { margin-top: 10px } #arrives { margin: 6px 0 0 }
+.slider output { text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums }
+input[type=range] { appearance: none; width: 100%; height: 18px; background: transparent; margin: 0; cursor: pointer }
+input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: #474d59 }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%; background: var(--text) }
+input[type=range]:active::-webkit-slider-thumb { background: var(--pick) }
+
+#stage { display: flex; flex-direction: column; align-items: center; padding: 10px 12px 6px; gap: 8px }
+#tools { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center }
+#tools kbd { font: inherit; opacity: .55; margin-left: 5px }
+#tools button.note.on { background: var(--note); border-color: var(--note); color: var(--note-ink) }
+#frame { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; container-type: size }
+#picture { position: relative; width: min(100cqw, 100cqh * var(--shape, .5625)); aspect-ratio: var(--ratio, 9 / 16); background: #000; border-radius: 6px; overflow: hidden; touch-action: none; cursor: grab }
+#picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+#picture.over { cursor: move } #picture.busy { cursor: grabbing } #picture.slide { cursor: all-scroll } #picture.note { cursor: crosshair }
+#over { position: absolute; inset: 0; pointer-events: none; z-index: 2 }
+#wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--quiet); text-align: center; padding: 20px; z-index: 3 }
+#hint { margin: 0; color: var(--quiet); min-height: 1.45em; text-align: center }
+.box { position: absolute; border: 2px solid var(--pick); border-radius: 6px }
+.box.near { border: 1.5px dashed #ffffffb0 }
+.box b { position: absolute; left: -2px; bottom: 100%; margin-bottom: 3px; background: var(--pick); color: var(--pick-ink); font-size: 11px; font-weight: 650; padding: 1px 6px; border-radius: 4px; white-space: nowrap }
+.box.near b { background: #000000b0; color: #fff }
+.handle { position: absolute; pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; background: var(--pick); color: var(--pick-ink); display: grid; place-items: center; font-size: 13px; line-height: 1; font-weight: 700; border: 2px solid #14161a; touch-action: none }
+.handle.size { right: -12px; top: -12px; cursor: nesw-resize } .handle.turn { left: 50%; margin-left: -11px; bottom: -13px; cursor: ew-resize }
+.pin { position: absolute; width: 22px; height: 22px; margin: -22px 0 0 -2px; border-radius: 50% 50% 50% 3px; background: var(--note); color: var(--note-ink); font-size: 11px; font-weight: 700; display: grid; place-items: center; pointer-events: auto; cursor: pointer; border: 0; padding: 0 }
+.pin.done { opacity: .45 } button.pin.on { outline: 3px solid #fff; background: var(--note); color: var(--note-ink) }
+#write { position: absolute; z-index: 5; width: min(230px, 92%); background: var(--panel); border: 1px solid var(--note); border-radius: 9px; padding: 8px; cursor: default }
+textarea { width: 100%; min-height: 48px; resize: vertical; background: var(--back); border: 1px solid var(--line); border-radius: 6px; padding: 7px; -webkit-user-select: text; user-select: text }
+#write .row, .write .row { margin-top: 6px; justify-content: flex-end } .write .row { justify-content: space-between }
+button.yes, .shot i.yes { background: #7fd89a; border-color: #7fd89a; color: #06260f; font-weight: 600 }
+.primary { background: var(--note); border-color: var(--note); color: var(--note-ink); font-weight: 600 }
+
+.pick { display: grid; grid-template-columns: 46px 1fr; gap: 10px; align-items: center; width: 100%; text-align: left; margin-top: 6px; padding: 5px; white-space: normal }
+.pick canvas { width: 46px; height: 46px; background: #cfe0d8; border-radius: 5px }
+.pick span { display: block; color: var(--quiet) }
+.who { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; text-align: left; padding: 3px 6px 3px 3px; white-space: normal; line-height: 1.2; font-size: 12px }
+.who canvas { width: 30px; height: 30px; background: #cfe0d8; border-radius: 5px; flex: none }
+.who.hid { opacity: .5 }
+#picker { position: fixed; z-index: 20; width: min(560px, calc(100vw - 24px)); max-height: min(620px, calc(100vh - 24px)); overflow: auto; background: var(--panel); border: 1px solid #4a505d; border-radius: 12px; padding: 12px; box-shadow: 0 16px 50px #000a }
+#picker .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 7px }
+#picker .grid button { padding: 5px 4px 6px; white-space: normal; line-height: 1.25; font-size: 12px }
+#picker canvas { width: 100%; aspect-ratio: 1; background: #cfe0d8; border-radius: 5px; display: block; margin-bottom: 5px }
+#picker header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px }
+
+.comment { border: 1px solid var(--line); border-radius: 8px; padding: 8px 9px; margin-top: 7px; cursor: pointer; background: var(--raised) }
+.comment.here { border-color: var(--note) } .comment.done > p:not(.reply) { color: var(--quiet); text-decoration: line-through }
+.comment p { margin: 3px 0 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text } .comment .reply { border-left: 2px solid var(--pick); padding-left: 7px; margin-top: 7px }
+.comment .meta { color: var(--quiet); display: flex; gap: 8px; align-items: center } .comment .meta button { padding: 0 6px; margin-left: auto } .comment .meta button + button { margin-left: 0 }
+
+footer { grid-row: 4; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 14px 12px }
+#transport { display: flex; align-items: center; gap: 7px; margin-bottom: 8px }
+#play { min-width: 62px }
+#clock { color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0 6px }
+#line { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#line span { cursor: pointer; color: var(--quiet); padding: 1px 0 } #line span:hover { color: var(--text) } #line span.said { color: var(--text) } #line span.now { color: var(--pick) }
+#timeline { position: relative; height: 78px; touch-action: none }
+.shot { position: absolute; top: 12px; bottom: 0; border-radius: 5px; overflow: hidden; background: #2c3038 center / max(38px, min(100%, 130px)) auto repeat-x; border: 1px solid #0008; padding: 0; cursor: pointer }
+.shot.on { box-shadow: 0 0 0 2px var(--pick); z-index: 1; border-color: var(--pick) }
+.shot i { position: absolute; left: 3px; top: 2px; font-style: normal; font-size: 11px; font-weight: 650; background: #000a; color: #fff; border-radius: 3px; padding: 0 4px } .shot i.mine { background: var(--pick); color: var(--pick-ink) }
+.cut { position: absolute; top: 12px; bottom: 0; width: 9px; margin-left: -4.5px; cursor: col-resize; z-index: 3; touch-action: none } .cut:hover::after, .cut.on::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; background: var(--pick); border-radius: 2px }
+.flag { position: absolute; top: 0; width: 11px; height: 11px; margin-left: -5px; border-radius: 50% 50% 50% 2px; background: var(--note); border: 0; padding: 0; z-index: 4 } .flag.done { opacity: .4 }
+#head { position: absolute; top: 8px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; z-index: 5; pointer-events: none } #head::before { content: ""; position: absolute; left: -4px; top: -2px; width: 10px; height: 8px; background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%) }
+
+@media (max-width: 980px) {
+  main { grid-template-columns: minmax(240px, 1fr) 282px; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) }
+  #stage { grid-row: 1 / 3; grid-column: 1 } #camera { grid-column: 2; grid-row: 1; border-right: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line) } #side { grid-column: 2; grid-row: 2 }
+  #tools kbd, #hint { display: none }
+}

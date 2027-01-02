@@ -28,10 +28,11 @@ export const FACES = {
   stern: { eye: ['half', 0, 0], brow: [0.06, -0.03], mouth: 'frown' },
   sheepish: { eye: ['open', 0.6, -0.4], brow: [-0.1, 0.01], mouth: 'grin', sweat: 1 },
   sad: { eye: ['half', 0, 0], brow: [-0.09, 0.03], mouth: 'frown' },
+  down: { eye: ['down', 0], brow: [-0.05, -0.02], mouth: 'small' }, // looks straight down; goes with `down` of a head
 }
 
 function eyes(c, ch, f) {
-  const [kind, lx = 0, ly = 0] = f.eye, cx = f.turn * 0.17, y = ch.eyeY ?? -0.015
+  const [kind, lx = 0, ly = 0] = f.eye, cx = f.turn * 0.17, y = (ch.eyeY ?? -0.015) + 0.12 * f.down
   for (const s of [-1, 1]) {
     const x = cx + s * 0.142, sq = s * f.turn > 0 ? 1 - Math.abs(f.turn) * 0.12 : 1, hw = 0.092 * sq
     if (kind === 'half') {
@@ -41,6 +42,8 @@ function eyes(c, ch, f) {
       const px = x + lx * 0.035, py = y + 0.015 + ly * 0.03; c.fillStyle = INK; c.fill(oval(px, py, 0.052 * sq, 0.064)); c.fillStyle = '#fff'; c.fill(oval(px - 0.015, py - 0.024, 0.015, 0.017)); line(c, [[x - hw * 0.9, y - 0.05], [x, y - 0.083], [x + hw * 0.9, y - 0.05]], 0.032)
     } else if (kind === 'ring') {
       const r = 0.118; c.save(); c.fillStyle = '#fff'; c.fill(oval(x, y, r * sq, r)); c.strokeStyle = INK; c.lineWidth = 0.036; c.stroke(oval(x, y, r * sq, r)); c.restore(); c.fillStyle = INK; c.fill(oval(x + lx * 0.05, y + ly * 0.05, 0.028, 0.03))
+    } else if (kind === 'down') { // round and white, the pupils at the very bottom
+      const e = oval(cx + s * 0.15, y, 0.1 * sq, 0.115); c.fillStyle = '#fff'; c.fill(e); within(c, e, () => { c.fillStyle = INK; c.fill(oval(cx + s * 0.15 + lx * 0.04, y + 0.07 * Math.min(1, 3 * f.down), 0.052 * sq, 0.055)) }); c.save(); c.strokeStyle = INK; c.lineWidth = 0.034; c.stroke(e); c.restore()
     } else if (kind === 'shut') line(c, [[x - hw, y + 0.005], [x, y + 0.045], [x + hw, y + 0.005]], 0.036)
     else if (kind === 'happy') line(c, [[x - hw, y + 0.035], [x, y - 0.085], [x + hw, y + 0.035]], 0.038)
     else if (kind === 'squeeze') line(c, [[x + s * hw * 0.9, y - 0.055], [x - s * hw * 0.8, y + 0.0], [x + s * hw * 0.9, y + 0.055]].flatMap((p, i) => i === 1 ? [p, p] : [p]), 0.036)
@@ -51,7 +54,7 @@ function eyes(c, ch, f) {
 }
 
 function mouth(c, ch, f) {
-  const n = f.mouth; c.save(); c.translate(f.turn * 0.19, ch.mouthY ?? 0.215); c.scale(ch.mouthS || 1, ch.mouthS || 1)
+  const n = f.mouth; c.save(); c.translate(f.turn * 0.19, (ch.mouthY ?? 0.215) + 0.08 * f.down); c.scale(ch.mouthS || 1, ch.mouthS || 1)
   const cave = (p, extra) => { c.save(); c.strokeStyle = INK; c.lineWidth = 0.05; c.lineJoin = 'round'; c.stroke(p); c.restore(); c.fillStyle = '#4d1020'; c.fill(p); within(c, p, () => extra?.()) }
   const teeth = (x0, x1, y0, y1, k, mid) => { c.fillStyle = '#fff'; c.fillRect(x0, y0, x1 - x0, y1 - y0); for (let i = 1; i < k; i++) line(c, [[x0 + ((x1 - x0) * i) / k, y0], [x0 + ((x1 - x0) * i) / k, y1]], 0.016); if (mid != null) line(c, [[x0, mid], [x1, mid]], 0.016); if (ch.gap) { c.fillStyle = '#4d1020'; c.fillRect(0.0, y0, 0.05, mid != null ? mid - y0 : y1 - y0) } }
   if (n === 'flat') line(c, [[-0.06, 0], [0.06, 0]], 0.036)
@@ -72,14 +75,16 @@ function mouth(c, ch, f) {
 const drop = (c, x, y, r, s) => at(c, x, y, r, s, () => blob(c, path((q) => { q.moveTo(0, -0.13); q.bezierCurveTo(0.03, -0.04, 0.07, -0.01, 0.06, 0.045); q.bezierCurveTo(0.04, 0.1, -0.04, 0.1, -0.06, 0.045); q.bezierCurveTo(-0.07, -0.01, -0.03, -0.04, 0, -0.13) }), '#9be0f7', { shade: '#4fa9de', lw: 0.02, dx: -0.02, dy: -0.01 }))
 
 const ball = (ch) => oval(0, 0, 0.5, (ch.headH || 0.94) / 2)
-export function drawHead(c, ch, face = 'calm', { turn = 0.35, ...more } = {}) {
-  const f = { ...(typeof face === 'string' ? FACES[face] : face), turn, ...more }, H = (ch.headH || 0.94) / 2, p = ball(ch)
+/** down: 0 to 1, how far the head is tipped forward. What is on the face sinks on the ball, and more of the top of the hat is seen. */
+export function drawHead(c, ch, face = 'calm', { turn = 0.35, down = 0, ...more } = {}) {
+  const f = { ...(typeof face === 'string' ? FACES[face] : face), turn, down, ...more }, H = (ch.headH || 0.94) / 2, p = ball(ch)
+  const low = (k, draw, o = f) => { if (!draw) return; c.save(); c.translate(0, k * down); draw.call(ch, c, o); c.restore() }
   ch.hairBack?.(c, f)
   c.save(); c.strokeStyle = INK; c.lineWidth = EDGE * 2; c.stroke(p)
   const g = c.createRadialGradient(-0.1, -0.13, 0.28, -0.03, -0.04, 0.58), skin = f.red ? '#f0605a' : SKIN; g.addColorStop(0, skin); g.addColorStop(0.55, skin); g.addColorStop(1, f.red ? '#b52f45' : LILAC); c.fillStyle = g; c.fill(p); c.restore()
-  within(c, p, () => { const m = turn < 0 ? -1 : 1; c.scale(m, 1); ch.hairIn?.(c, { ...f, turn: turn * m }) }) // the hair is thick on the side he turns away from
-  if (!f.back) { ch.beard?.(c, f); eyes(c, ch, f); mouth(c, ch, f); ch.stache?.(c, f) } else within(c, p, () => { const col = ch.browCol || INK; c.fillStyle = dark(col, 0.78); c.fillRect(-1, -1, 2, 2); c.fillStyle = col; c.fill(oval(-0.1, -0.08, 0.52, 0.56)); for (const x of [-0.34, -0.17, 0, 0.17, 0.34]) line(c, [[x * 0.8, -0.2], [x * 1.12, 0.14], [x, 0.4 - 0.2 * Math.abs(x)]], 0.024, dark(col, 0.55)) }) // back: seen from behind, only hair
-  c.save(); if (ch.looseHat && f.hatY) c.translate(0, -f.hatY); ch.hat?.(c, f); c.restore()
+  within(c, p, () => { const m = turn < 0 ? -1 : 1; c.scale(m, 1); low(0.12, ch.hairIn, { ...f, turn: turn * m }) }) // the hair is thick on the side he turns away from
+  if (!f.back) { low(0.09, ch.beard); eyes(c, ch, f); mouth(c, ch, f); low(0.1, ch.stache) } else within(c, p, () => { const col = ch.browCol || INK; c.fillStyle = dark(col, 0.78); c.fillRect(-1, -1, 2, 2); c.fillStyle = col; c.fill(oval(-0.1, -0.08, 0.52, 0.56)); for (const x of [-0.34, -0.17, 0, 0.17, 0.34]) line(c, [[x * 0.8, -0.2], [x * 1.12, 0.14], [x, 0.4 - 0.2 * Math.abs(x)]], 0.024, dark(col, 0.55)) }) // back: seen from behind, only hair
+  c.save(); if (ch.looseHat && f.hatY) c.translate(0, -f.hatY); if (down) { c.translate(0, -0.72); c.scale(1, 1 + 0.17 * down); c.translate(0, 0.72) } ch.hat?.(c, f); c.restore()
   if (f.sweat) { drop(c, 0.44, -0.24, 0.35, 1); if (f.sweat > 1) { drop(c, -0.6, -0.12, -0.5, 0.8); drop(c, 0.64, -0.02, 0.7, 0.7) } }
   if (f.tears) for (const s of [-1, 1]) { drop(c, s * 0.52, 0.02, s * 1.1, 0.85); if (f.tears > 1) drop(c, s * 0.68, -0.16, s * 0.8, 0.65) }
   if (f.stars != null) for (let i = 0; i < 4; i++) { const a = f.stars + i * 1.57; at(c, Math.cos(a) * 0.62, -0.62 + Math.sin(a) * 0.14, a, 0.1, () => blob(c, poly([[0, -1], [0.28, -0.32], [1, -0.3], [0.45, 0.16], [0.62, 0.9], [0, 0.45], [-0.62, 0.9], [-0.45, 0.16], [-1, -0.3], [-0.28, -0.32]]), '#ffd23c', { lw: 0.22, shade: '#f09a1e' })) }

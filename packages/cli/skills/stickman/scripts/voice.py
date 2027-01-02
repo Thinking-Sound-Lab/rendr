@@ -82,6 +82,7 @@ def even(y, W):
 
 
 def main():
+    for out in (sys.stdout, sys.stderr): out.reconfigure(encoding='utf-8')  # Windows would stop at the first emoji
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('recording'); p.add_argument('words'); p.add_argument('--out', required=True); p.add_argument('--pause', type=float, default=.28); p.add_argument('--speed', type=float, default=1.); p.add_argument('--hold', default=''); a = p.parse_args()
     if not .9 <= a.speed <= 1.25: sys.exit('--speed: between .9 and 1.25. For more than that, ask for a faster reading')
     for given, made in ((a.recording, 'voice.wav'), (a.words, 'words.json')):          # never over what the user gave: a recording can't be made again
@@ -90,7 +91,7 @@ def main():
     if not W or W[-1]['start'] > len(y) / SR: sys.exit(f'{a.words} does not belong to {a.recording}: its words run past the end')
     W = on_sound(W, y); was = max([q['start'] - p['end'] for p, q in zip(W, W[1:])] or [0]); y, W, cut = tighten(W, y, a.pause, holds(a.hold, W)); y = even(y, W); os.makedirs(a.out, exist_ok=True)
     o = wave.open(f'{a.out}/voice.wav', 'wb'); o.setnchannels(1); o.setsampwidth(2); o.setframerate(SR); o.writeframes((y * 32767).astype(np.int16).tobytes()); o.close()
-    json.dump([dict(w=w['w'], start=round(w['start'], 3), end=round(w['end'], 3)) for w in W], open(f'{a.out}/words.json', 'w'), indent=0)
+    json.dump([dict(w=w['w'], start=round(w['start'], 3), end=round(w['end'], 3)) for w in W], open(f'{a.out}/words.json', 'w', encoding='utf-8'), indent=0)
     T = W[-1]['end']; rate = sum(syl(q) for q in spoken(' '.join(w['w'] for w in W)).split()) / T; gap = max([q['start'] - p['end'] for p, q in zip(W, W[1:])] or [0])
     print(f'{a.out}/voice.wav  {T:.1f} s, {cut} pauses shortened, the longest is {gap:.2f} s (was {was:.2f} s), {rate:.2f} syllables a second (the format: 4.8-5.15)')
     want = a.speed * 4.7 / rate

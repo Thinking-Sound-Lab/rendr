@@ -1,6 +1,6 @@
 # Look, acting, camera
 
-Two kinds of rules are in here: what was measured on the reference Shorts frame by frame, and what had to be corrected after the first film made with this kit was watched scene by scene. The second kind overrules the first.
+Two kinds of rules are in here: what was measured on the reference Shorts frame by frame, and what had to be corrected when the films made with this kit were watched and directed shot by shot. The second kind overrules the first. Most of it is from a film its director went through in fourteen rounds: read "What a director sends back" before the first draft, it saves most of those rounds.
 
 ## The one idea
 Flat ink drawings of people live inside a real, lit, three-dimensional world. The people never change style. The world changes with every story: painted castle, textured canyon, ink-lined office, cel-shaded sea. If a frame feels wrong, it is usually because the world is not lit, or because the people are not lit by it.
@@ -49,6 +49,14 @@ The kit's moves have these times built in. For a move of your own:
 - Two people as one body (carrying, riding, wrestling): count the feet. Four boots, all visible.
 - Few things in the air, big and slow, are better than many small fast ones: five coins that turn read as gold, sixty are noise.
 - No pose may change between two whole frames. Look at the frames before and after every change of move.
+- **Whatever is done has an effect you can see.** A throw hits something, and that tips over, jumps or spills. Water moves under the mop. A card leaves the hand, flies and lies there. Doors are shut by hands. An arm that swings while nothing happens was sent back every time.
+- **What a hand holds stays in it for the whole shot**, also while its owner talks or turns. A coffee that is gone for one pose is noticed.
+- **Props are life-size.** Too big looks like a toy, and was corrected in one word: "normal".
+- **Somebody who turns round turns as a whole**, feet first in the direction they go, and never walks sideways. From behind we see a back: the kit paints one by itself.
+- **The side-on walk is the right one** across the picture and aslant. Only somebody who comes straight at the camera needs `stroll`, slow, one foot to the front and one back.
+- **People enter one behind the other, a good second apart**, through the door and round the corner, each to a place of their own. Never all at once, never like a row of soldiers.
+- **Who looks down tips the head** and has the pupils at the bottom of round eyes (`lookdown`). Half-shut lids read as glasses or as tired. Before somebody does what nobody should see, they look over one shoulder and then the other.
+- **Who sits is seen to sit**: a seat high enough, legs over its edge. Who measures, hammers or paints faces the thing and holds the tool the way it is used.
 
 ## Camera
 **It is one operator who never stands still, and who cuts when the story takes a new breath.** Long moves carry the film; cuts give it a pulse. A film with a hard cut between all its scenes was sent back, and so was one without a single cut.
@@ -67,6 +75,11 @@ The kit's moves have these times built in. For a move of your own:
 - Keep the speed even. Spread the keys so that `film.py speeds` shows a plateau (about 7 % where the camera circles something that stays in the middle), not peaks.
 - Leave towards something open. A trip that starts at a wall shows a wall. Never through black, never a white flash.
 - Alternate the direction, or let it follow the story: with the runner, up with the smoke, down with the falling ball.
+- **How a move goes says what it means.** Back from something: `ease: 'out'`, off at once and softly to rest. In to something: `ease: 'in'`, gathering speed. Even is for following. A camera that went back evenly was sent back as slow. Start the opening with .3-.5 s on the act, then go.
+- **The camera goes with whoever goes.** Somebody walks up to a door: it comes along behind, a little to the side. Somebody mops towards us: it gives way, and follows when they turn.
+- **Two shots side by side in one place want to be one.** Ours had 21 shots and ended with 15, nearly all of them joined at the director's wish: in to the thing, half round it, and back to whoever comes in; or back from the sign until the man with the mop is in the picture.
+- **Who the line is about stands in the middle.** Others are out of the picture until their line comes: begin closer, and let the move bring them in.
+- **People who face a wall are filmed from the wall**, through a pane of glass if need be, so that we see faces and not backs.
 - Within a scene there is always a slow drift: a few degrees round what it looks at. The same framing for 2 s looks dead even with a drift; go closer, rise, or follow a hand.
 - **Open close on the act** for about half a second to a second, then one clear move to the thing the hook names, arriving on its word. All eight openings we looked at do that.
 - Connect facts with a flight: follow the oil down to the sea and along to the pirates.
@@ -90,10 +103,29 @@ The kit's moves have these times built in. For a move of your own:
 - Shadows are blue, violet or brown. Black belongs to the ink line. Every scene needs one deep shadow.
 - The light has a visible reason: window patch, lamp pool, low sun, lantern, fire.
 - **Write the colour story before building.** The mood changes with the plot: safe = warm and bright, doubt = pale, alone = pink or blue, danger = one deep blue or red, explanation = amber, payoff = the strongest colour of the film.
+- **One harmony for a whole place**: about 60 % one family of colour, 30 % its warm or cool opposite where the light falls, 10 % one accent in thin lines. The hero wears the strongest opposite of the wall he stands at. Keep it at every hour; only light and shade change.
 - Skies have clouds, a giant sun or a storm front. Never an empty grey background, never a black screen.
 
 ## Scenes
 Median 3.0-4.7 s, from .9 to 12 s, 9-20 scenes a minute. A long scene has two to four places or events inside one flight. The next scene starts on the first word of a clause.
+
+## Places
+- **Every thing in the picture has a job.** Signs, lamps, windows and bystanders that only fill it were taken out one after the other. One small sign that is read beats three.
+- **What is seen through a door or a window is what would be there**: behind an airport toilet's door lies the hall, not a runway. Build a few flat walls of it, with light of its own.
+- What the story turns on (the fly, the note, the key) is seen each time it is spoken of, big enough and from where nothing hides it. Draw a still from every new camera to check.
+
+## What a director sends back
+Go through this before you show a draft. Each line stands for two or more real corrections.
+1. The camera goes back evenly and slowly, or stands while somebody walks away from it.
+2. Two shots that could be one.
+3. Somebody is in the picture before their line, or not in the middle during it.
+4. Everybody comes in at once. Somebody glides, walks sideways, or turns in two halves.
+5. Something is thrown, mopped, locked or painted, and nothing changes.
+6. A thing disappears from a hand, is too big, or is held wrongly.
+7. Eyes and head don't point where the words say.
+8. Somebody seems to float where they should sit, or shows their chest while they look at the wall.
+9. Something stands there for no reason. Something behind a door makes no sense.
+10. The thing it is all about can't be seen.
 
 ## Captions
 One word at a time, a short word joins its neighbour (1.27-1.36 words a card, about .35 s). White heavy grotesque, black edge, small hard shadow, sentence case with the punctuation, centred, middle at 70.5 % of the height. 10 % bigger on the first frame. No colour, same place all film. The kit makes them by itself out of `words.fixed.json`.

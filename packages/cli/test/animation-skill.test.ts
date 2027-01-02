@@ -20,7 +20,7 @@ test("the zip rendr sells holds all five skills in folders agents can load, and 
   assert.ok(!files.some(file => /__pycache__|\.DS_Store|example\/build/.test(file)));
   for (const file of [
     "README.md", `${SKILL_NAME}/references/rendr.md`, `${SKILL_NAME}/scripts/local-blender.py`, `${SKILL_NAME}/scripts/align-voice.py`,
-    "stickman/references/own-computer.md", "stickman/scripts/film.py", "stickman/kit/index.js", "stickman/kit/vendor/three-LICENSE.txt",
+    "stickman/references/own-computer.md", "stickman/scripts/film.py", "stickman/scripts/desk.py", "stickman/studio/index.html", "stickman/references/desk.md", "stickman/kit/index.js", "stickman/kit/vendor/three-LICENSE.txt",
     "stickman/example/film.js", "stickman/fonts/LibreFranklin-Black.ttf", "cobalt-reels/scripts/cobalt.py", "cobalt-reels/assets/OFL.txt",
     "crimson-studio-reels/scripts/studio.py", "crimson-studio-reels/assets/montserrat-OFL.txt", "cutalike/scripts/reel.py", "cutalike/assets/fonts/Inter-OFL.txt",
   ]) assert.ok(files.includes(`${BUNDLE_NAME}/${file}`), file);

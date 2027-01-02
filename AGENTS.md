@@ -240,6 +240,9 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   `kit/` (three.js, vendored in `kit/vendor`, and people, moves, props, places, light and camera built on it) draws the film
   in the browser already on the user's computer. `scripts/film.py` serves the kit and the film's folder on 127.0.0.1, opens
   that browser headless with an empty profile and collects the frames; it uses only Python's own library.
+  `scripts/desk.py` serves the director's desk (`studio/`, plain files without a build) on 127.0.0.1, where people direct a film
+  by dragging and commenting. It opens films made with `directed` (`kit/direct.js`), a list of shots, and writes only
+  `direction.json` beside them, which `film.py` reads too, so the desk and the finished film show the same pictures.
   `scripts/sound.py` composes a tune and mixes. Its scripts call the rendr command for the voice and music, priced from
   `whoami --json` in the account's own units; `references/own-computer.md` covers people who use their own. `example/` is a film
   to copy from; what it makes goes to `example/build/`, which is ignored by git and left out of every build. CI has no

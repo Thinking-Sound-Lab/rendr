@@ -10,10 +10,12 @@
 my-film/  script.txt  spoken.txt  plan.txt          the words
           voice.wav  words.json  words.fixed.json  scenes.json
           people.js                                  export const hero = man({ ... })
-          film.js                                    export default film({ ... })   acts may be files of their own
+          film.js                                    export default directed({ ... })   shots and moves may be files of their own
+          direction.json                             what the user changed at the director's desk
           sound.json
           build/                                     all that film.py makes
 ```
+**New films are written as a list of shots, `directed({ ... })`: `desk.md` says how.** Then the user can open them at the desk and change them by hand. What follows is `film({ ... })`, which `directed` is made of: the same people, moves, things and places, with a camera for flights through several places that don't fit into shots.
 ```js
 import { cue, film, load, view, floor, house } from 'kit'
 import { hero, boss } from './people.js'
@@ -77,20 +79,22 @@ Scenes that `scenes.json` names and `film.js` does not have yet are drawn grey, 
 **A crowd.** `copies` make sixty out of three drawings. People who stand may be packed .9 apart: the front row hides the bodies behind it. People who crawl, sit or lie need room, or one body gets two heads: 3 apart in a row, 4.5-5 from row to row up the slope, every other row shifted by half a step, and nobody right behind somebody the film is about. Copies stand still; a crowd that moves is moved in `update`, card by card.
 
 ## People: `kit/people.js`
-`man({ name, SHIRT, HAIR, BOOT, CUFF, hat, HAT, BAND, beard, w, big, rest })`, `woman({ DRESS, APRON, HAIR, hat, ... })`, `soldier({ TUNIC, BAND, helmet, beard, badge })`, `ruler({ ROBE, FUR, hat, fur, beard })` for a king, a judge or a rich merchant, `today({ TOP, TROUSERS, TIE, glasses, print, ... })` for an office.
+Everybody has a back and is drawn from behind when a `directed` film sees them so. `man({ name, SHIRT, HAIR, BOOT, CUFF, hat, HAT, BAND, beard, w, big, rest })`, `woman({ DRESS, APRON, HAIR, hat, ... })`, `soldier({ TUNIC, BAND, helmet, beard, badge })`, `ruler({ ROBE, FUR, hat, fur, beard })` for a king, a judge or a rich merchant, `today({ TOP, TROUSERS, TIE, glasses, print, back, ... })` for an office (`print(c)` draws on the chest, `back(c)` on the back).
 `hat`: none short messy bun linen scarf nightcap ring topper straw tricorn flat crown nose kettle hard bowl. `rest` is the face somebody has when nothing happens.
 `couple(c, below, above, { legs, bob, sway, kick, tuck, face, riderFace, hands })` draws one person carrying another on the back; call it from a cast entry's `draw`.
 A hero of your own: copy the closest builder into the film's folder, change its shapes with `blob(c, path, colour)`, `line(c, points, width)`, `oval`, `poly`, `soft`, `at(c, x, y, angle, scale, draw)`, and end with `fit(...)`, which sets the height to 3.05.
 
-**Faces**: bored calm side smirk smug wide shock panic strain puff tender whisper laugh cry sneer howl angry shout rage proud stern sheepish sad. Or `{ ...FACES.calm, mouth: 'o', eye: ['open', x, y] }`.
+**Faces**: bored calm side smirk smug wide shock panic strain puff tender whisper laugh cry sneer howl angry shout rage proud stern sheepish sad down. Or `{ ...FACES.calm, mouth: 'o', eye: ['open', x, y] }`.
 
 ## Moves: `kit/moves.js`
-stand look talk whisper walk run sneak point laugh shock shrug think no angry sad cheer wave carry push sit fall throw.
+stand look lookdown talk whisper walk stroll run sneak point laugh shock shrug think no angry sad cheer wave carry push sit fall throw.
 - `act: 'laugh'` runs from the start of the scene; `act: [[0, 'stand'], [at('laughs') - .28, 'laugh'], [12.4, 'point', { speed: .8 }]]` runs each from its own second and blends the body between them.
 - `go(from, to, t0, speed)` is an `at` for somebody who walks: `go([-6, 0], [0, 0], 3)`. The speed is the walk's own (`MOVES.run.roll` for the others), so no foot slides. `.end` says when they are there.
+- `route([[-6, 8], [-6, 0], [0, 0]], 3, speed, { then: 180 })`: the same round corners, for a `directed` film: `at` and `dir` in one, `.there` the seconds at each point.
+- `stroll` and any move with `toUs: true`: in a `directed` film its legs go to the front and back when somebody comes straight at the camera or leaves it.
 - `hold('walk', (c, t) => mug(c), { hand: 'R', rot, dx, dy, z: 1 })` puts a thing in a hand.
 - `hurl({ back, hit, prop, full, faces })` throws whatever is in both hands; `.mouth(t, who)` is where it leaves them, for a `Pour` or a `Splash`.
-- Own move: `{ f: (t, ch) => ({ face, lean, crouch, y, sq, hipX, hipW, head: { turn, rot, dx, dy }, arms: { L: { to: [x, y], hand: 'open', z }, R }, legs: { L: { to: [x, y] }, R }, held: (c, z) => {} }) }`. Hands count from the middle of the shoulders, feet from the ground. `tr(t, start, [second, value, seconds], ...)` moves a value and lets it settle; `spots(ch)` gives places for hands (`out`, `face`, `hang`), `reach(ch, pose, x, y)` turns a point of the world into one for a hand, `hop(t, start, seconds, height)` is a jump.
+- Own move: `{ f: (t, ch) => ({ face, lean, crouch, y, sq, hipX, hipW, head: { turn, rot, dx, dy, down }, arms: { L: { to: [x, y], hand: 'open', z }, R }, legs: { L: { to: [x, y] }, R }, held: (c, z) => {} }) }`. Hands count from the middle of the shoulders, feet from the ground. `tr(t, start, [second, value, seconds], ...)` moves a value and lets it settle; `spots(ch)` gives places for hands (`out`, `face`, `hang`), `reach(ch, pose, x, y)` turns a point of the world into one for a hand, `hop(t, start, seconds, height)` is a jump.
 
 ## Things: `kit/props.js`
 In a hand or on the ground: spear sword mug letter scroll phone lantern tool('hammer' axe pick broom fork) coin chicken bag sack chest mud. Animals, which look right and walk with `step`: cow pig goose gull. `film.py sheet people.js wardrobe` shows them all, with every hat. A new thing: copy the closest one into the film's folder and change its shape.

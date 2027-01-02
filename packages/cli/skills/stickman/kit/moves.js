@@ -39,9 +39,12 @@ const face = (name, o) => ({ ...FACES[name], ...o })
 export const MOVES = {
   stand: { label: 'Stand', dur: 2.2, f: (t, ch) => ({ face: ch.rest, sq: 0.014 * sin(T * t / 2.2), lean: 0.014 * sin(T * t / 2.2 + 1), head: { rot: 0.02 * sin(T * t / 2.2 - 0.7) } }) },
   look: { label: 'Look around', dur: 2.2, f: (t, ch) => ({ face: face('wide', { eye: ['open', tr(t, 0, [0.2, -1, 0.1], [0.95, 1, 0.1], [1.8, 0, 0.1]), 0] }), lean: tr(t, 0, [0.3, -0.05], [1.05, 0.06], [1.85, 0]), head: { turn: tr(t, 0.35, [0.25, -0.6, 0.2], [1.0, 0.7, 0.25], [1.85, 0.35, 0.2]), rot: tr(t, 0, [0.25, -0.05], [1.0, 0.06], [1.85, 0]) } }) },
+  lookdown: { label: 'Look down', dur: 2.2, f: (t, ch) => ({ face: face('down', { eye: ['down', 0.5 * sin(t * 2.1)] }), head: { turn: 0.05, down: tr(t, 0, [0.03, 1.12, 0.2], [0.26, 1, 0.16]), dy: tr(t, 0, [0.03, 0.07, 0.22]), rot: 0.025 * sin(t * 2.1) } }) },
   talk: { label: 'Talk', dur: 2.2, f: (t, ch) => { const { out } = spots(ch), n = 0.03 * sin(T * 2.3 * t); return { face: face('calm', { eye: ['open', 0.4, 0], mouth: flap(t) }), head: { rot: n, dy: 0.02 * sin(T * 2.3 * t + 1) }, lean: tr(t, 0, [0.2, 0.05], [1.1, -0.04], [1.9, 0]), arms: { R: { to: tr(t, out(1, 0.13, 0.7), [0.15, out(1, 0.34, 0.12), 0.24], [0.6, out(1, 0.42, 0.2), 0.2], [1.1, out(1, 0.13, 0.7), 0.3]), hand: t > 0.2 && t < 1.15 ? 'open' : 'ball' }, L: { to: tr(t, out(-1, 0.13, 0.7), [1.0, out(-1, 0.36, 0.1), 0.24], [1.45, out(-1, 0.42, 0.22), 0.2], [1.9, out(-1, 0.13, 0.7), 0.3]), hand: t > 1.05 && t < 1.95 ? 'open' : 'ball' } } } } },
   whisper: { label: 'Whisper', dur: 2.2, f: (t, ch) => { const p = spots(ch); return { face: t < 0.65 ? face('side', { eye: ['half', t < 0.35 ? -1 : 1, 0], mouth: 'flat' }) : face('whisper', { mouth: Math.floor(t * 8) % 3 ? 'small' : 'tiny' }), lean: tr(t, 0, [0.1, -0.04], [0.55, 0.17]), head: { turn: tr(t, 0.35, [0.1, -0.5, 0.2], [0.55, 0.6, 0.2]), rot: tr(t, 0, [0.55, 0.08]) + 0.015 * sin(T * 4 * t) }, arms: { R: { to: tr(t, p.hang(1), [0.55, p.face(0.52, 0.2), 0.24]), hand: t > 0.6 ? 'open' : 'ball', a: t > 0.6 ? -1.35 : undefined } } } } },
   walk: { label: 'Walk', dur: 2, roll: 1.92, f: (t, ch) => walking(t, ch) },
+  /** Straight at us or away from us: in a directed film one foot comes to the front while the other goes back. From the side, `walk` is the better one. */
+  stroll: { label: 'Walk straight at us', dur: 1.24, roll: 2.4, f: (t, ch) => { const q = (T * t) / 0.62, side = sin(q + 0.35), { s } = spots(ch), g = 0.07 * sin(q - 0.3); return { ...walking(t, ch, { cyc: 0.62, A: 0.4, lift: 0.3 }), toUs: true, hipX: 0.07 * side, lean: -0.035 * side, crouch: 0.06 + 0.05 * cos(2 * q), head: { turn: 0.15, rot: 0.045 * side, dy: 0.02 * cos(2 * q - 1) }, arms: { L: { to: [-(s + 0.16) - g, 0.64 - g], z: 1 }, R: { to: [s + 0.16 - g, 0.64 + g], z: 1 } } } } },
   run: { label: 'Run', dur: 1.9, roll: 4.6, f: (t, ch) => { const { s } = spots(ch), o = { cyc: 0.42, A: 0.46, lift: 0.36, lean: 0.2, face: 'panic' }, p = walking(t, ch, o), sw = cos(T * t / 0.42); return { ...p, y: 0.05 + 0.07 * cos(2 * T * t / 0.42 + 2.4), arms: { L: { to: [-s - 0.02 - sw * 0.4, 0.3 + 0.24 * sw], z: sw > 0 ? -1 : 1 }, R: { to: [s + 0.02 + sw * 0.4, 0.3 - 0.24 * sw], z: sw < 0 ? -1 : 1 } } } } },
   sneak: { label: 'Sneak', dur: 2.4, roll: 0.8, f: (t, ch) => { const p = walking(t, ch, { cyc: 1.2, A: 0.28, lift: 0.3, tip: 0.35, low: 0.1, lean: 0.1, face: face('side', { mouth: 'tiny' }) }), { s } = spots(ch), b = 0.04 * sin(T * t / 0.6); return { ...p, head: { ...p.head, turn: 0.55 }, arms: { L: { to: [-s + 0.12, 0.06 + b], a: 1.3, elbow: 1 }, R: { to: [s + 0.3, 0.0 - b], a: 1.3, elbow: 1 } } } } },
   point: { label: 'Point', dur: 2, f: (t, ch) => { const { out, s } = spots(ch), jab = 0.09 * (hop(t, 0.95, 0.22, 1) + hop(t, 1.2, 0.22, 1)); return { face: t < 0.42 ? ch.rest : 'sneer', lean: tr(t, 0, [0.12, -0.1, 0.2], [0.38, 0.12, 0.26], [1.7, 0]), head: { turn: tr(t, 0.35, [0.38, 0.6, 0.15]), rot: tr(t, 0, [0.12, -0.06], [0.38, 0.05]) }, arms: { R: { to: tr(t, out(1, 0.13, 0.7), [0.12, [s - 0.05, 0.08], 0.2], [0.4, [s + 0.98, -0.1], 0.18], [1.68, out(1, 0.13, 0.7)]).map((v, i) => v - (i ? 0 : jab)), hand: t > 0.4 && t < 1.72 ? 'point' : 'ball', a: t > 0.4 && t < 1.72 ? 0.02 : undefined, elbow: -1 }, L: { to: tr(t, out(-1, 0.13, 0.7), [0.3, out(-1, 0.02, 0.5)]) } } } } },
@@ -92,7 +95,7 @@ export function blend(p, q, u, ch) {
   const o = { ...q }, s = ch.body.shoulder + 0.13, h = (ch.hips ?? 0.16) + 0.03
   for (const k of ['y', 'sq', 'lean', 'crouch', 'hipX']) o[k] = mixNum(p[k], q[k], u)
   o.hipW = mixNum(p.hipW, q.hipW, u, 1); o.head = { ...q.head, turn: mixNum(p.head?.turn, q.head?.turn, u, 0.35) }
-  for (const k of ['dx', 'dy', 'rot', 'hatY']) o.head[k] = mixNum(p.head?.[k], q.head?.[k], u)
+  for (const k of ['dx', 'dy', 'rot', 'hatY', 'down']) o.head[k] = mixNum(p.head?.[k], q.head?.[k], u)
   o.arms = {}; o.legs = {}
   for (const [side, k] of [['L', -1], ['R', 1]]) {
     const a = p.arms?.[side] || {}, b = q.arms?.[side] || {}, f = p.legs?.[side] || {}, g = q.legs?.[side] || {}, rest = [k * s, 0.7], foot = [k * h, 0]
@@ -109,6 +112,13 @@ export const play = (list, { d = 0.17 } = {}) => {
 /** Where somebody is who walks from a to b ([x, z] each), starting at t0. The speed is the walk's own (1.92 head widths a second; run 4.6, sneak 0.8), so no foot slides. Has .end: when they are there. */
 export const go = (a, b, t0, speed = MOVES.walk.roll) => { const n = Math.hypot(b[0] - a[0], b[1] - a[1]), f = (t) => mixv(a, b, cl(((t - t0) * speed) / (n || 1))); f.end = t0 + n / speed; return f }
 
+/** Somebody who walks along points ([x, z] each) from second t0 on and turns round at every corner: `{ who, ...route([door, corner, desk], t0), act: 'walk' }` in the cast of a directed film.
+ *  at and dir are functions of time, there: the second at which each point is reached, end: the last of them. then: which way they face at the end. */
+export const route = (points, t0, speed = MOVES.walk.roll, { then } = {}) => {
+  const there = [t0], way = []; points.slice(1).forEach((b, i) => { const a = points[i]; there.push(there[i] + Math.hypot(b[0] - a[0], b[1] - a[1]) / speed); way.push((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI) }); if (then != null) way.push(then)
+  const leg = (t) => { let i = 0; while (i < points.length - 2 && t >= there[i + 1]) i++; return i }
+  return { there, end: there.at(-1), at: (t) => { const i = leg(t); return mixv(points[i], points[i + 1], cl((t - there[i]) / (there[i + 1] - there[i] || 1))) }, dir: (t) => way.slice(1).reduce((d, w, i) => { const u = cl((t - there[i + 1]) / 0.2 + 0.5); return d + ((((w - way[i] + 180) % 360) + 360) % 360 - 180) * u * u * (3 - 2 * u) }, way[0]) }
+}
 /** A move with something in a hand: hold('walk', (c, t) => mug(c), { hand: 'R' }). rot: how it is turned; dx, dy: from the hand; z 1: before the body, -1: behind it. from, to: seconds of the move while it is held. */
 export const hold = (move, thing, { hand = 'R', rot = 0, dx = 0, dy = 0, z = 1, from = -1, to = 1e9 } = {}) => {
   const m = typeof move === 'string' ? MOVES[move] : Array.isArray(move) ? play(move) : move

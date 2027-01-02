@@ -4,7 +4,7 @@
   check_script.py draft.txt [--type story|you] [--lines]
 Plain text in, exactly as spoken. Numbers are a guard rail: the idea decides the views, not the statistics."""
 import re, json, os, sys, argparse
-PROF = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'references', 'profile.json')))
+PROF = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'references', 'profile.json'), encoding='utf-8'))
 ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(); TENS = '- - twenty thirty forty fifty sixty seventy eighty ninety'.split()
 
 
@@ -36,7 +36,8 @@ def measure(t):
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument('draft'); a.add_argument('--type', default='story', choices=['story', 'you']); a.add_argument('--lines', action='store_true'); a = a.parse_args(); t = open(a.draft).read(); m, S, W = measure(t); warn = 0
+    for out in (sys.stdout, sys.stderr): out.reconfigure(encoding='utf-8')  # Windows would stop at the first emoji
+    a = argparse.ArgumentParser(); a.add_argument('draft'); a.add_argument('--type', default='story', choices=['story', 'you']); a.add_argument('--lines', action='store_true'); a = a.parse_args(); t = open(a.draft, encoding='utf-8').read(); m, S, W = measure(t); warn = 0
     print(f"{'':20s}{'draft':>8s}   measured p10 - median - p90 (35 Shorts)")
     for k, (lo, md, hi) in PROF['script'].items():
         if k == 'you_pct' and a.type == 'you': lo, md, hi = PROF['script_you_pct_second_person']

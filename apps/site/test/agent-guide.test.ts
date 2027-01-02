@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GPU_CREDITS, PLAN_IDS, PLANS } from "@rendr/core/account";
+import { SKILLS } from "../components/app/skills.ts";
 import { agentGuide } from "../lib/agent-guide.ts";
 
 const origin = "https://rendr.example";
@@ -15,6 +16,7 @@ test("the guide describes remote and local workflows for this deployment", () =>
     assert.ok(text.includes(command), command);
   }
   for (const command of ["/rendr:animation", "/rendr:gpu"]) assert.ok(text.includes(command), command);
+  for (const { name } of SKILLS) assert.ok(text.includes(`- [${name}](${origin}/product/`), name);
   assert.match(text, /explicit approval/);
   assert.doesNotMatch(text, /undefined|localhost|\/rendr-(animation|gpu)/);
 });

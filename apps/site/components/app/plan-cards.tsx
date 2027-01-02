@@ -56,28 +56,29 @@ export function PlanCard({ id, currency, badge, children }: { id: Plan; currency
         <Tick>{gpus === 1 ? "1 GPU at a time" : `Up to ${gpus} GPUs at once`}</Tick>
         <Tick>{list.format(machines.map(type => gpuName(MACHINES[type])))}</Tick>
         <Tick>Voiceover, music and sound effects</Tick>
-        <Tick>Both animation skills, with updates</Tick>
+        <Tick>Every stickman, 3D and editing skill, with updates</Tick>
       </ul>
     </article>
   );
 }
 
-/** The 3D animation skill, sold once. */
+/** The five skills, sold once. */
 export function SkillCard({ children }: { children: ReactNode }) {
   return (
     <article className={css.plan} id="plan-skill">
       <div className={css.card} data-plan="skill">
-        <div className={css.name}><h3>{PAGES.skill.name}</h3></div>
+        <div className={css.name}><h3>All five skills</h3></div>
         <p className={css.for}>For your own computer</p>
         <p className={css.price}><b>{SKILL_PRICE}</b> once</p>
         {children}
       </div>
       <div className={css.credits}>
         <p><b>No subscription</b></p>
-        <ul><li>Uses your own Blender</li><li>And your own voice</li></ul>
+        <ul><li>3D animation and stickman</li><li>And three for talking-head videos</li></ul>
       </div>
       <ul className={css.gives}>
-        <Tick><a href={PAGES.skill.path}>Two skills for your AI agent</a></Tick>
+        <Tick><a href={PAGES.skills.path}>See all five</a></Tick>
+        <Tick>Works with your own voice and Blender</Tick>
         <Tick missing>Credits and cloud GPUs</Tick>
         <Tick missing>AI voiceover</Tick>
         <Tick missing>Updates and new skills</Tick>
@@ -86,7 +87,7 @@ export function SkillCard({ children }: { children: ReactNode }) {
   );
 }
 
-/** What rendr sells, side by side on /pricing: the monthly plans, and the 3D animation skill. */
+/** What rendr sells, side by side on /pricing: the monthly plans, and the skills on their own. */
 export function PlanCards({ currency }: { currency: Currency }) {
   return (
     <div className={css.plans} data-cards={4}>
@@ -119,18 +120,6 @@ export function GpuRates({ for: whose }: { for?: Plan | "prepaid" }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** The home page's prices: where plans start, and the GPU rates. All of it is on /pricing. */
-export function PricesInShort({ currency }: { currency: Currency }) {
-  return (
-    <>
-      <p className={css.short}>
-        {PLAN_IDS.map(id => <span key={id}><b>{PLANS[id].name}</b> {formatPrice(PRICES[currency][id].amount, currency)} a month, {PRICES[currency][id].credits.toLocaleString("en-US")} credits</span>)}
-      </p>
-      <GpuRates />
-    </>
   );
 }
 

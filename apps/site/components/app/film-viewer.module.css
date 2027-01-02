@@ -1,0 +1,21 @@
+.viewer { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid var(--edge); border-radius: 20px; background: var(--sheet); color: var(--ink); }
+.viewer[data-wide] { width: min(1040px, calc(100vw - 32px)); }
+.viewer::backdrop { background: var(--backdrop-film); }
+.viewer > div { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.viewer video { display: block; width: auto; height: min(740px, calc(100dvh - 32px)); aspect-ratio: 9 / 16; background: var(--page); }
+.viewer[data-wide] > div { grid-template-columns: minmax(0, 1fr); }
+.viewer[data-wide] video { width: 100%; height: auto; max-height: calc(100dvh - 260px); aspect-ratio: 16 / 9; }
+.about { display: flex; flex-direction: column; gap: 10px; padding: 34px 30px 30px; font-size: 16px; }
+.about > p:first-child { color: var(--soft); font-size: 14px; }
+.about h2 { font-size: 28px; letter-spacing: -0.035em; }
+.about > div { display: grid; justify-items: start; gap: 8px; margin-top: auto; padding: 18px; border-radius: 16px; background: var(--well); }
+.about h3 { font-size: 15px; }
+.about > div button { margin-top: 6px; }
+.close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--sheet); color: inherit; cursor: pointer; }
+.close:hover { box-shadow: 0 0 0 1px var(--edge); }
+
+@media (max-width: 720px) {
+  .viewer > div { grid-template-columns: minmax(0, 1fr); }
+  .viewer video { width: 100%; height: auto; max-height: 68dvh; }
+  .about { padding: 20px 18px 18px; }
+}

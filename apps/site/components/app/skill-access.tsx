@@ -10,10 +10,10 @@ export const support = <a href="mailto:support@thinkingsoundlab.com">contact sup
 export function SkillAccessHead({ state }: { state: Exclude<SkillAccess["state"], "none"> }) {
   if (state === "ready") {
     return (
-      <PageHead title="Your 3D animation skill"
-        lede="You own both skills. Download the ZIP and use them on your computer without a subscription. You can sign in here again for another copy."
+      <PageHead title="Your Rendr skills"
+        lede="Your ZIP has every skill that was on sale when you bought it. Use them on your computer without a subscription. You can sign in here again for another copy."
         actions={<>
-          <ButtonLink main href={SKILL_DOWNLOAD}>Download your skill</ButtonLink>
+          <ButtonLink main href={SKILL_DOWNLOAD}>Download your skills</ButtonLink>
           <ButtonLink href={`${SKILL_THANKS}#install`}>Installation instructions</ButtonLink>
         </>} />
     );

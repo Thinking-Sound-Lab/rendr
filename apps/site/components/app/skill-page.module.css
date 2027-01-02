@@ -1,0 +1,55 @@
+/* The top of a skill's page: what it makes (gallery.module.css) beside a card with its price and the ways to get it. */
+.top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 22px 40px; width: min(100% - var(--gutter), var(--column)); margin-inline: auto; padding-top: 24px; }
+.top > nav { grid-column: 1 / -1; min-width: 0; }
+
+.card { min-width: 0; padding: 26px 26px 24px; border: 1px solid var(--edge); border-radius: 20px; background: var(--sheet); }
+
+.name { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.name > div { min-width: 0; }
+.name h1 { display: inline; font-size: clamp(29px, 2.7vw, 38px); font-weight: 600; letter-spacing: -0.045em; line-height: 1.1; }
+.name > div > span { margin-left: 9px; color: var(--soft); font-size: 13px; }
+.round { display: grid; flex: none; place-items: center; width: 42px; height: 42px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--well); color: var(--ink); cursor: pointer; }
+.round:hover { border-color: var(--edge-strong); }
+.use { margin-top: 12px; font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; padding: 0; color: var(--soft); font-size: 14.5px; list-style: none; }
+.facts li { display: flex; align-items: center; gap: 7px; line-height: 1.3; }
+.facts li:first-child { color: var(--ink); }
+.facts li:first-child svg { color: var(--orange); }
+.facts svg { flex: none; }
+
+.price { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 24px; }
+.price > p { color: var(--soft); font-size: 14.5px; }
+.price b { margin-right: 5px; color: var(--ink); font-size: 38px; font-weight: 640; letter-spacing: -0.045em; line-height: 1; }
+.price > :is(a, span) { min-height: 48px; padding-inline: 28px; }
+
+.what { margin-top: 14px; color: var(--soft); font-size: 14px; }
+.what summary { display: inline-flex; align-items: center; gap: 7px; list-style: none; cursor: pointer; }
+.what summary::-webkit-details-marker { display: none; }
+.what summary span { border-bottom: 1px dotted var(--edge-strong); }
+.what summary:hover { color: var(--ink); }
+.what ul { display: grid; gap: 6px; margin: 12px 0 0; padding: 14px 16px 14px 32px; border-radius: 12px; background: var(--well); color: var(--ink-2); line-height: 1.5; }
+
+.plan { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-top: 22px; padding: 15px 18px 15px 16px; border-radius: 16px; background: var(--orange); color: var(--on-bright); font-size: 13.5px; line-height: 1.4; text-decoration: none; }
+.plan:hover { background: var(--orange-light); }
+.plan i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: var(--ink); }
+.plan b { display: block; margin-bottom: 2px; font-size: 15.5px; font-weight: 600; letter-spacing: -0.015em; }
+
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.ways a { min-height: 48px; }
+.ways a:last-child { background: var(--well); }
+
+.about { margin-top: 22px; color: var(--soft); font-size: 15.5px; line-height: 1.6; text-wrap: pretty; }
+.end { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--edge); color: var(--soft); font-size: 13.5px; }
+.end ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0 18px; padding: 0; list-style: none; }
+.end li { padding: 5px 12px; border: 1px solid var(--edge); border-radius: 999px; background: var(--well); color: var(--ink-2); line-height: 1.3; }
+
+@media (max-width: 1180px) { .top { column-gap: 24px; } }
+@media (max-width: 1020px) { .top { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+  .card { padding: 20px 18px; }
+  .price { flex-wrap: nowrap; }
+  .price b { display: block; margin-bottom: 5px; }
+  .price > :is(a, span) { padding-inline: 22px; }
+  .ways { grid-template-columns: minmax(0, 1fr); }
+}

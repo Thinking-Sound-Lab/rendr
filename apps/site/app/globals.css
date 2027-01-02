@@ -1,23 +1,68 @@
 /*
- * What every page starts from: the fonts and the ink, and a few things that belong to no page in particular. The look
- * itself, with its colors, is in components/app/ (shell.module.css first).
+ * What every page starts from: the colors and fonts, and a few things that belong to no page in particular. The look
+ * itself is in components/app/ (shell.module.css first), which uses these colors by name. The site is dark everywhere.
  */
 
 :root {
-  --ink: #0b0b0b;
-  --ink-2: #3a3833;
+  /* Words, those of a long read, and the quieter ones. */
+  --ink: #f5f1e8;
+  --ink-2: #dcd8ce;
+  --soft: #a5a9a4;
+  /* The page, what stands on it (cards, fields, windows), and what's pressed into it or lights up on it (tracks, tiles). */
+  --page: #121514;
+  --sheet: #1c1e1d;
+  --well: #292c2a;
+  /* Thin borders: a card's, a fainter one, and a stronger one for boxes to fill in and cards pointed at. */
+  --edge: #343836;
+  --line: #242826;
+  --edge-strong: #6b716d;
+  /* What a link or a button turns when pointed at, where it has no color of its own. */
+  --hover: rgba(255, 255, 255, 0.08);
+  /* A tab or a choice that's on, and what's laid over a picture so words can be read on it. */
+  --chosen: #464b48;
+  --veil: rgba(18, 21, 20, 0.86);
+  /* What darkens the page behind a window, and more so behind a film, and the shadow under a menu. */
+  --backdrop: rgba(0, 0, 0, 0.62);
+  --backdrop-film: rgba(0, 0, 0, 0.72);
+  --shadow: rgba(0, 0, 0, 0.45);
+  /* The logo's orange, and the ink that goes on it and on anything else bright. */
+  --orange: #f0a14a;
+  --orange-light: #f5b368;
+  --on-bright: #0b0b0b;
+  /* The brightest boxes and buttons, and what they turn when pointed at. What goes on them besides that ink: a dark button pointed at, quieter words, and a tint. */
+  --bright: #ffffff;
+  --bright-2: #ece8df;
+  --cream: #f5f1e8;
+  --on-bright-2: #33302c;
+  --on-bright-soft: #5d574e;
+  --on-bright-wash: rgba(11, 11, 11, 0.09);
+  --on-bright-edge: rgba(0, 0, 0, 0.08);
+  /* On an orange card: quieter words, and the tint behind a label. */
+  --on-orange-soft: #4c2805;
+  --on-orange-wash: rgba(255, 255, 255, 0.5);
+  /* Orange words, and what's behind them. */
+  --orange-deep: #f5b368;
+  --orange-wash: #33281a;
+  /* The light around the agent's window: its edge, and the glow. */
+  --orange-edge: rgba(240, 161, 74, 0.5);
+  --orange-glow: rgba(240, 161, 74, 0.14);
+  --good: #74c796;
+  --good-wash: #1d3527;
+  --bad: #ff9a9f;
+  --bad-wash: #3d2023;
   --sans: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; scroll-padding-top: 28px; }
+/* The header stays over the page as it scrolls (components/app/shell.module.css). */
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
 
 body {
   margin: 0;
-  background: #fff;
+  background: var(--page);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 15px;
@@ -30,17 +75,15 @@ body {
 p, h1, h2, h3 { margin: 0; }
 a { color: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
-::selection { background: var(--ink); color: #fff; }
+::selection { background: var(--orange); color: var(--on-bright); }
 
 .visually-hidden, .copy-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-.skip { position: absolute; left: 16px; top: 12px; z-index: 30; padding: 9px 14px; border-radius: 10px; background: var(--ink); color: #fff; transform: translateY(-160%); }
+.skip { position: absolute; left: 16px; top: 12px; z-index: 30; padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--page); transform: translateY(-160%); }
 .skip:focus { transform: none; }
 
 /* components/copy-button.tsx */
 .copy-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
-.copy-status.is-error { position: static; width: auto; height: auto; clip: auto; color: #b3202c; font-size: 12px; }
+.copy-status.is-error { position: static; width: auto; height: auto; clip: auto; color: var(--bad); font-size: 12px; }
 
-/* On a phone, the bar at the top stays (components/app/shell.module.css). */
-@media (max-width: 860px) { html { scroll-padding-top: 118px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

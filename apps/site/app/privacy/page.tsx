@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 30, 2026"
+      updated="December 31, 2026"
       contents={contents}
       summary={
         <p>
@@ -63,8 +63,8 @@ export default function PrivacyPage() {
             Dodo Payments&apos; references for the checkout and the payment.
           </li>
           <li>
-            <b>The 3D animation skill.</b> We use your account id to check Dodo Payments for an existing purchase before offering checkout or a download.
-            If you buy the skill, we also give Dodo your email address. It collects your billing details, emails your receipt and hosts the download. The skill&apos;s files send us nothing.
+            <b>Skills bought on their own.</b> We use your account id to check Dodo Payments for an existing purchase before offering checkout or a download.
+            If you buy them, we also give Dodo your email address. It collects your billing details, emails your receipt and hosts the download. The skills&apos; files send us nothing.
           </li>
           <li>
             <b>Your GPU work.</b> The machines you start: their type, when they started and stopped, and what they cost.
@@ -85,7 +85,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>How you use rendr.</b> Our servers record product usage events with your account id, email and name: when you sign up or
-            sign in, tell us where you heard about rendr, choose or change a plan, buy the 3D animation skill, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
+            sign in, tell us where you heard about rendr, choose or change a plan, buy the skills on their own, top up, connect an agent, start or stop a machine or request audio, and which part of rendr
             (the rendr command, the MCP server or the app) and which AI agent (such as Claude Code or Codex) made the request. We
             don&apos;t record what your scripts, prompts or files contain.
           </li>
@@ -162,8 +162,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="cookies" title="6. Cookies">
-        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies. If you
-          close an offer on the home page, your browser remembers that so it isn&apos;t shown again, and tells us nothing.</p>
+        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">

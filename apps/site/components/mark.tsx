@@ -1,10 +1,10 @@
-import { markSvg, type MarkTone } from "./mark-svg";
+import { markSvg } from "./mark-svg";
 
 export { markFile, markSvg, type MarkTone } from "./mark-svg";
 
-/** rendr's mascot on the page (mark-svg.ts draws it). */
-export function Mark({ size = 24, tone = "light" }: { size?: number; tone?: MarkTone }) {
+/** rendr's mascot on the page (mark-svg.ts draws it), in the colors for a dark one. */
+export function Mark({ size = 24 }: { size?: number }) {
   return (
-    <svg className="mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markSvg({ tone, small: size < 26 }) }} />
+    <svg className="mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markSvg({ tone: "dark", small: size < 26 }) }} />
   );
 }

@@ -18,7 +18,7 @@ const FILM = film("sixty-hours");
  */
 export function AuthShell({ title, lede, above, children }: { title: string; lede?: ReactNode; above?: ReactNode; children?: ReactNode }) {
   return (
-    <div className={`${shell.app} ${shell.plain}`}>
+    <div className={shell.app}>
       <div className={css.frame}>
         <div className={css.side}>
           <a className={shell.brand} href="/" aria-label="rendr home"><Mark size={30} />rendr</a>

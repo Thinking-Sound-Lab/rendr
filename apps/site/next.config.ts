@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     return [
       // The games rendr had for a week in December 2026.
       { source: "/game/:path*", destination: "/", permanent: true },
-      { source: "/:section(product|blog|terms|privacy)/", destination: "/:section", permanent: true },
+      { source: "/:section(product|skills|blog|terms|privacy)/", destination: "/:section", permanent: true },
       { source: "/:section(product|blog)/:page/", destination: "/:section/:page", permanent: true },
     ];
   },

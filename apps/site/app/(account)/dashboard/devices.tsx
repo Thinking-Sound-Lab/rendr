@@ -16,7 +16,7 @@ export function DevicesTab({ devices }: DashboardProps) {
     <>
       <PageTitle title="Devices">{devices.length === 0 && "Nothing signed in yet"}</PageTitle>
       <div className={css.signedin}>
-        {devices.length === 0 ? <ButtonLink main href="/dashboard">Connect an agent</ButtonLink> : (
+        {devices.length === 0 ? <ButtonLink main href="/dashboard?tab=mcp">Connect an agent</ButtonLink> : (
           <ul className={css.devices}>
             {devices.map(({ id, name, createdAt, lastUsedAt }) => {
               const agent = name.startsWith(AGENT);

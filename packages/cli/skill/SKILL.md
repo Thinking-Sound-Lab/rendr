@@ -2,13 +2,21 @@
 name: rendr
 description: >-
   General Rendr account, setup, sign-in, update and CLI reference. Use rendr-gpu for specific Blender builds
-  and renders, rendr-animation for end-to-end video production, or stickman for story Shorts with
-  flat ink-drawn people in a 3D world.
+  and renders, rendr-animation for end-to-end 3D video production, or stickman for story Shorts with
+  flat ink-drawn people in a 3D world. To edit a video someone filmed of themselves talking, use cobalt-reels,
+  crimson-studio-reels or cutalike.
 ---
 
 # rendr
 
-For a full video from a prompt, follow `rendr guide animation`. For a specific asset, scene or render, follow `rendr guide gpu`.
+For a full 3D video from a prompt, follow `rendr guide animation`. For a specific asset, scene or render, follow `rendr guide gpu`.
+
+To edit a talking-head video the user filmed, use one of the video editing skills. They run on the user's computer, need no
+Blender, GPU or credits, and never invent footage of the user:
+
+- `cobalt-reels`: a tutorial or explainer, with a demo above the presenter and numbered chapter cards.
+- `crimson-studio-reels`: a dark studio look with big kinetic type, statistics and screenshots.
+- `cutalike`: the editing style of a reference reel the user gives, shot for shot, with their own footage.
 
 `rendr` is a command on PATH. It never prompts, prints text (or JSON with `--json`, with progress on stderr),
 and exits 0 when done, 1 when something failed or isn't ready (the message says what to do), 2 on wrong usage.

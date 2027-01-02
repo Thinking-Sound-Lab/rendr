@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cobalt Reels"
+  short_description: "Edit split-screen tutorial reels with five sequential agents"
+  default_prompt: "Use $cobalt-reels to turn my recording and demo into a vertical tutorial reel."

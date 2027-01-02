@@ -16,10 +16,15 @@ const CARDS = "/blog/render-cost.jpg";
 
 const PICTURES: Record<PageKey, readonly string[]> = {
   product: [dollar.poster, coin.poster],
+  skills: ["/renders/stickman.jpg", "/renders/cobalt-reels.jpg"],
   rendering: ["/blog/cloud-rendering.jpg"],
   faceless: [coin.poster, mirror.poster],
   mcp: ["/blog/blender-mcp.jpg"],
   skill: ["/blog/faceless-channel.jpg"],
+  stickman: ["/renders/stickman.jpg", "/renders/stickman-crowd.jpg"],
+  cobalt: ["/renders/cobalt-reels.jpg", "/renders/cobalt-reels-result.jpg"],
+  crimson: ["/renders/crimson-studio-reels.jpg", "/renders/crimson-studio-reels-number.jpg"],
+  cutalike: ["/renders/cutalike.jpg", "/renders/cutalike-tv.jpg"],
   pricing: [CARDS],
   blog: ["/blog/faster-renders.jpg"],
 };

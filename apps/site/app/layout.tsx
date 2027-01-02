@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
@@ -22,14 +22,17 @@ const mono = localFont({
   variable: "--font-mono",
 });
 
+/** The browser's own bars and controls, in the page's color (app/globals.css's --page). */
+export const viewport: Viewport = { themeColor: "#121514", colorScheme: "dark" };
+
 export async function generateMetadata(): Promise<Metadata> {
   return {
     // Links in metadata (the share image, canonical) are made absolute with the site's own address, never the request's.
     metadataBase: new URL(await siteOrigin()),
     // Device approval links can contain a sign-in code. Keep it out of referrers.
     referrer: "strict-origin",
-    title: "Rendr · Make 3D videos in Claude, ChatGPT and Cursor",
-    description: "Connect Rendr to your AI agent, give it a topic and get a narrated 3D video for your faceless YouTube channel.",
+    title: "Rendr · Agent skills for video",
+    description: "Skills that teach your AI agent to make stickman stories and 3D films, and to edit your talking-head videos.",
     // Google Search Console's ownership check: <meta name="google-site-verification" content="…">.
     verification: { google: "f7sQfI1jwQae2bBIVaZn9AhEmKfjKB1u36m4-INOWHQ" },
   };

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { SKILL_LINKS, SKILL_THANKS, type SkillAction } from "../../lib/skill-links.ts";
+import { SKILL_LINKS, type SkillAction } from "../../lib/skill-links.ts";
 import { SKILL_PRICE } from "../../lib/skill-price.ts";
 import { useSignedIn } from "../use-signed-in.ts";
 import css from "./shell.module.css";
@@ -26,8 +26,11 @@ async function checkSkill(): Promise<SkillAction> {
   }
 }
 
-/** A cookie only tells us to ask. The server checks the account before we offer its download or plan. */
-export function SkillLink({ cardClass, recovery = false }: { cardClass?: string; recovery?: boolean }) {
+/**
+ * A cookie only tells us to ask. The server checks the account before we offer its download or plan. `cardClass` is its look on a
+ * card, which already shows the price.
+ */
+export function SkillLink({ cardClass }: { cardClass?: string }) {
   const signedIn = useSignedIn();
   const [checked, setChecked] = useState<SkillAction>();
   useEffect(() => {
@@ -50,11 +53,5 @@ export function SkillLink({ cardClass, recovery = false }: { cardClass?: string;
   const className = cardClass ?? `${css.button} ${css.primary}`;
   if (!action) return <span className={className} aria-busy="true">Checking access…</span>;
   const { label, href } = SKILL_LINKS[action];
-  return (
-    <>
-      <a className={className} href={href}>{action === "buy" && !cardClass ? `${label}, ${SKILL_PRICE}` : label}</a>
-      {recovery && action === "buy" && <a className={css.button} href={SKILL_THANKS}>Already bought it?</a>}
-      {recovery && action === "download" && <a className={css.button} href={`${SKILL_THANKS}#install`}>Installation instructions</a>}
-    </>
-  );
+  return <a className={className} href={href}>{action === "buy" && !cardClass ? `${label}, ${SKILL_PRICE}` : label}</a>;
 }

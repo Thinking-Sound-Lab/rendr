@@ -4,10 +4,10 @@ import { APIConnectionError, APIConnectionTimeoutError, APIError } from "dodopay
 
 import { client } from "./dodo.ts";
 import { planOptions } from "./plan-options.ts";
-import { SKILL_THANKS, type SkillAction } from "./skill-links.ts";
+import { SKILL_LINKS, SKILL_THANKS, type SkillAction } from "./skill-links.ts";
 
 /*
- * The 3D animation skill (a zip of two: rendr-3d-animation and stickman), sold once beside the plans (app/(account)/welcome/plan), to a signed-in account. It's one Dodo
+ * The five skills, in one zip (packages/cli/scripts/animation-skill.ts builds it), sold together once beside the plans (app/(account)/welcome/plan), to a signed-in account. They're one Dodo
  * product with the zip attached (`pnpm skill:build`), so Dodo takes the payment, emails the buyer their download, lets
  * them fetch it again and takes the download away on a refund. Dodo keeps the orders; the webhook only counts each sale (skillSale).
  *
@@ -26,6 +26,16 @@ export function skillAction(state: SkillAccess["state"], subscription?: Subscrip
   if (state !== "none") return state;
   const { current, canChoose } = planOptions(subscription, now);
   return current ? "included" : canChoose ? "buy" : "billing";
+}
+
+/**
+ * Where "Download" leads. A plan has the skills in it, so someone on one goes to set them up there. Anyone else without a
+ * purchase may have paid a moment ago, so they go to check, not to a checkout.
+ */
+export function downloadLocation(access: SkillAccess, subscription?: Subscription, now = Date.now()): string {
+  if (access.state === "ready") return access.url;
+  const action = skillAction(access.state, subscription, now);
+  return action === "buy" ? SKILL_THANKS : SKILL_LINKS[action].href;
 }
 
 /** Never log SDK messages, responses or request URLs. They can contain buyer data and signed links. */

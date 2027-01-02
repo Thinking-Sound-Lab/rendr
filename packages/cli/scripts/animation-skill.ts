@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import { dirname, join, relative } from "node:path";
 
 /*
- * Builds the skills rendr sells on their own (apps/site/app/product/3d-animation-skill) into one zip:
+ * Builds the five skills rendr sells together, once (apps/site/lib/skill.ts), into one zip:
  *
  *   dist/rendr-skills.zip
  *     rendr-skills/
@@ -11,18 +11,20 @@ import { dirname, join, relative } from "node:path";
  *       rendr-3d-animation/
  *         SKILL.md, references/rendr.md              the product's own (packages/cli/animation-skill)
  *         agents/, references/, scripts/             the rendr-animation skill's, so the two stay in step
- *       stickman/                                  the stickman skill, as the rendr command ships it
+ *       stickman/, cobalt-reels/, crimson-studio-reels/, cutalike/      as the rendr command ships them
  *
- * They work without a rendr account: rendr-3d-animation's SKILL.md keeps the film's record in a file, and both send
- * people who choose rendr's voiceover or cloud GPU to subscribe. Dodo Payments delivers the zip to buyers, who
- * keep the version they bought: a new zip is a new entitlement on the same Dodo product (AGENTS.md, "The 3D animation skill").
+ * They work without a rendr account: rendr-3d-animation's SKILL.md keeps the film's record in a file, it and stickman send
+ * people who choose rendr's voiceover or cloud GPU to subscribe, and the other three use neither. Dodo Payments delivers the zip to buyers, who
+ * keep the version they bought: a new zip is a new entitlement on the same Dodo product (AGENTS.md, "The skills on their own").
  *
  * Usage: pnpm skill:build
  */
 
 export const BUNDLE_NAME = "rendr-skills";
 export const SKILL_NAME = "rendr-3d-animation";
-export const SOLD_SKILLS = [SKILL_NAME, "stickman"] as const;
+/** The skills it sells as the rendr command ships them. */
+const SHIPPED = ["stickman", "cobalt-reels", "crimson-studio-reels", "cutalike"] as const;
+export const SOLD_SKILLS = [SKILL_NAME, ...SHIPPED] as const;
 const cli = join(import.meta.dirname, "..");
 const SHARED = ["agents", "references", "scripts"];
 // Nothing Python, Finder or a film drawn in the stickman skill's example left behind.
@@ -41,7 +43,7 @@ export function buildAnimationSkill(into: string): string {
   }
   cpSync(join(cli, "animation-skill"), animation, { recursive: true, filter });
   renameSync(join(animation, "README.md"), join(root, "README.md"));
-  cpSync(join(cli, "skills", "stickman"), join(root, "stickman"), { recursive: true, filter });
+  for (const skill of SHIPPED) cpSync(join(cli, "skills", skill), join(root, skill), { recursive: true, filter });
   // Each skill's folder is installed on its own, so its links must stay inside it.
   for (const skill of SOLD_SKILLS) checkLinks(join(root, skill));
   // One folder at the top, so unzipping gives the same folders whatever opens it.

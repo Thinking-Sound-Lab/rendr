@@ -46,7 +46,7 @@ export default async function Page() {
   const origin = await siteOrigin();
   const page = PAGES.rendering;
   return (
-    <AppShell current="gpu" jsonLd={jsonLd(origin, [
+    <AppShell jsonLd={jsonLd(origin, [
       serviceNode(origin, { name: "Blender cloud rendering", type: page.name, description: page.description, path: page.path }),
       faqNode(questions),
     ])}>

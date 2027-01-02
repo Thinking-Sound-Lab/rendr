@@ -1,0 +1,4 @@
+interface:
+  display_name: "Crimson Studio Reels"
+  short_description: "Edit studio reels with kinetic type and red graphics"
+  default_prompt: "Use $crimson-studio-reels to turn my takes and screen recordings into an editable vertical reel with timed proof and red kinetic type."

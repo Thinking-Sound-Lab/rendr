@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type Ref } from "react";
+import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { connection, WAYS, type AgentId, type WayId } from "../../lib/agents.ts";
 import { shortPrompt } from "../../lib/prompt.ts";
@@ -21,6 +21,18 @@ export function AddButton({ agent, name, href, onClick }: { agent: AgentId; name
   const look = `${shell.button} ${shell.primary} ${css.add}`;
   const content = <><span><AgentLogo agent={agent} size={19} /></span>Add Rendr to {name}</>;
   return href ? <a className={look} href={href} {...newTab(href)}>{content}</a> : <button type="button" className={look} onClick={onClick}>{content}</button>;
+}
+
+/** A button that opens "Get connected". */
+export function ConnectButton({ url, className, children }: { url: string; className?: string; children: ReactNode }) {
+  const [way, setWay] = useState<WayId>("claude");
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button type="button" className={className} onClick={() => dialog.current?.showModal()}>{children}</button>
+      <GetConnected ref={dialog} way={way} choose={setWay} url={url} isNew />
+    </>
+  );
 }
 
 /** How to add Rendr to one agent: its own link or, where it has none, what to paste and where. */

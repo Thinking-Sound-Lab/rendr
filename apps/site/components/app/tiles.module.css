@@ -1,0 +1,7 @@
+/* A row is 12 tiles, 131 units to a tile of 112 (scripts/tiles.ts), and repeats. It slides by its own width, so it never seems to end. */
+.rows { --tile: clamp(76px, 6.6vw, 112px); --row: calc(var(--tile) * 1572 / 112); display: grid; gap: calc(var(--tile) * 0.24); overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+.rows i { display: block; width: calc(100% + var(--row)); height: var(--tile); background: url("/art/tiles-1.svg") 0 0 / var(--row) 100% repeat-x; animation: slide 90s linear infinite; }
+.rows i + i { background-image: url("/art/tiles-2.svg"); background-position-x: calc(var(--tile) * -0.45); animation-direction: reverse; }
+.rows[data-still] i { animation-play-state: paused; }
+@keyframes slide { to { transform: translateX(calc(-1 * var(--row))); } }
+@media (prefers-reduced-motion: reduce) { .rows i { animation: none; } }

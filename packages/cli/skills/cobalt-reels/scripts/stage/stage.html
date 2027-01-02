@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>stage</title><style>@font-face{font-family:Inter;src:url(/art/inter.ttf);font-weight:100 900}body{font-family:Inter;background:#000}</style>
+<script type="module">
+import {Stage} from './engine.js';import {SCENES} from './scenes.js';
+for(const w of [400,500,600,700])await document.fonts.load(w+' 40px Inter');
+let st,key;
+window.open_=async(id,scale,n)=>{const s=SCENES.find(x=>x.id==id);const h=s.h||960;const k=h+'/'+scale+'/'+n;if(st)st.unload();if(k!=key){st?.dispose();st=new Stage(1080,h,scale,n);key=k}st.load(await s.make());return{from:s.from,to:s.to,W:st.W,H:st.H}};
+let pend=Promise.resolve();
+window.shoot=async(t,sh=1)=>{const a=performance.now();const b=await st.frame(t,sh);const c=performance.now();await pend;pend=fetch('/frame',{method:'POST',body:b});return[st.used,Math.round(c-a),Math.round(performance.now()-c)]};
+window.flush_=()=>pend;
+window.list_=SCENES.map(({id,from,to,h})=>({id,from,to,h:h||960}));
+window.ready=true;
+</script>

@@ -1,7 +1,6 @@
 import { formatPrice, GPU_CREDITS, PLAN_IDS, PLANS, PRICES, type Currency } from "@rendr/core/account";
 import type { Metadata } from "next";
 
-import { OfferBanner } from "../../../../components/app/offer";
 import { GpuRates, PlanCards, Table } from "../../../../components/app/plan-cards";
 import { AppShell, ButtonLink, Cards, Part, Questions } from "../../../../components/app/shell";
 import { IDLE_MINUTES, MAX_HOURS } from "../../../../components/facts.ts";
@@ -34,7 +33,7 @@ const questions = [
   { q: "Do unused credits roll over?", a: "No. Each month’s credits expire when the plan renews." },
   { q: "Am I charged while a GPU sits idle?", a: `Yes, from the moment it starts until it stops, counted by the second. An idle GPU stops by itself after ${IDLE_MINUTES} minutes, and your agent can stop it sooner.` },
   { q: "Is my Claude, ChatGPT or Cursor subscription included?", a: "No. You bring your own account with the agent. Rendr provides the GPUs, Blender and the audio." },
-  { q: "Can I use Rendr without a monthly plan?", a: `You can buy the 3D animation skill once for ${SKILL_PRICE}. It makes videos with the Blender on your own computer and your own voice. It includes no credits or updates. Every plan includes the skill, its updates and any new skills we add.` },
+  { q: "Can I use Rendr without a monthly plan?", a: `You can buy all five skills for ${SKILL_PRICE}, once: 3D animation, Stickman stories and the three that edit talking-head videos. They run on your own computer, with your own voice and Blender. The price includes no credits or updates. Every plan includes the skills, their updates and any new ones we add.` },
   { q: "Can I cancel?", a: "Yes, under Billing on your dashboard. You keep the plan until the end of the month you’ve paid for." },
   { q: "Which currency will I pay in?", a: "US dollars, before tax. Customers in India pay in rupees, before GST, and get the number of credits shown with the rupee price." },
 ];
@@ -49,7 +48,7 @@ function compared(currency: Currency): string[][] {
     ["Or hours on an L4, about", ...PLAN_IDS.map(id => format(Math.floor(PRICES[currency][id].credits / GPU_CREDITS["g6.xlarge"])))],
     ["GPUs at once", ...PLAN_IDS.map(id => String(PLANS[id].gpus))],
     ["Narration, music and effects", ...PLAN_IDS.map(() => "Included")],
-    ["Animation skills, updates and new skills", ...PLAN_IDS.map(() => "Included")],
+    ["Stickman, 3D and video editing skills, with updates", ...PLAN_IDS.map(() => "Included")],
     ["Every agent, and the rendr command", ...PLAN_IDS.map(() => "Included")],
   ];
 }
@@ -58,19 +57,18 @@ export default async function Page({ params }: { params: Promise<{ currency: str
   const currency = pageCurrency((await params).currency);
   const origin = await siteOrigin();
   return (
-    <AppShell sidebar={false} jsonLd={jsonLd(origin, [
-      serviceNode(origin, { name: "Rendr monthly plans", type: "3D video production and cloud GPU rendering", description: PAGES.pricing.description, path: PAGES.pricing.path, offers: true }),
+    <AppShell current="pricing" jsonLd={jsonLd(origin, [
+      serviceNode(origin, { name: "Rendr monthly plans", type: "AI agent skills for video and cloud GPU rendering", description: PAGES.pricing.description, path: PAGES.pricing.path, offers: true }),
       faqNode(questions),
     ])}>
-      <OfferBanner />
       <section className={css.page} aria-labelledby="page-title">
-        <h1 id="page-title">Pick a plan for your 3D videos</h1>
-        <p className={css.lede}>One set of credits pays for rendering, narration, music and sound effects. Cancel anytime.</p>
+        <h1 id="page-title">Every skill, in every plan</h1>
+        <p className={css.lede}>Stickman, 3D and video editing. One set of credits pays for rendering, narration, music and sound effects. Cancel anytime.</p>
         <h2 className="visually-hidden">Plans</h2>
         <PlanCards currency={currency} />
         <small>
           {currency === "INR" ? "Rupees before GST, for customers in India." : "US dollars before tax."} Plans renew monthly, and unused credits expire. There are no
-          top-ups or automatic overages. The skill is {SKILL_PRICE} in US dollars before tax, paid once.
+          top-ups or automatic overages. The five skills on their own are {SKILL_PRICE} in US dollars before tax, paid once.
         </small>
       </section>
 
@@ -85,8 +83,8 @@ export default async function Page({ params }: { params: Promise<{ currency: str
         ]} />
       </Part>
       <Part id="skill" title={`No plan? Pay ${SKILL_PRICE} once`}
-        lede="The 3D animation skill teaches your AI agent to make videos with the Blender on your own computer. Plans already include it, with updates and new skills."
-        action={<ButtonLink href={PAGES.skill.path}>See the skill</ButtonLink>} />
+        lede="You get all five skills, to use on your own computer: 3D animation, stickman stories and talking-head editing. Plans already include them, with updates and new skills."
+        action={<ButtonLink href={PAGES.skills.path}>See the skills</ButtonLink>} />
       <Questions questions={questions} title="Pricing questions" />
     </AppShell>
   );

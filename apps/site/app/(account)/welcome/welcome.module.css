@@ -1,16 +1,16 @@
 /* Onboarding's own parts: its steps, the chips, and what the paywall shows while a payment is confirmed. */
 .steps { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--soft); font-size: 14px; }
 .steps ol { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.steps li { width: 26px; height: 5px; border-radius: 3px; background: #dcd9d2; }
+.steps li { width: 26px; height: 5px; border-radius: 3px; background: var(--edge); }
 .steps li[data-on="true"] { background: var(--orange); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
 .chips label { position: relative; }
 /* The radio stays in the page, under its chip, so the browser can point at it when Continue is pressed with none chosen. */
 .chips input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.chips span { display: flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid rgba(11, 11, 11, 0.2); border-radius: 999px; font-size: 15px; }
+.chips span { display: flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--edge-strong); border-radius: 999px; font-size: 15px; }
 .chips label:hover span { background: var(--well); }
-.chips input:checked + span { border-color: var(--ink); background: var(--ink); color: #fff; }
+.chips input:checked + span { border-color: var(--ink); background: var(--ink); color: var(--on-bright); }
 .chips input:focus-visible + span { outline: 2px solid var(--orange-deep); outline-offset: 2px; }
 
 .signout { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--soft); font-size: 14px; }
@@ -25,6 +25,6 @@
 .waiting p { display: flex; gap: 12px; font-size: 16px; }
 .waiting .gone { display: block; }
 .waiting a { text-underline-offset: 3px; }
-.spinner { flex: none; width: 18px; height: 18px; margin-top: 3px; border: 2px solid #dcd9d2; border-top-color: var(--orange-deep); border-radius: 50%; animation: turn 800ms linear infinite; }
+.spinner { flex: none; width: 18px; height: 18px; margin-top: 3px; border: 2px solid var(--edge); border-top-color: var(--orange-deep); border-radius: 50%; animation: turn 800ms linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

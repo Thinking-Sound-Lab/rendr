@@ -56,6 +56,19 @@ export function SilentLoop({ src, poster, width, height, className, priority = f
   return <video ref={ref} className={className} src={src} poster={poster} width={width} height={height} muted loop playsInline preload={priority ? "metadata" : "none"} {...(label ? { controls: true, "aria-label": label } : { tabIndex: -1, "aria-hidden": true })} />;
 }
 
+/** Whether something that slides by itself may: LoopSwitch stops it with the loops. Its styles keep it still for people who ask for less motion. */
+export function useMoving(): boolean {
+  useEffect(() => {
+    mounted += 1;
+    changed();
+    return () => {
+      mounted -= 1;
+      changed();
+    };
+  }, []);
+  return useSyncExternalStore(subscribe, () => !stopped, () => true);
+}
+
 /** Stops every loop on the page, and starts them again. It's in the root layout, and shows only where loops play. */
 export function LoopSwitch() {
   const state = useSyncExternalStore(subscribe, () => (mounted === 0 || lessMotion().matches ? undefined : stopped ? "stopped" : "playing"), () => undefined);

@@ -1,14 +1,15 @@
 import type { ApiKey, Currency, Subscription } from "@rendr/core/account";
 
 import { AppShell } from "../../../components/app/shell";
-import { AccountFoot } from "./account-foot";
+import { AccountMenu } from "./account-menu";
 import { BillingTab } from "./billing";
 import { DevicesTab } from "./devices";
 import { GpuTab } from "./gpu";
 import { McpTab } from "./mcp";
+import { SkillsTab } from "./skills";
 
-/** The dashboard's pages, as `?tab=` names them: the sidebar's two sections, then the account's. The first is the default. */
-export const TABS = ["mcp", "gpu", "billing", "devices"] as const;
+/** The dashboard's pages, as `?tab=` names them, in the header's order, but for the GPUs, which are in the account menu. The first is the default. */
+export const TABS = ["skills", "mcp", "gpu", "billing", "devices"] as const;
 export type DashboardTab = (typeof TABS)[number];
 
 export interface DashboardProps {
@@ -29,11 +30,12 @@ export interface DashboardProps {
   devices: Pick<ApiKey, "id" | "name" | "createdAt" | "lastUsedAt">[];
 }
 
-/** The dashboard: the home page's own frame, with the person's plan and account at the foot of its sidebar. */
+/** The dashboard: the public pages' own frame, with its own menus and the person's credits and account at the header's end. */
 export function DashboardView(props: DashboardProps) {
   const { tab } = props;
   return (
-    <AppShell current={tab === "mcp" || tab === "gpu" ? tab : undefined} account={<AccountFoot {...props} />}>
+    <AppShell current={tab === "mcp" ? "connect" : tab === "gpu" ? undefined : tab} account={<AccountMenu {...props} />}>
+      {tab === "skills" && <SkillsTab {...props} />}
       {tab === "mcp" && <McpTab {...props} />}
       {tab === "gpu" && <GpuTab {...props} />}
       {tab === "billing" && <BillingTab {...props} />}

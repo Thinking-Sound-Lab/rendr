@@ -16,7 +16,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await currentUser();
   if (!user) redirect("/login?next=/dashboard");
   const query = await searchParams;
-  const tab = TABS.find(id => id === param(query.tab)) ?? "mcp";
+  const tab = TABS.find(id => id === param(query.tab)) ?? TABS[0];
 
   const { store, keys } = accountServices();
   const [account, devices, origin, request] = await Promise.all([store.account(user.id), keys.list(user.id), siteOrigin(), headers()]);

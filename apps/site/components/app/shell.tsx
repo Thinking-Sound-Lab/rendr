@@ -1,58 +1,102 @@
 import { Fragment, type ReactNode } from "react";
 
+import { allPosts } from "../../lib/blog.ts";
+import { PAGES } from "../../lib/pages.ts";
 import type { Question } from "../../lib/seo.ts";
-import { PAGES, PRODUCT_PAGES } from "../../lib/pages.ts";
-import { Icon, McpMark } from "../icons";
+import { Icon } from "../icons";
 import { Mark } from "../mark";
+import { Drop } from "./drop";
+import { SearchBox } from "./search-box";
 import css from "./shell.module.css";
-import { BarWays, SidebarWays } from "./ways-in";
+import { SKILLS, skillHref } from "./skills.ts";
+import { WaysIn } from "./ways-in";
 
-/** What rendr is made of, in the sidebar: connecting an agent, and the GPUs. */
-export type AppSection = "mcp" | "gpu";
+/** The header's entries, each a link or, with `links`, a menu. `id` is what a page gives as `current`. */
+export type Section = "skills" | "pricing" | "learn" | "connect" | "billing" | "devices";
+type Link = { href: string; label: string; text: string };
+/** A menu ends with a link to `href`, the page that has all of it, which `all` names. */
+interface Entry { id: Section; label: string; href: string; links?: readonly Link[]; all?: string }
 
-/** Each section's public page (`href`), and where it is once signed in (`inside`). */
-const SECTIONS: { id: AppSection; label: string; href: string; inside: string; icon: ReactNode }[] = [
-  { id: "mcp", label: "MCP", href: "/", inside: "/dashboard", icon: <McpMark size={17} /> },
-  { id: "gpu", label: "GPU", href: PAGES.rendering.path, inside: "/dashboard?tab=gpu", icon: <Icon name="gpu" size={19} /> },
+const PUBLIC: readonly Entry[] = [
+  {
+    id: "skills", label: "Skills", href: PAGES.skills.path, all: "All skills",
+    links: SKILLS.map(skill => ({ href: skillHref(skill), label: skill.name, text: PAGES[skill.page].blurb })),
+  },
+  { id: "pricing", label: "Pricing", href: PAGES.pricing.path },
+  {
+    // Every post of the blog, newest first.
+    id: "learn", label: "Learn", href: PAGES.blog.path, all: "The whole blog",
+    links: allPosts().map(({ path, title, tag, minutes }) => ({ href: path, label: title, text: `${tag}, ${minutes} min read` })),
+  },
+];
+
+const SIGNED_IN: readonly Entry[] = [
+  { id: "skills", label: "Skills", href: "/dashboard" },
+  { id: "connect", label: "Connect", href: "/dashboard?tab=mcp" },
+  { id: "billing", label: "Billing", href: "/dashboard?tab=billing" },
+  { id: "devices", label: "Devices", href: "/dashboard?tab=devices" },
 ];
 
 /**
- * The frame of every page that looks like the app: a sidebar with rendr's two sections, beside one sheet that holds the page.
- * On a phone the sidebar is a bar across the top. The public pages have the prices and the ways in at its foot. A signed-in person's pages put `account` there instead, and their sections stay in the dashboard.
- * `sidebar={false}` leaves only a bar with the logo and that foot, for pages about buying.
+ * The frame of every page: a bar across the top with the logo, the menus and a search, over the page itself. The public pages
+ * have the ways in at its end. A signed-in person's pages put `account` there
+ * instead, and their menus stay in the dashboard. `bare` leaves only the logo and `account`, for the paywall. `wide` gives the page
+ * more room, for a skill's two halves.
  */
-export function AppShell({ current, sidebar = true, account, jsonLd, children }: {
-  current?: AppSection;
-  sidebar?: boolean;
+export function AppShell({ current, bare = false, wide = false, account, jsonLd, children }: {
+  current?: Section;
+  bare?: boolean;
+  wide?: boolean;
   account?: ReactNode;
   /** The page's structured data, from lib/seo.ts's jsonLd(). */
   jsonLd?: string;
   children: ReactNode;
 }) {
-  const brand = <a className={css.brand} href={account && sidebar ? "/dashboard" : "/"} aria-label={account && sidebar ? "rendr dashboard" : "rendr home"}><Mark size={30} />rendr</a>;
+  const home = account && !bare ? "/dashboard" : "/";
+  const entries = account ? SIGNED_IN : PUBLIC;
   return (
-    <div className={[css.app, !sidebar && css.plain, account && css.inside].filter(Boolean).join(" ")}>
+    <div className={account ? `${css.app} ${css.inside}` : css.app} data-wide={wide || undefined}>
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />}
       <a className="skip" href="#main">Skip to content</a>
-      {sidebar ? (
-        <header className={css.side}>
-          {brand}
-          <nav className={css.sections} aria-label="Main">
-            {SECTIONS.map(({ id, label, href, inside, icon }) => (
-              <a key={id} href={account ? inside : href} aria-current={current === id ? "page" : undefined}>
-                <span className={css.tile} data-tile={id}>{icon}</span>
-                {label}
-              </a>
-            ))}
-          </nav>
-          {account ?? <SidebarWays />}
-        </header>
-      ) : (
-        <header className={css.bar}>{brand}<div>{account ?? <BarWays />}</div></header>
-      )}
+      <header className={css.top}>
+        <a className={css.brand} href={home} aria-label={home === "/" ? "rendr home" : "rendr dashboard"}><Mark size={32} />rendr</a>
+        {!bare && (
+          <>
+            <nav className={css.nav} aria-label="Main">
+              {entries.map(({ id, label, href, links, all }) => links ? (
+                <Drop key={id} className={css.drop} label={label} current={current === id}>
+                  {/* A long menu is two columns. */}
+                  <div className={css.menu} data-long={links.length > 6 || undefined}>
+                    {links.map(link => <MenuLink key={link.href} {...link} />)}
+                    <a className={css.all} href={href}>{all}<Icon name="right" size={12} /></a>
+                  </div>
+                </Drop>
+              ) : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
+            </nav>
+            <SearchBox action={account ? home : PAGES.skills.path} className={css.search} />
+          </>
+        )}
+        <div className={css.ways}>
+          {account ?? <WaysIn />}
+          {!bare && (
+            <Drop className={css.phone} label={<><Icon name="menu" size={20} /><span className="visually-hidden">Menu</span></>}>
+              <nav className={css.sheet} aria-label="Menu">
+                {entries.map(({ id, label, href, links, all }) => links
+                  ? <div key={id}><p>{label}</p>{links.map(link => <a key={link.href} href={link.href}>{link.label}</a>)}<a href={href}>{all}</a></div>
+                  : <a key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</a>)}
+                {!account && <a href="/login">Sign in</a>}
+              </nav>
+            </Drop>
+          )}
+        </div>
+      </header>
       <main id="main" tabIndex={-1} className={css.main}>{children}{account ? <ShortFooter /> : <Footer />}</main>
     </div>
   );
+}
+
+function MenuLink({ href, label, text }: Link) {
+  return <a href={href}><b>{label}</b><span>{text}</span></a>;
 }
 
 /** The release this site is, set by .github/workflows/release.yml when it deploys. */
@@ -60,14 +104,17 @@ const RELEASE = process.env.RENDR_RELEASE ? ` · rendr ${process.env.RENDR_RELEA
 
 /** The site's links, at the foot of every public page. */
 const FOOTER_LINKS: { title: string; links: (readonly [href: string, label: string])[] }[] = [
-  { title: "Product", links: [[PAGES.product.path, "How Rendr works"], ...PRODUCT_PAGES.map(page => [page.path, page.name] as const), [PAGES.pricing.path, "Pricing"]] },
+  { title: "Skills", links: [[PAGES.skills.path, "All skills"], ...SKILLS.map(skill => [skillHref(skill), skill.name] as const), [PAGES.pricing.path, "Pricing"]] },
   {
     title: "Learn",
     links: [
+      [PAGES.product.path, "How 3D films get made"],
+      [PAGES.faceless.path, PAGES.faceless.name],
+      [PAGES.mcp.path, PAGES.mcp.name],
+      [PAGES.rendering.path, PAGES.rendering.name],
       [PAGES.blog.path, "Blog"],
       ["/blog/how-to-start-a-faceless-youtube-channel", "Start a faceless channel"],
       ["/blog/faceless-youtube-channel-ideas", "Faceless channel ideas"],
-      ["/blog/blender-cloud-rendering-guide", "Guide to cloud rendering"],
       ["/blog/blender-mcp-claude-setup", "Set up Blender MCP"],
       ["/llms.txt", "Rendr for AI agents"],
     ],

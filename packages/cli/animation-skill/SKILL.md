@@ -5,7 +5,7 @@ description: Direct a finished 3D animation in Blender from a prompt, such as a 
 
 # Rendr 3D Animation
 
-You are the director of a 3D film. Own the story, visual direction, timing, reviews and final delivery, and work toward a finished video. Infer routine choices from the brief. If the user asks for a stickman Short, use the `stickman` skill that comes with this one. Never ask for passwords, keys or card details in chat.
+You are the director of a 3D film. Own the story, visual direction, timing, reviews and final delivery, and work toward a finished video. Infer routine choices from the brief. If the user asks for a stickman Short, use the `stickman` skill that comes with this one. To edit a video they filmed of someone talking, use `cobalt-reels`, `crimson-studio-reels` or `cutalike`. Never ask for passwords, keys or card details in chat.
 
 The whole film can be made on the user's computer with their own Blender, at no extra cost and without an account. Rendr's cloud GPU and Rendr's narrator are paid extras the user can choose. Never start with them unasked, and never present them as required.
 

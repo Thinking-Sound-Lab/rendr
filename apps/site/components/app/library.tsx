@@ -10,6 +10,36 @@ import shell from "./shell.module.css";
 import { byOutput, countSkills, pickedIn, search, type Output } from "./skills.ts";
 
 /**
+ * While the open filters cover the page, on a screen as narrow as library.module.css says, nothing behind them can be reached,
+ * by Tab or by a screen reader, and Escape closes them wherever the focus is.
+ */
+function whileCovering(panel: HTMLElement, close: () => void): () => void {
+  const narrow = window.matchMedia("(max-width: 1020px)");
+  let behind: Element[] = [];
+  const uncover = () => {
+    for (const element of behind) element.removeAttribute("inert");
+    behind = [];
+  };
+  const cover = () => {
+    uncover();
+    if (!narrow.matches) return;
+    for (let at: Element = panel; at.parentElement && at !== document.body; at = at.parentElement) {
+      behind.push(...[...at.parentElement.children].filter(other => other !== at && !other.hasAttribute("inert")));
+    }
+    for (const element of behind) element.setAttribute("inert", "");
+  };
+  const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && narrow.matches) close(); };
+  cover();
+  narrow.addEventListener("change", cover);
+  document.addEventListener("keydown", escape);
+  return () => {
+    uncover();
+    narrow.removeEventListener("change", cover);
+    document.removeEventListener("keydown", escape);
+  };
+}
+
+/**
  * Every skill (skills.ts) as a card, with one filter beside them: what it makes. The header's search box narrows them too, as people
  * type, and an address can pick an output (/skills?output=video). `children` goes between the title and the cards, and `included` is for someone whose plan has the skills.
  */
@@ -21,10 +51,15 @@ export function Library({ title, included, children }: { title: string; included
   const opener = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
   const side = useId();
+  const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     setPicked(pickedIn(window.location.search));
     return openLibrary(window.location.search);
   }, []);
+  useEffect(() => {
+    if (filters !== "open") return;
+    return whileCovering(panel.current!, closeFilters);
+  }, [filters]);
 
   const skills = search({ outputs: picked, query });
   // Each button is hidden by what it does, so the other one takes the focus.
@@ -39,7 +74,7 @@ export function Library({ title, included, children }: { title: string; included
   return (
     <section className={css.library} data-filters={filters} aria-labelledby="page-title">
       {/* On a narrow screen it covers the page: a click beside the filters, or Escape, closes it. */}
-      <aside className={css.side} id={side} aria-label="Filters" onClick={event => { if (event.target === event.currentTarget) closeFilters(); }} onKeyDown={event => { if (event.key === "Escape") closeFilters(); }}>
+      <aside ref={panel} className={css.side} id={side} aria-label="Filters" onClick={event => { if (event.target === event.currentTarget) closeFilters(); }}>
         <div className={css.filters}>
           <div className={css.head}>
             <h2>Filters</h2>

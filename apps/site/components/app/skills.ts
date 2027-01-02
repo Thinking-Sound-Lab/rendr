@@ -53,13 +53,13 @@ export const SKILLS: readonly Skill[] = [
   {
     page: "stickman", name: "Stickman stories", output: "Stickman",
     promise: "One strange act and its hidden reason, told by ink-drawn people.",
-    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
+    agents: ON_COMPUTER, local: true, updated: "2027-01-02",
     cover: cover("stickman"),
   },
   {
     page: "cobalt", name: "Cobalt Reels", output: "Video", isNew: true,
     promise: "Your talking-head video as a tutorial, with the demo above you.",
-    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
+    agents: ON_COMPUTER, local: true, updated: "2027-01-02",
     cover: cover("cobalt-reels"),
   },
   {
@@ -71,7 +71,7 @@ export const SKILLS: readonly Skill[] = [
   {
     page: "cutalike", name: "Cutalike", output: "Video", isNew: true,
     promise: "Your talking-head video, cut in the style of a reel you like.",
-    agents: ON_COMPUTER, local: true, updated: "2026-12-31",
+    agents: ON_COMPUTER, local: true, updated: "2027-01-02",
     cover: cover("cutalike"),
   },
 ];

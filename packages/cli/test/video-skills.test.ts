@@ -107,6 +107,24 @@ test("Crimson Studio Reels joins shots, graphics and sound into one file of the 
   assert.ok(!existsSync(join(root, "wrong.mp4")));
 });
 
+test("Cobalt Reels says when a preview couldn't be written", { skip: process.platform === "win32" }, (t) => {
+  const root = temporary(t);
+  for (const name of ["motion", "node_modules/puppeteer-core"]) mkdirSync(join(root, name), { recursive: true });
+  writeFileSync(join(root, "motion/render.mjs"), read("cobalt-reels", "scripts/stage/render.mjs"));
+  // A stand-in for the browser, which sends one tiny frame for each still.
+  writeFileSync(join(root, "node_modules/puppeteer-core/index.js"), `let url;
+    const evaluate = async (ask, ...args) => args.length === 3 ? { W: 2, H: 2 } : void await (await fetch(url, { method: "POST", body: Buffer.alloc(6) })).text();
+    exports.launch = async () => ({ newPage: async () => ({ on() {}, goto: async (to) => { url = to; }, waitForFunction: async () => {}, evaluate }), close: async () => {} });`);
+  const still = (ends: number) => {
+    writeFileSync(join(root, "ffmpeg"), `#!/bin/sh\ncat > /dev/null\nexit ${ends}\n`, { mode: 0o755 });
+    return spawnSync(process.execPath, ["motion/render.mjs", "still", "tools", "0,60"], { cwd: root, encoding: "utf8", timeout: 30_000, env: { ...process.env, CHROME: process.execPath, FFMPEG: join(root, "ffmpeg"), PUPPETEER_ROOT: join(root, "package.json") } });
+  };
+  assert.equal(still(0).status, 0);
+  const failed = still(1);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /ffmpeg 1/);
+});
+
 test("Cutalike says what a computer is missing, and starts a folder once it's there", (t) => {
   const root = temporary(t);
   const scripts = join(folder, "cutalike/scripts");

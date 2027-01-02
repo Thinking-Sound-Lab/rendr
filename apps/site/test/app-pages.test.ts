@@ -104,7 +104,7 @@ test("every style uses the colors app/globals.css names", () => {
     // A mask's black is how much of something shows, not a color.
     const styles = readFileSync(new URL(encodeURI(sheet), site), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/mask-image:[^;]+;/g, "");
     assert.deepEqual(styles.match(/#[\da-f]{3,8}\b(?=[^{}]*[;}])|\b(?:rgb|hsl)a?\([^)]*\)/gi) ?? [], [], sheet);
-    for (const [, name] of styles.matchAll(/var\((--(?:on-|orange|bright|backdrop|shadow|sale|good|bad)[\w-]*)\)/g)) assert.ok(names.includes(`  ${name}:`), `${sheet}: ${name}`);
+    for (const [, name] of styles.matchAll(/var\((--(?:on-|orange|bright|backdrop|shadow|good|bad)[\w-]*)\)/g)) assert.ok(names.includes(`  ${name}:`), `${sheet}: ${name}`);
   }
 });
 

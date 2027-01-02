@@ -50,7 +50,6 @@
   --good-wash: #1d3527;
   --bad: #ff9a9f;
   --bad-wash: #3d2023;
-  --sale: #c93549;
   --sans: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: dark;

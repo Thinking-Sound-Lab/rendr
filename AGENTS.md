@@ -277,8 +277,7 @@ local Mac. Customers have a rendr account and a prepaid US-dollar balance, never
   sends `skill bought` to PostHog (`skillSale`). The paywall, checkout action and `/product/3d-animation-skill/thanks`
   check Dodo for the signed-in account's own payment and Digital Files grant (`skillAccess`). The static pricing and skills'
   pages ask `/api/skill` which action to show. A standalone purchase keeps its download even after the buyer subscribes.
-  `/dashboard/skill` checks again for a fresh download of the version bought, and sends someone who has the skills through a plan to its setup steps. No skill purchase unlocks a plan or cloud access. `SKILL_OFFER` (the New Year sale) shows as
-  the bar over the public pages' header (`components/app/offer.tsx`), which says it's on the skills and not on plans. Its price rise after its last day must really happen.
+  `/dashboard/skill` checks again for a fresh download of the version bought, and sends someone who has the skills through a plan to its setup steps. No skill purchase unlocks a plan or cloud access.
 - `packages/mcp`: MCP server (stdio) exposing rendr to Claude Code and Codex as tools, in `src/tools/`. `src/remote.ts`
   is the one people connect by URL (`/mcp` on the GPU server): tools only for the cloud, since it can't see their files,
   and the rendr-animation and rendr-gpu skills as MCP prompts and through `rendr_guide`, since a connection brings no

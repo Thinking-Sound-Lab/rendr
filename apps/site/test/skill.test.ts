@@ -5,7 +5,7 @@ import type { Subscription } from "@rendr/core/account";
 import { APIConnectionError, APIConnectionTimeoutError } from "dodopayments";
 
 import { BUY_SKILL, SKILL_DOWNLOAD, SKILL_LINKS, SKILL_THANKS } from "../lib/skill-links.ts";
-import { SKILL_CENTS, SKILL_OFFER } from "../lib/skill-price.ts";
+import { SKILL_CENTS } from "../lib/skill-price.ts";
 import { downloadLocation, skillAccess, skillAction, skillCheckout, skillErrorCode, skillSale } from "../lib/skill.ts";
 
 const BUYER = { id: "mia", email: "mia@example.com" };
@@ -38,9 +38,6 @@ test("buying the skill opens a one-time Dodo checkout billed to the buyer's acco
   assert.equal((sent.feature_flags as Record<string, unknown>).allow_customer_editing_email, false);
   await assert.rejects(skillCheckout("https://rendr.example", { ...BUYER, email: "" }, dodo), /email/);
   assert.equal(SKILL_CENTS, 1_500);
-  // The sale banner says how much this is off the price the skill goes up to.
-  assert.equal(SKILL_OFFER.regular, "$30");
-  assert.equal(SKILL_OFFER.percentOff, 50);
 });
 
 test("a paid webhook is a skill sale when an account's skill checkout made it, whichever version it sold", () => {

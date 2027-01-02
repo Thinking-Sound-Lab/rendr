@@ -162,8 +162,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="cookies" title="6. Cookies">
-        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies. If you
-          close an offer on the home page, your browser remembers that so it isn&apos;t shown again, and tells us nothing.</p>
+        <p>The site uses only the cookies that keep you signed in. It sets no advertising or analytics cookies.</p>
       </Section>
 
       <Section id="retention" title="7. How long we keep it">

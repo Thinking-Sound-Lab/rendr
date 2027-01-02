@@ -29,7 +29,7 @@ PAGE = '''<!doctype html><meta charset="utf-8"><title>film</title>
 
 def ff():
     """The ffmpeg to use: FFMPEG, a .venv here, the one on the PATH, or the one the imageio-ffmpeg package brings."""
-    for p in (os.environ.get('FFMPEG'), '.venv/bin/ffmpeg', shutil.which('ffmpeg')):
+    for p in (os.environ.get('FFMPEG'), '.venv/bin/ffmpeg', '.venv/Scripts/ffmpeg.exe', shutil.which('ffmpeg')):
         if p and os.path.exists(p): return p
     try:
         import imageio_ffmpeg
@@ -91,7 +91,7 @@ class Session:
                 if path == '/frames': return self.answer(200, json.dumps(me.pick()).encode(), 'application/json')
                 f = me.file_of(path)
                 if f: me.served.add(f); return self.answer(200, f.read_bytes(), TYPES.get(f.suffix.lower(), 'application/octet-stream'))
-                if path != '/favicon.ico': me.events.put(('log', f'{path} is not there'))
+                if path not in ('/favicon.ico', '/film/direction.json'): me.events.put(('log', f'{path} is not there'))
                 self.answer(404)
 
             def do_POST(self):
@@ -118,7 +118,7 @@ class Session:
                 '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1080,1920']
         if sys.platform == 'darwin': args.append('--use-angle=metal')
         if hasattr(os, 'geteuid') and os.geteuid() == 0: args.append('--no-sandbox')
-        log = open(os.path.join(profile, 'browser.log'), 'w+', errors='replace')
+        log = open(os.path.join(profile, 'browser.log'), 'w+', errors='replace', encoding='utf-8')
         p = subprocess.Popen(args + [f'http://127.0.0.1:{server.server_address[1]}/'], stdout=log, stderr=log); began = heard = time.time(); result = None
         try:
             while True:
@@ -135,7 +135,7 @@ class Session:
                 if what == 'log': print('[film]', body, file=sys.stderr)
                 elif what == 'about':
                     g = self.about['graphics']; print('drawn by', g, file=sys.stderr)
-                    if any(k in g.lower() for k in ('swiftshader', 'llvmpipe', 'software')): print('WARN the browser has no graphics card here: this takes many times longer. Draw drafts, or use another computer.', file=sys.stderr)
+                    if any(k in g.lower() for k in ('swiftshader', 'llvmpipe', 'software', 'basic render')): print('WARN the browser has no graphics card here: this takes many times longer. Draw drafts, or use another computer.', file=sys.stderr)
                 elif what in ('picture', 'speeds'): result = body
                 if on_event: on_event(what, body)
         finally:
@@ -207,12 +207,20 @@ def speeds(a):
         print(f"{len(cuts)} cuts, the first at {cuts[0]:.1f} s; shots of " + ', '.join(f'{x:.1f}' for x in long) + ' s (the references: the opening 3-12 s, then 3-4 s on average)')
 
 
+def directed(f):
+    """What changes the pictures in what the desk wrote: not the comments, and not which shots are right as they are. Empty if nothing does."""
+    try: changed = {i: q for i, s in json.loads(f.read_bytes())['shots'].items() if (q := {k: v for k, v in s.items() if k != 'ok'})}; return json.dumps(changed, sort_keys=True).encode() if changed else b''
+    except (ValueError, KeyError, AttributeError): return f.read_bytes()
+
+
 def fingerprint(folder, options, served=()):
     """Changes when the film would look different: with its code, its numbers, or a picture or font it has asked for."""
     h = hashlib.sha256(json.dumps(options, sort_keys=True).encode())
     for root in (SKILL / 'kit', folder):
         for f in sorted(root.rglob('*')):
-            if f.is_file() and f.suffix in ('.js', '.json', '.mjs') and 'build' not in f.relative_to(root).parts and 'node_modules' not in f.parts: h.update(str(f.relative_to(root)).encode()); h.update(f.read_bytes())
+            if f.is_file() and f.suffix in ('.js', '.json', '.mjs') and 'build' not in f.relative_to(root).parts and 'node_modules' not in f.parts:
+                raw = directed(f) if f.name == 'direction.json' else f.read_bytes()
+                if raw or f.name != 'direction.json': h.update(str(f.relative_to(root)).encode()); h.update(raw)
     for f in sorted(served):
         if f.suffix.lower() not in ('.js', '.json', '.mjs') and f.is_file(): h.update(f.name.encode()); h.update(f.read_bytes())
     return h.hexdigest()
@@ -220,7 +228,7 @@ def fingerprint(folder, options, served=()):
 
 def encode(frames, fps, out):
     r = subprocess.run([ff(), '-v', 'error', '-y', '-framerate', str(fps), '-i', str(frames / '%06d.jpg'), '-vf', 'scale=in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709', '-c:v', 'libx264', '-crf', '19', '-preset', 'medium', '-tune', 'animation', '-pix_fmt', 'yuv420p',
-                        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', str(out)], capture_output=True, text=True)
+                        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', str(out)], capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode: sys.exit('ffmpeg: ' + r.stderr[-800:])
 
 
@@ -228,7 +236,7 @@ def draw(a):
     small = a.command == 'draft'; folder, film = split(a.film); ff()
     options = dict(film=film, scale=.5 if small else 1, samples=a.samples or (8 if small else None))
     store = folder / 'build' / ('draft-frames' if small else 'frames'); store.mkdir(parents=True, exist_ok=True); note = store / 'drawn-from.json'
-    known = json.loads(note.read_text()) if note.exists() else {}; old = known.get('mark'); part = a.scene or a.start is not None or a.stop is not None
+    known = json.loads(note.read_text(encoding='utf-8')) if note.exists() else {}; old = known.get('mark'); part = a.scene or a.start is not None or a.stop is not None
     began, todo, done = time.time(), [], []
 
     def pick(about):
@@ -246,7 +254,7 @@ def draw(a):
         if part:
             for i in set(want) if a.again else kept & set(want): (store / f'{i:06d}.jpg').unlink(missing_ok=True)
             kept -= set(want)
-        note.write_text(json.dumps(dict(mark=mark, older=sorted(kept))))
+        note.write_text(json.dumps(dict(mark=mark, older=sorted(kept))), encoding='utf-8')
         todo[:] = [i for i in want if not (store / f'{i:06d}.jpg').exists()]
         print(f'{n} frames, {n - len(todo)} are there already' if len(todo) < n else f'{n} frames', file=sys.stderr); return todo
 
@@ -263,6 +271,7 @@ def draw(a):
 
 
 def main():
+    for out in (sys.stdout, sys.stderr): out.reconfigure(encoding='utf-8')  # Windows would stop at the first emoji
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sub = p.add_subparsers(dest='command', required=True)
     q = sub.add_parser('sheet'); q.add_argument('film', metavar='people.js'); q.add_argument('what', nargs='?', default='lineup', choices=('lineup', 'faces', 'moves', 'wardrobe')); q.add_argument('--who'); q.add_argument('--moves'); q.add_argument('--out'); q.set_defaults(run=sheet)
     q = sub.add_parser('look'); q.add_argument('film'); q.add_argument('seconds', nargs='*'); q.add_argument('--scene'); q.add_argument('--count', type=int, default=8); q.add_argument('--joins', action='store_true'); q.add_argument('--cuts', action='store_true'); q.add_argument('--full', action='store_true', help='full size'); q.add_argument('--clean', action='store_true', help='without captions'); q.add_argument('--samples', type=int, default=12); q.add_argument('--out'); q.set_defaults(run=look)

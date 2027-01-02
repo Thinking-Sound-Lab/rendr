@@ -25,7 +25,7 @@ db = lambda x: 20 * np.log10(np.sqrt(np.mean(np.square(x)) + 1e-12))
 
 
 def rendr(*q):
-    r = subprocess.run(['rendr', *q], capture_output=True, text=True); i = r.stdout.find('{')
+    r = subprocess.run(['rendr', *q], capture_output=True, text=True, encoding='utf-8', errors='replace'); i = r.stdout.find('{')
     try: return json.loads(r.stdout[i:]) if i >= 0 else sys.exit((r.stderr or r.stdout).strip()[-700:])
     except json.JSONDecodeError: sys.exit((r.stderr or r.stdout).strip()[-700:])
 
@@ -33,17 +33,17 @@ def rendr(*q):
 def production(a, stage):
     """The film's Rendr record, with the step that makes this audio claimed. The claim is kept in OUT/claim.json: only it can hand the step in."""
     f = f'{a.out}/production'
-    if os.path.exists(f): p = rendr('production', 'status', open(f).read().strip())
-    else: p = rendr('production', 'start', a.brief, '--narration', '--sound'); open(f, 'w').write(p['productionId'])
+    if os.path.exists(f): p = rendr('production', 'status', open(f, encoding='utf-8').read().strip())
+    else: p = rendr('production', 'start', a.brief, '--narration', '--sound'); open(f, 'w', encoding='utf-8').write(p['productionId'])
     here = p.get('next') and stage in [c['stage'] for c in p['next']['checkpoints']]
-    if here and p['phase'] == 'ready': c = rendr('production', 'claim', p['productionId'], str(p['revision']), p['next']['stage']); json.dump(c, open(f'{a.out}/claim.json', 'w'), indent=1)
+    if here and p['phase'] == 'ready': c = rendr('production', 'claim', p['productionId'], str(p['revision']), p['next']['stage']); json.dump(c, open(f'{a.out}/claim.json', 'w', encoding='utf-8'), indent=1)
     elif not here or p['phase'] != 'working': sys.exit(f"Nothing sent. Rendr makes {'music' if stage == 'sound' else 'the voice'} at the {stage} step; this film is at {(p.get('next') or {}).get('stage', 'its end')} ({p['phase']}). Hand in the steps before it: references/sound.md, \"Music\".")
     return p['productionId']
 
 
 def take(a, kind, *extra):
     """Price without --pay; with it, one new clip, copied to OUT under the next free number."""
-    n = len(open(a.file).read().strip()); lim = 2000 if kind == 'narration' else 450
+    n = len(open(a.file, encoding='utf-8').read().strip()); lim = 2000 if kind == 'narration' else 450
     if n > lim: sys.exit(f'{a.file} has {n} characters, Rendr takes {lim}: ' + ('split the script in two files' if kind == 'narration' else 'shorten the prompt'))
     if not a.pay:          # in what the account pays in: a plan's credits, or dollars
         q = rendr('whoami', '--json')['audioRates']; c = -(-n // 600) * q['narrationPer600Characters'] if kind == 'narration' else -(-int(extra[1]) // 30) * q['musicPer30Seconds']
@@ -52,7 +52,7 @@ def take(a, kind, *extra):
     while os.path.exists(f'{a.out}/{base}{k}.mp3'): k += 1
     shutil.copy(r['file'], f'{a.out}/{base}{k}.mp3'); shutil.copy(a.file, f'{a.out}/{base}{k}.txt'); print('saved', f'{base}{k}.mp3')
     if r.get('wordsFile'): shutil.copy(r['wordsFile'], f'{a.out}/{base}{k}.words.json')
-    json.dump({q: r.get(q) for q in ('productionId', 'kind', 'voice', 'profile')}, open(f'{a.out}/{base}{k}.json', 'w'), indent=1); return f'{a.out}/{base}{k}.mp3'
+    json.dump({q: r.get(q) for q in ('productionId', 'kind', 'voice', 'profile')}, open(f'{a.out}/{base}{k}.json', 'w', encoding='utf-8'), indent=1); return f'{a.out}/{base}{k}.mp3'
 
 
 def load(f, ch):
@@ -61,21 +61,21 @@ def load(f, ch):
 
 def check(a):
     if a.kind == 'voice' and not a.file.endswith('.mp3'):
-        L = [nz(q) for q in re.sub(r'\[[^\]]*\]', ' ', open(a.file).read()).split()]
+        L = [nz(q) for q in re.sub(r'\[[^\]]*\]', ' ', open(a.file, encoding='utf-8').read()).split()]
         for k, _ in pairs(a.hold):
             q, _, n = k.partition('#')
             if L.count(nz(q)) < int(n or 1): sys.exit(f'--hold: "{k}" is not in {a.file}')
     if a.kind != 'voice':
         if not (a.scenes and a.words): sys.exit('music needs --scenes and --words')
-        S = {s['id'] for s in json.load(open(a.scenes))['scenes']}; at = next((w['start'] for w in json.load(open(a.words)) if a.stop and nz(w['w']) == nz(a.stop)), None)
+        S = {s['id'] for s in json.load(open(a.scenes, encoding='utf-8'))['scenes']}; at = next((w['start'] for w in json.load(open(a.words, encoding='utf-8')) if a.stop and nz(w['w']) == nz(a.stop)), None)
         if a.stop and at is None: sys.exit(f'--stop: "{a.stop}" is not in the narration')
-        if a.stop and not any(s['start'] > at + .1 for s in json.load(open(a.scenes))['scenes']): sys.exit(f'--stop: "{a.stop}" is in the last scene, so the song has no scene to come back in. Choose an earlier word')
+        if a.stop and not any(s['start'] > at + .1 for s in json.load(open(a.scenes, encoding='utf-8'))['scenes']): sys.exit(f'--stop: "{a.stop}" is in the last scene, so the song has no scene to come back in. Choose an earlier word')
         for k, _ in pairs(a.level):
             if k not in S: sys.exit(f'--level: no scene "{k}"')
 
 
 def finish_voice(a, mp3):
-    W = json.load(open(mp3[:-4] + '.words.json')); W = W.get('words', W) if isinstance(W, dict) else W; out, note = [], False
+    W = json.load(open(mp3[:-4] + '.words.json', encoding='utf-8')); W = W.get('words', W) if isinstance(W, dict) else W; out, note = [], False
     for w in W:          # the notes come back as words: drop them
         note |= '[' in w['w']; out += [] if note else [dict(w)]; note &= ']' not in w['w']
     W = out; y = load(mp3, 1); h = SR // 200; e = np.array([db(y[i:i + 4 * h]) for i in range(0, len(y) - 4 * h, h)]); sil = e < np.percentile(e, 95) - 40; on = np.where(~sil)[0]; a0, a1 = on[0], on[-1]
@@ -100,7 +100,7 @@ def finish_voice(a, mp3):
     f = int(.008 * SR); up = np.linspace(0, 1, f); pos = max(0, a0 * h - SR // 100); end = min(len(y), a1 * h + int(.12 * SR)); E = [pos] + [b for _, b in cuts]; S = [c for c, _ in cuts] + [end]; buf = y[E[0]:S[0]].copy()
     for b, c in zip(E[1:], S[1:]): nx = y[b - f:c].copy(); buf[-f:] = buf[-f:] * (1 - up) + nx[:f] * up; buf = np.concatenate([buf, nx[f:]])
     n = sum(syl(q) for q in spoken(' '.join(w['w'] for w in W)).split()); L = len(buf) / SR; T = min(1.22, max(1., a.rate * L / n)); tmp = f'{a.out}/_t.wav'; sf.write(tmp, buf, SR, subtype='FLOAT')
-    slow = 'rubberband' if 'rubberband' in subprocess.run([ff(), '-hide_banner', '-filters'], capture_output=True, text=True).stdout else 'atempo'
+    slow = 'rubberband' if 'rubberband' in subprocess.run([ff(), '-hide_banner', '-filters'], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout else 'atempo'
     af = (f'rubberband=tempo={T}:pitchq=quality:transients=crisp:formant=preserved' if slow == 'rubberband' else f'atempo={T}') + ',highpass=f=70,loudnorm=I=-16:TP=-2:LRA=7'
     subprocess.run([ff(), '-v', 'error', '-y', '-i', tmp, '-af', af, '-ar', str(SR), '-c:a', 'pcm_f32le', f'{a.out}/voice.wav'], check=True); os.remove(tmp)
 
@@ -110,7 +110,7 @@ def finish_voice(a, mp3):
     for p, q in zip(W, W[1:]): q['start'] = max(q['start'], round(p['start'] + .03, 3)); p['end'] = min(p['end'], q['start'])
     v, _ = sf.read(f'{a.out}/voice.wav'); cut = lambda w: v[int(w['start'] * SR):int(w['end'] * SR) + 1]; lv = [db(cut(w)) for w in W if w['end'] - w['start'] > .15]; low = float(np.median(lv) - db(cut(W[-1])))
     if low > 1.5: g = np.ones(len(v)); i, r = int(W[-1]['start'] * SR), int(.05 * SR); G = 10 ** (min(low, 5) / 20); g[i:i + r] = np.linspace(1, G, r)[:len(g) - i]; g[i + r:] = G; v = np.clip(v * g, -.89, .89)          # the payoff word is never the quiet one
-    sf.write(f'{a.out}/voice.wav', v, SR, subtype='PCM_16'); json.dump(W, open(f'{a.out}/words.json', 'w'), indent=0)
+    sf.write(f'{a.out}/voice.wav', v, SR, subtype='PCM_16'); json.dump(W, open(f'{a.out}/words.json', 'w', encoding='utf-8'), indent=0)
     try:          # the ranges below were measured with this tracker; another one gives other numbers
         import parselmouth; f0 = parselmouth.Sound(v, sampling_frequency=SR).to_pitch_ac(time_step=.01, pitch_floor=75, pitch_ceiling=450).selected_array['frequency']; f0 = f0[f0 > 0]; st = 12 * np.log2(f0 / np.median(f0)); mel = float(np.percentile(st, 95) - np.percentile(st, 5)); hz = float(np.median(f0))
     except ImportError: mel = hz = None; print('  pitch not checked: pip install praat-parselmouth')
@@ -131,7 +131,7 @@ def bar_jump(y, need):
 
 def fit(a, song):
     from scipy.signal import butter, sosfiltfilt
-    J = json.load(open(a.scenes)); W = json.load(open(a.words)); S = J['scenes']; T = J['frames'] / J['fps']; N = round(T * SR); y = load(song, 2); r = np.abs(y).max(1); i = np.where(r > .05 * r.max())[0]; y = y[max(0, i[0] - 480):i[-1] + 1]          # first note on the first word
+    J = json.load(open(a.scenes, encoding='utf-8')); W = json.load(open(a.words, encoding='utf-8')); S = J['scenes']; T = J['frames'] / J['fps']; N = round(T * SR); y = load(song, 2); r = np.abs(y).max(1); i = np.where(r > .05 * r.max())[0]; y = y[max(0, i[0] - 480):i[-1] + 1]          # first note on the first word
     ck = next((w['start'] for w in W if nz(w['w']) == nz(a.stop)), None) if a.stop else None; join = 'as it is'; x = int(.05 * SR); up = np.linspace(0, 1, x)[:, None]
     if ck is not None:
         back = next(s['start'] for s in S if s['start'] > ck + .1); c, b = max(0, int((ck - .06) * SR)), int(back * SR); k = min(x, c); out = np.zeros((N, 2)); p = y[:c]; out[:len(p)] = p; q = y[-(N - b):] if len(y) >= N - b else np.concatenate([np.zeros((N - b - len(y), 2)), y])
@@ -148,7 +148,8 @@ def fit(a, song):
 
 
 if __name__ == '__main__':
+    for out in (sys.stdout, sys.stderr): out.reconfigure(encoding='utf-8')  # Windows would stop at the first emoji
     a = A.parse_args(); check(a); os.makedirs(a.out, exist_ok=True)
     if a.kind == 'voice': finish_voice(a, take(a, 'narration', '--voice', a.voice) if not a.file.endswith('.mp3') else a.file)          # a raw .mp3 with its .words.json is finished again for free
     else:
-        J = json.load(open(a.scenes)); sec = min(60, int(np.ceil(J['frames'] / J['fps']))); fit(a, a.file if a.kind == 'fit' else take(a, 'music', '--seconds', str(sec)))
+        J = json.load(open(a.scenes, encoding='utf-8')); sec = min(60, int(np.ceil(J['frames'] / J['fps']))); fit(a, a.file if a.kind == 'fit' else take(a, 'music', '--seconds', str(sec)))

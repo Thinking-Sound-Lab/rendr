@@ -9,6 +9,11 @@ Everything here is free and needs no Rendr account. `SKILL` stands for this skil
 
 Ask before installing anything. The Python packages are in SKILL.md, "Tools".
 
+## Mac, Windows or Linux
+The pictures, the director's desk, the tune and the effects work the same on all three. What differs on Windows:
+- Write `python` or `py` where these guides say `python3`, and `.venv\Scripts\` where they say `.venv/bin/`.
+- The `rendr` command is for Mac and Linux. Without it there is no voice or music from Rendr: the user records the voice or brings one (below), and the tune is this skill's own. In WSL (Linux inside Windows) the command works, and the voice it makes can be copied over.
+
 ## How long it takes
 `film.py draft`: about .1 s a frame, three minutes for a minute of film. `film.py render`: about .5 s a frame on an ordinary laptop. It prints the time left after ten frames. The computer stays usable. Tell the user the time before you start a full render, run it in the background or in pieces (`--seconds 500`, exit code 3 means there is more to do), and draw only what changed after a fix (`--scene id`).
 

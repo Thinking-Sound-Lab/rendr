@@ -1,0 +1,60 @@
+# The stickman skill runs on its users' own computers, and many of them have Windows, where none of us works. When the skill
+# changes, this draws, mixes and directs its example there. The "checks" job covers Linux; main doesn't wait for this one.
+name: stickman on Windows
+
+on:
+  pull_request:
+    paths: ["packages/cli/skills/stickman/**", ".github/workflows/stickman.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stickman-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      SKILL: packages/cli/skills/stickman
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The packages and FFmpeg, as the skill's guide says
+        run: |
+          python -m venv .venv
+          .venv/Scripts/pip install --quiet numpy opencv-python imageio-ffmpeg
+          cp -R "$SKILL/example" film
+
+      - name: Check the script and time the scenes
+        run: |
+          .venv/Scripts/python "$SKILL/scripts/check_script.py" film/script.txt --lines
+          .venv/Scripts/python "$SKILL/scripts/scenes.py" film/words.json film/plan.txt --script film/script.txt --out film/scenes.json
+
+      - name: Draw the film and put the sound on it
+        run: |
+          .venv/Scripts/python "$SKILL/scripts/film.py" draft film/film.js --samples 1
+          .venv/Scripts/python "$SKILL/scripts/sound.py" mix film/sound.json --film film/build/draft.mp4 --out film/build/example.mp4
+          .venv/Scripts/python "$SKILL/scripts/check_video.py" film/build/example.mp4
+
+      - name: Open the desk and answer a comment
+        run: |
+          .venv/Scripts/python "$SKILL/scripts/desk.py" open film --quiet &
+          for page in "" studio/app.js film/film.js kit/index.js state; do curl -sSf --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null "http://127.0.0.1:4747/$page"; done
+          echo '{"shots": {}, "comments": [{"id": "c1", "shot": "dock", "t": 1, "text": "zu langsam 🐌"}]}' > film/direction.json
+          .venv/Scripts/python "$SKILL/scripts/desk.py" answer film c1 "Faster now 🏃"
+          .venv/Scripts/python "$SKILL/scripts/desk.py" notes film | grep "answered: Faster now 🏃"
+          .venv/Scripts/python "$SKILL/scripts/desk.py" open film --quiet | grep "open already"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stickman-windows
+          path: film/build/*.mp4
+          if-no-files-found: ignore
+          retention-days: 3

@@ -1,7 +1,7 @@
-// A film of five seconds with two scenes, to copy from: `python3 scripts/film.py draft example/film.js`.
+// A film of five seconds with two shots, to copy from: `python3 scripts/film.py draft example/film.js`, and `python3 scripts/desk.py open example` to direct it.
 // "He loaded a ship with ice and sent it to the hottest island he could find. The whole harbour burst out laughing."
-import { Motes, barrel, blob, box, crate, cue, film, flag, gull, hold, house, ice, load, planks, play, pole, poly, sea, ship, trees, view, seeded, THREE } from 'kit'
-import { boy, docker, fishwife, merchant, sailor } from './people.js'
+import { Motes, barrel, blob, box, crate, cue, directed, direction, flag, go, gull, house, ice, load, planks, play, pole, poly, sea, ship, trees, seeded, THREE } from 'kit'
+import * as people from './people.js'
 
 const words = await load('words.fixed.json'), at = cue(words)
 
@@ -40,40 +40,40 @@ const place = {
   f: (t, ch) => {
     const k = [[0, 0.45, 0.35, 0.06, 0.05], [SET - 0.32, 0.2, 0.55, 0.16, -0.12], [SET, 1.5, -0.2, -0.02, 0.2], [SET + 0.22, 0.95, -0.5, 0.03, 0.02]]
     let i = 0; while (i < 3 && t >= k[i + 1][0]) i++
-    const a = k[i], b = k[min(3, i + 1)], u = i === 3 ? 1 : ((x) => x * x * (3 - 2 * x))((t - a[0]) / (b[0] - a[0])), m = (j) => a[j] + (b[j] - a[j]) * u, x = m(1), y = m(2), on = t < SET
+    const a = k[i], b = k[Math.min(3, i + 1)], u = i === 3 ? 1 : ((x) => x * x * (3 - 2 * x))((t - a[0]) / (b[0] - a[0])), m = (j) => a[j] + (b[j] - a[j]) * u, x = m(1), y = m(2), on = t < SET
     return { face: on ? 'strain' : 'proud', lean: m(4), crouch: m(3), hipW: 0.9, head: { turn: 0.6, rot: on ? -0.05 : 0.04 }, legs: { L: { to: [-0.3, 0] }, R: { to: [0.32, 0] } }, arms: { L: { to: [x - 0.34, y + 0.2] }, R: { to: [x + 0.34, y + 0.22] } }, held: (c, z) => { if (z === 0 && on) { c.save(); c.translate(x, -ch.body.h + ch.body.shoulderY + y); c.rotate(m(4) * 0.6); cube(c); c.restore() } } }
   },
 }
-const min = Math.min
-const bird = (x, y, z, v, f = 0) => ({ draw: (c, t) => gull(c, { flap: Math.sin(t * 9 + f), tilt: 0.05 * Math.sin(t * 3 + f) }), at: (t) => [x + v * t, y + 0.3 * Math.sin(t * 1.4 + f), z], flip: v < 0, card: { w: 2, h: 1.4, feet: 0.7, shadow: false } })
+const bird = (x, y, z, v, f = 0) => ({ name: 'Gull', draw: (c, t) => gull(c, { flap: Math.sin(t * 9 + f), tilt: 0.05 * Math.sin(t * 3 + f) }), at: (t) => [x + v * t, y + 0.3 * Math.sin(t * 1.4 + f), z], flip: v < 0, card: { w: 2, h: 1.4, feet: 0.7, shadow: false } })
 const LAUGH = at('burst') - 0.28 // a laugh needs a breath first: on the word it is already loud
 
-export default film({
-  timing: await load('scenes.json'), words,
-  scenes: {
-    dock: {
-      mood: 'gold', set: harbour, extras: pile,
-      // It starts close on him and the ice, then rises over the quay until the ship and the water say what is going on.
-      camera: [view([0.95, 1.8, 0.2], 7.2, -16, 3, { fov: 48 }), view([1.05, 2.0, 0], 7.6, -4, 6, { fov: 48, t: 1.3 }), view([0.6, 2.7, -1.2], 13, 10, 12, { fov: 52 })],
-      drift: { from: [0, 1], to: [0, 1] }, leave: { pan: -8 },
-      cast: [
-        { who: merchant, act: play([[0, place], [at('hottest') - 0.1, 'point'], [at('find') + 0.1, 'cheer']]), at: [0.2, 0.3] },
-        { who: docker, act: [[0, 'carry'], [1.35, 'shock'], [2.5, 'shrug']], at: (t) => [-2.3 + 0.55 * min(1.35, t), 0.1] },
-        { who: sailor, act: [[0, 'stand'], [at('hottest'), 'look'], [2.6, 'think']], at: [4.3, 1.0], flip: true },
-        bird(-6, 6.4, -4, 1.5), bird(7, 7.6, -8, -1.2, 2), bird(3, 5.4, -12, 0.9, 4),
-      ],
+// ------------------------------------------------------------------ the shots: dir says which way somebody faces, 90 to the right, 270 to the left, 0 towards us
+export const title = 'Ice for the hottest island' // what the desk calls it
+export default directed({
+  words, end: words.at(-1).end + 0.45, people, set: harbour, room: { x: [-9, 9], z: [-2.2, 6] }, direction: await direction(),
+  shots: [
+    {
+      id: 'dock', at: 0, mood: 'gold', extras: pile,
+      // It starts close on him and the ice, then goes back and up, off at once and softly to rest, until the ship and the water say what is going on.
+      cam: [[[0.95, 1.8, 0.2], 7.2, -16, 3, { fov: 48 }], [[1.05, 2.0, 0], 7.6, -4, 6, { fov: 48, u: 0.37 }], [[0.6, 2.7, -1.2], 13, 10, 12, { fov: 52, ease: 'out' }]],
+      cast: {
+        merchant: { who: 'merchant', act: [[0, place], [at('hottest') - 0.1, 'point'], [at('find') + 0.1, 'cheer']], at: [0.2, 0.3], dir: 90 },
+        docker: { who: 'docker', act: [[0, 'carry'], [1.35, 'shock'], [2.5, 'shrug']], at: go([-2.3, 0.1], [-1.56, 0.1], 0, 0.55), dir: 90 },
+        sailor: { who: 'sailor', act: [[0, 'stand'], [at('hottest'), 'look'], [2.6, 'think']], at: [4.3, 1.0], dir: 270 },
+        gull: bird(-6, 6.4, -4, 1.5), gull2: bird(7, 7.6, -8, -1.2, 2), gull3: bird(3, 5.4, -12, 0.9, 4),
+      },
     },
-    laugh: {
-      mood: 'gold', set: harbour, extras: pile,
-      camera: [view([-0.1, 2.0, 0.4], 11.5, 14, 6, { fov: 48 }), view([0, 1.85, 0.4], 9.6, -3, 4, { fov: 48 })],
-      cast: [
-        { who: merchant, act: [[3.2, 'no']], at: [0, 0.2] },
-        { who: docker, act: [[3.2, 'point'], [LAUGH, 'laugh']], at: [-1.45, 0.9] },
-        { who: fishwife, act: [[3.2, 'shock'], [LAUGH - 0.12, 'laugh']], at: [1.5, 1.0], flip: true },
-        { who: sailor, act: [[3.2, 'look'], [LAUGH + 0.06, 'laugh']], at: [2.6, -0.9], flip: true },
-        { who: boy, act: [[3.2, 'cheer'], [LAUGH + 0.12, 'laugh']], at: [-2.7, -0.4] },
-        bird(-6, 6.4, -4, 1.5), bird(9, 7.2, -8, -1.2, 2),
-      ],
+    {
+      id: 'laugh', at: at('The whole') - 0.05, mood: 'gold', extras: pile, // cut on the first word of the new thought
+      cam: [[[-0.1, 2.0, 0.4], 11.5, 14, 6, { fov: 48 }], [[0, 1.85, 0.4], 9.6, -3, 4, { fov: 48 }]],
+      cast: {
+        merchant: { who: 'merchant', act: [[3.2, 'no']], at: [0, 0.2], dir: 90 },
+        docker: { who: 'docker', act: [[3.2, 'point'], [LAUGH, 'laugh']], at: [-1.45, 0.9], dir: 90 },
+        fishwife: { who: 'fishwife', act: [[3.2, 'shock'], [LAUGH - 0.12, 'laugh']], at: [1.5, 1.0], dir: 270 },
+        sailor: { who: 'sailor', act: [[3.2, 'look'], [LAUGH + 0.06, 'laugh']], at: [2.6, -0.9], dir: 270 },
+        boy: { who: 'boy', act: [[3.2, 'cheer'], [LAUGH + 0.12, 'laugh']], at: [-2.7, -0.4], dir: 90 },
+        gull: bird(-6, 6.4, -4, 1.5), gull2: bird(9, 7.2, -8, -1.2, 2),
+      },
     },
-  },
+  ],
 })

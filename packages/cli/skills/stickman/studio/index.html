@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Director's desk</title>
+<link rel="stylesheet" href="/studio/style.css">
+<script type="importmap">{"imports":{"kit":"/kit/index.js","kit/":"/kit/","three":"/kit/vendor/three.module.js","three/addons/utils/BufferGeometryUtils.js":"/kit/vendor/BufferGeometryUtils.js"}}</script>
+</head>
+<body>
+<header id="top">
+  <h1 id="title">Director's desk</h1>
+  <span id="saved" role="status">Opening the film…</span>
+  <span class="gap"></span>
+  <span class="quiet" id="bye">Finished? Write “done” in the chat.</span>
+  <button id="undo" title="Undo (⌘Z or Ctrl+Z)">Undo</button>
+  <button id="redo" title="Redo (⇧⌘Z or Ctrl+Shift+Z)">Redo</button>
+  <button id="before" title="Hold to see the film without your changes">Hold to compare</button>
+</header>
+<div id="news" hidden></div>
+
+<main>
+  <section id="camera" aria-label="Camera">
+    <h2>Camera</h2>
+    <div class="label">Your changes go to</div>
+    <div id="points" class="chips"></div>
+    <canvas id="map" aria-label="The room from above"></canvas>
+    <div id="sliders"></div>
+    <div class="label" id="motionof">Camera speed in this shot</div>
+    <div id="motions" class="chips"></div>
+    <div id="pace"></div>
+    <div class="row tight"><button id="watch" title="Plays this shot over and over; change the speed while it plays">Watch this shot</button></div>
+    <p id="arrives" class="quiet"></p>
+    <div class="label">Quick views</div>
+    <div id="views" class="chips"></div>
+    <div class="label">Camera move in this shot</div>
+    <div id="trips" class="chips"></div>
+    <div class="label">Light</div>
+    <div id="moods" class="chips"></div>
+    <div class="label">Cut into this shot</div>
+    <div id="cuts" class="chips"></div>
+    <div class="row"><button id="resetcam">Reset camera</button><button id="resetshot">Reset whole shot</button></div>
+  </section>
+
+  <section id="stage" aria-label="Picture">
+    <div id="tools" role="toolbar" aria-label="Tools"></div>
+    <div id="frame"><div id="picture"><div id="over"></div><div id="wait">Building the film…</div></div></div>
+    <p id="hint"></p>
+  </section>
+
+  <section id="side" aria-label="People and comments">
+    <div id="who"><div id="person"></div><div id="cast"></div></div>
+    <div id="notes"></div>
+  </section>
+</main>
+
+<footer>
+  <div id="transport">
+    <button id="play" title="Play or stop (space)">Play</button>
+    <button id="loop" aria-pressed="false" title="Play only this shot, over and over">Loop this shot</button>
+    <button id="caps" aria-pressed="true" title="Show or hide the words">Words</button>
+    <span id="clock"></span>
+    <div id="line"></div>
+  </div>
+  <div id="timeline"></div>
+</footer>
+<div id="picker" hidden></div>
+<script type="module" src="/studio/app.js"></script>
+</body>
+</html>

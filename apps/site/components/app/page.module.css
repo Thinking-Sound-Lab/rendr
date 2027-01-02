@@ -28,7 +28,7 @@
 .features > li > p { max-width: 58ch; color: var(--soft); font-size: 15.5px; text-wrap: pretty; }
 .art { display: grid; justify-items: center; align-items: start; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 13px; background: var(--well); }
 .wide { display: block; width: 100%; height: 100%; object-fit: cover; }
-.tall { display: block; width: 37%; height: auto; margin-top: 7%; border-radius: 14px; box-shadow: 0 0 0 1px rgba(240, 161, 74, 0.55), 0 0 0 5px rgba(240, 161, 74, 0.15); }
+.tall { display: block; width: 37%; height: auto; margin-top: 7%; border-radius: 14px; box-shadow: 0 0 0 1px var(--orange-edge), 0 0 0 5px var(--orange-glow); }
 /* A few words in place of a picture */
 .art > p { align-self: center; width: min(100% - 40px, 380px); padding: 14px 18px; border-radius: 16px; background: var(--sheet); font-size: 15.5px; line-height: 1.5; }
 .art > ul { display: grid; align-self: center; gap: 8px; width: min(100% - 40px, 300px); margin: 0; padding: 0; list-style: none; }

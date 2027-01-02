@@ -37,7 +37,7 @@
 .drop[open] > summary svg { transform: rotate(180deg); }
 
 /* What opens under the bar */
-.menu, .sheet { position: absolute; z-index: 11; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.45); }
+.menu, .sheet { position: absolute; z-index: 11; border: 1px solid var(--edge); border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 38px var(--shadow); }
 .menu { top: calc(100% + 9px); left: 0; display: grid; gap: 2px; width: 312px; padding: 7px; }
 .menu a { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; text-decoration: none; }
 .menu a:hover { background: var(--well); }

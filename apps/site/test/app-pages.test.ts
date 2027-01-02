@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -91,6 +91,20 @@ test("the landing page's rows of drawings are as wide as their styles say", () =
     const [, width, height] = readFileSync(new URL(`../public/art/tiles-${row}.svg`, import.meta.url), "utf8").match(/viewBox="0 0 (\d+) (\d+)"/)!;
     assert.ok(styles.includes(`calc(var(--tile) * ${width} / ${height})`), `row ${row}`);
     assert.ok(styles.includes(`/art/tiles-${row}.svg`), `row ${row}`);
+  }
+});
+
+test("every style uses the colors app/globals.css names", () => {
+  const site = new URL("..", import.meta.url);
+  const sheets = ["app", "components"].flatMap((folder) => (readdirSync(new URL(folder, site), { recursive: true }) as string[]).map((name) => `${folder}/${name}`))
+    .filter((name) => name.endsWith(".css") && name !== "app/globals.css");
+  assert.ok(sheets.length > 10);
+  const names = readFileSync(new URL("app/globals.css", site), "utf8");
+  for (const sheet of sheets) {
+    // A mask's black is how much of something shows, not a color.
+    const styles = readFileSync(new URL(encodeURI(sheet), site), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/mask-image:[^;]+;/g, "");
+    assert.deepEqual(styles.match(/#[\da-f]{3,8}\b(?=[^{}]*[;}])|\b(?:rgb|hsl)a?\([^)]*\)/gi) ?? [], [], sheet);
+    for (const [, name] of styles.matchAll(/var\((--(?:on-|orange|bright|backdrop|shadow|sale|good|bad)[\w-]*)\)/g)) assert.ok(names.includes(`  ${name}:`), `${sheet}: ${name}`);
   }
 });
 

@@ -21,6 +21,10 @@
   /* A tab or a choice that's on, and what's laid over a picture so words can be read on it. */
   --chosen: #464b48;
   --veil: rgba(18, 21, 20, 0.86);
+  /* What darkens the page behind a window, and more so behind a film, and the shadow under a menu. */
+  --backdrop: rgba(0, 0, 0, 0.62);
+  --backdrop-film: rgba(0, 0, 0, 0.72);
+  --shadow: rgba(0, 0, 0, 0.45);
   /* The logo's orange, and the ink that goes on it and on anything else bright. */
   --orange: #f0a14a;
   --orange-light: #f5b368;
@@ -32,6 +36,10 @@
   --on-bright-2: #33302c;
   --on-bright-soft: #5d574e;
   --on-bright-wash: rgba(11, 11, 11, 0.09);
+  --on-bright-edge: rgba(0, 0, 0, 0.08);
+  /* On an orange card: quieter words, and the tint behind a label. */
+  --on-orange-soft: #4c2805;
+  --on-orange-wash: rgba(255, 255, 255, 0.5);
   /* Orange words, and what's behind them. */
   --orange-deep: #f5b368;
   --orange-wash: #33281a;

@@ -52,7 +52,7 @@
 @media (max-width: 1020px) {
   .library { grid-template-columns: minmax(0, 1fr); }
   .side { display: none; }
-  .library[data-filters="open"] .side { position: fixed; inset: 0; z-index: 20; display: block; border: 0; background: rgba(0, 0, 0, 0.6); }
+  .library[data-filters="open"] .side { position: fixed; inset: 0; z-index: 20; display: block; border: 0; background: var(--backdrop); }
   .filters { position: static; width: min(310px, 88vw); height: 100dvh; max-height: none; padding-top: 16px; background: var(--page); }
   .filters label { min-height: 38px; font-size: 15px; }
   .hide { width: 40px; height: 40px; }

@@ -1,6 +1,6 @@
 .viewer { width: min(860px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid var(--edge); border-radius: 20px; background: var(--sheet); color: var(--ink); }
 .viewer[data-wide] { width: min(1040px, calc(100vw - 32px)); }
-.viewer::backdrop { background: rgba(0, 0, 0, 0.72); }
+.viewer::backdrop { background: var(--backdrop-film); }
 .viewer > div { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); }
 .viewer video { display: block; width: auto; height: min(740px, calc(100dvh - 32px)); aspect-ratio: 9 / 16; background: var(--page); }
 .viewer[data-wide] > div { grid-template-columns: minmax(0, 1fr); }

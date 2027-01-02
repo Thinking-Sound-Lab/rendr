@@ -1,10 +1,10 @@
 /* The orange button that adds Rendr to an agent, here and at the top of the page */
 :is(a, button).add { min-height: 46px; font-size: 16px; }
-.add > span { display: grid; place-items: center; width: 34px; height: 34px; margin-left: -12px; border-radius: 50%; background: #fff; }
+.add > span { display: grid; place-items: center; width: 34px; height: 34px; margin-left: -12px; border-radius: 50%; background: var(--bright); }
 
 /* "Get connected" */
 .window { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: auto; border: 1px solid var(--edge); border-radius: 22px; background: var(--sheet); color: var(--ink); text-align: left; }
-.window::backdrop { background: rgba(0, 0, 0, 0.62); }
+.window::backdrop { background: var(--backdrop); }
 .window > div { position: relative; padding: 26px 26px 28px; }
 .close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .close:hover { background: var(--well); }

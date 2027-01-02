@@ -141,7 +141,7 @@ function reel(t: TestContext) {
   for (const shape of ["9x16", "1x1"]) write(`Reel - ${shape}.mp4`, "approved");
   const scripts = join(folder, "cutalike/scripts");
   const call = (command: string, ...args: string[]) => {
-    const made = spawnSync(command, args, { cwd: root, encoding: "utf8", env: { ...process.env, REEL_TOOLS: join(root, "tools"), HF_BIN: join(root, "hyperframes"), HYPERFRAMES_BROWSER_PATH: "/bin/true" } });
+    const made = spawnSync(command, args, { cwd: root, encoding: "utf8", env: { ...process.env, PYTHONPATH: join(root, "modules"), REEL_TOOLS: join(root, "tools"), HF_BIN: join(root, "hyperframes"), HYPERFRAMES_BROWSER_PATH: "/bin/true" } });
     return { status: made.status, said: made.stdout + made.stderr };
   };
   return {
@@ -181,6 +181,37 @@ test("Cutalike replaces an approved reel only with one that was checked", { skip
   checked([]);
   assert.equal(python("export.py", "deliver").status, 0);
   assert.deepEqual([frames("Reel - 9x16.mp4"), frames("Reel - 1x1.mp4"), existsSync(join(root, "build/new"))], [30, 30, false]);
+});
+
+test("Cutalike's check looks at and listens to the files it approves, not a draft made since", { skip: skipPackages }, (t) => {
+  const { root, write, ffmpeg, python, frames } = reel(t);
+  // A stand-in for the speech model, which "hears" the pitch of a sound as its one word.
+  mkdirSync(join(root, "modules"));
+  write("modules/faster_whisper.py", `import numpy as np
+from types import SimpleNamespace as S
+class WhisperModel:
+    def __init__(self, *a, **k): pass
+    def transcribe(self, y, **k): return [S(words=[S(word=f"{np.argmax(np.abs(np.fft.rfft(y))) * 16000 / len(y):.0f}Hz", start=0)])], None
+`);
+  const check = () => {
+    const { status, said } = python("check.py", "en");
+    assert.equal(status, 0, said);
+    return { heard: said.match(/\d+Hz/)?.[0], stills: ["opening", "shots1"].map((name) => readFileSync(join(root, `qa/${name}.jpg`)).toString("base64")) };
+  };
+  assert.equal(python("export.py").status, 0);
+  const final = check();
+  assert.ok(Math.abs(parseInt(final.heard!) - 300) < 5, final.heard);
+
+  // A draft of the same length replaces the picture and the sound, and leaves the waiting final alone.
+  ffmpeg("-f", "lavfi", "-i", "color=red:s=320x568:r=30", "-frames:v", "30", "-pix_fmt", "yuv420p", "build/picture.mp4");
+  ffmpeg("-f", "lavfi", "-i", "sine=f=1200:d=1", "build/master.wav");
+  assert.equal(python("export.py", "draft").status, 0);
+  assert.deepEqual(check(), final);
+  assert.equal(python("export.py", "deliver").status, 0);
+
+  // With nothing new, it's the delivered files that are checked.
+  assert.deepEqual(check(), final);
+  assert.equal(frames("Reel - 9x16.mp4"), 30);
 });
 
 test("Cutalike stops when a check or a render fails", { skip: skipFfmpeg }, (t) => {

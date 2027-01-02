@@ -246,6 +246,18 @@ for path in ('/film/film.js', '/kit/index.js', '/fonts/LibreFranklin-Black.ttf',
   assert.match(python([join(scripts, "film.py"), "draft", join(root, "no.js")], env).stderr, /no\.js is not there/);
 });
 
+test("the page and desk.py put two versions of a direction together alike", { skip }, async () => {
+  const { merge } = await import(pathToFileURL(join(skill, "studio", "edit.js")).href);
+  const note = (id: string, t: number, more = {}) => ({ id, t, text: id, ...more });
+  const base = { shots: { a: { shift: 1 }, b: { shift: 1 }, c: { shift: 1 }, d: {} }, comments: [note("n1", 1), note("n2", 2), note("n3", 3)] };
+  const mine = { shots: { a: { shift: 2 }, b: { shift: 1 }, d: {}, e: { ok: true } }, comments: [note("n1", 1), note("n3", 3, { text: "mine" }), note("n5", 0.5)] };
+  const theirs = { by: "them", shots: { a: { shift: 3 }, b: { shift: 4 }, c: { shift: 1 }, d: {} }, comments: [note("n1", 1, { done: true }), note("n2", 2), note("n3", 3, { text: "theirs" }), note("n4", 4)] };
+  const expected = { by: "them", shots: { a: { shift: 2 }, b: { shift: 4 }, d: {}, e: { ok: true } }, comments: [note("n5", 0.5), note("n1", 1, { done: true }), note("n3", 3, { text: "mine" }), note("n4", 4)] };
+  assert.deepEqual(merge(base, mine, theirs), expected);
+  const merged = python(["-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import desk; print(json.dumps(desk.merge(*json.loads(sys.argv[2]))))", scripts, JSON.stringify([base, mine, theirs])]);
+  assert.deepEqual(JSON.parse(merged.stdout), expected, merged.stderr);
+});
+
 test("the desk's page is code a browser can read", () => {
   for (const file of readdirSync(join(skill, "studio")).filter((name) => name.endsWith(".js"))) {
     const read = spawnSync(process.execPath, ["--check", "--input-type=module"], { encoding: "utf8", input: readFileSync(join(skill, "studio", file), "utf8") });
@@ -280,14 +292,18 @@ look = lambda: film.fingerprint(folder, {})
 # A page that is being closed can't wait for the answer to the save before: its last one counts after that save, and after no other.
 last = {'shots': {'one': {'shift': 1}}, 'comments': [{'id': 'c1', 'shot': 'one', 't': 1, 'text': 'far too slow'}]}
 code, _, m2 = ask('/direction', {**mine, 'shots': {'one': {'shift': .5}}}, if_match=new, save='p-1'); out.append([code, ask('/direction', last, if_match=new, save='p-2', after='p-0')[0], ask('/direction', last, if_match=new, save='p-2', after='p-1')[0], json.loads(ask('/direction')[1]) == last])
+# Somebody answers a comment while the page is being closed: both are kept. A page that is still there puts them together itself.
+code, raw, m3 = ask('/direction'); late = json.loads(raw); late['shots']['two'] = {'shift': 2}; import subprocess
+answer = lambda id, text: subprocess.Popen([sys.executable, '-B', sys.argv[1] + '/desk.py', 'answer', str(folder), id, text], stdout=subprocess.DEVNULL)
+answer('c1', 'done').wait(); out.append([ask('/direction', late, if_match=m3)[0], ask('/direction', late, if_match='never seen', closing='yes')[0], ask('/direction', late, if_match=m3, closing='yes')[0]])
+both = json.loads(ask('/direction')[1]); out.append([both['shots'], both['comments'][0].get('reply')]); m2 = ask('/direction')[2]
 # A file that can't be read isn't an empty one, and nothing is saved over it.
 good = (folder / 'direction.json').read_bytes(); (folder / 'direction.json').write_text('{"shots": {'); out.append([ask('/direction')[0], ask('/direction', mine, if_match=m2)[0], (folder / 'direction.json').read_text()]); (folder / 'direction.json').write_bytes(good)
 # The page hears of new words, not of what it wrote itself.
 state = lambda: json.loads(ask('/state')[1])['film']; s1 = state(); (folder / 'direction.json').write_text(json.dumps(mine)); s2 = state(); (folder / 'words.fixed.json').write_text('[]'); out.append([s1 == s2, s2 == state()])
 # The page and \`desk.py answer\` write at the same time: every one of both is there in the end.
-import subprocess
 (folder / 'direction.json').write_text(json.dumps({'shots': {}, 'comments': [{'id': f'a{i}', 'shot': 'one', 't': i, 'text': '?'} for i in range(6)]}))
-others = [subprocess.Popen([sys.executable, '-B', sys.argv[1] + '/desk.py', 'answer', str(folder), f'a{i}', 'yes'], stdout=subprocess.DEVNULL) for i in range(6)]; n = 0
+others = [answer(f'a{i}', 'yes') for i in range(6)]; n = 0
 while n < 40:
     _, raw, m = ask('/direction'); d = json.loads(raw); d['shots'][f's{n}'] = {'shift': 1}; n += ask('/direction', d, if_match=m)[0] == 200
 codes = [p.wait() for p in others]; d = json.loads((folder / 'direction.json').read_text()); out.append([codes, len(d['shots']), sum(c.get('done', False) for c in d['comments'])])
@@ -296,7 +312,7 @@ codes = [p.wait() for p in others]; d = json.loads((folder / 'direction.json').r
 print(json.dumps(out), file=sys.stderr)
 `, scripts, film], env);
   assert.deepEqual(JSON.parse(asked.stderr), [[200, 200, 200, 200, 200, 404, 404, 404, 404], [200, { shots: {}, comments: [] }], [409, 403, 403, false], [200, true, 409, 400],
-    [200, 409, 200, true], [500, 500, '{"shots": {'], [true, false], [[0, 0, 0, 0, 0, 0], 40, 6], [true], [true, false]]);
+    [200, 409, 200, true], [409, 409, 200], [{ one: { shift: 1 }, two: { shift: 2 } }, "done"], [500, 500, '{"shots": {'], [true, false], [[0, 0, 0, 0, 0, 0], 40, 6], [true], [true, false]]);
 
   writeFileSync(join(film, "direction.json"), JSON.stringify({ shots: {}, comments: [{ id: "c1", shot: "one", t: 1, text: "too slow" }, { id: "c2", shot: "one", t: 2, text: "good", done: true }] }));
   assert.match(run("notes", film, "--open").stdout, /2 comments, 1 of them open\n {2}c1 .*too slow\n$/);

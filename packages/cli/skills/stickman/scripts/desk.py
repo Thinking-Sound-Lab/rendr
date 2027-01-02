@@ -19,6 +19,14 @@ EMPTY = {'shots': {}, 'comments': []}
 def mark(data): return hashlib.sha256(data).hexdigest()[:16]
 
 
+def merge(base, mine, theirs):
+    """Two directions changed from the same one: what only one of them touched is taken from it; where both did, mine stays. The same as merge() in studio/edit.js."""
+    pick = lambda b, m, t: t if m == b else m; by = lambda d: {c['id']: c for c in d.get('comments', [])}; B, M, T = by(base), by(mine), by(theirs)
+    shots = {i: pick(base['shots'].get(i), mine['shots'].get(i), theirs['shots'].get(i)) for i in {**mine['shots'], **theirs['shots']}}
+    comments = [pick(B.get(i), M.get(i), T.get(i)) for i in {**M, **T}]
+    return {**theirs, **mine, 'shots': {i: s for i, s in shots.items() if s is not None}, 'comments': sorted((c for c in comments if c), key=lambda c: c['t'])}
+
+
 class Desk:
     def __init__(self, folder):
         self.folder, self.file, self.old, self.lock, self.last = folder, folder / 'direction.json', folder / 'build/direction', threading.Lock(), None
@@ -46,14 +54,19 @@ class Desk:
                 import fcntl
                 fcntl.flock(f, fcntl.LOCK_EX); yield
 
-    def write(self, raw, known, save=None, after=None):
+    def write(self, raw, known, save=None, after=None, closing=False):
         """Saves only on top of the version the page has seen, so that nothing anybody else wrote is lost.
-        save: the page's own name for this save. after: the one before it, whose answer a page that is being closed can't wait for."""
+        save: the page's own name for this save. after: the one before it, whose answer a page that is being closed can't wait for.
+        closing: nobody is there any more to put two versions together, so that is done here."""
         with self.alone():
             now = self.read()
-            if known != mark(now) and not (after and self.last == (after, mark(now))): return 409, now
+            if after and self.last and self.last[0] == after: known = self.last[1]
             d = json.loads(raw)
             if not isinstance(d.get('shots'), dict) or not isinstance(d.get('comments'), list): return 400, b'not a direction'
+            if known != mark(now):
+                base = next((b for b in (f.read_bytes() for f in sorted(self.old.glob('*.json'), reverse=True)) if mark(b) == known), None) if closing else None
+                if base is None: return 409, now
+                d = merge(json.loads(base), d, json.loads(now))
             (self.old / f'{int(time.time() * 1000)}.json').write_bytes(now)
             for f in sorted(self.old.glob('*.json'))[:-20]: f.unlink()
             out = json.dumps(d, indent=1).encode(); part = self.file.with_suffix('.part'); part.write_bytes(out)
@@ -119,7 +132,7 @@ def serve(a):
             if self.path != '/direction' or not body: return self.answer(404)
             try: json.loads(body)
             except ValueError: return self.answer(400)
-            try: code, out = desk.write(body, self.headers.get('if-match'), self.headers.get('save'), self.headers.get('after'))
+            try: code, out = desk.write(body, self.headers.get('if-match'), self.headers.get('save'), self.headers.get('after'), 'closing' in self.headers)
             except (OSError, ValueError) as e: return self.answer(500, f'direction.json can\'t be written: {e}'.encode())
             self.answer(code, out, 'application/json', mark=mark(out))
 

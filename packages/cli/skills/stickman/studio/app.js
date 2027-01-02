@@ -57,7 +57,7 @@ const later = () => { say('Saving…'); clearTimeout(timer); timer = setTimeout(
 function take(theirs, mark) { const d = merge(base, data(), theirs), mine = JSON.stringify(d) !== JSON.stringify(theirs); base = theirs; known = mark; past = []; future = []; began &&= d; put(d); if (pressed) owed = 'all'; else { show(); strip() } return mine }
 /** Every save has a name of its own, and says after which one it comes if that one's answer isn't there yet. */
 const PAGE = Math.random().toString(36).slice(2), LIMIT = 60000; let count = 0, under = null, failed = false
-const send = (body, more) => fetch('/direction', { method: 'PUT', headers: { 'if-match': known, 'content-type': 'application/json', save: `${PAGE}-${++count}`, ...(under ? { after: under } : {}) }, body, ...more })
+const send = (body, closing) => fetch('/direction', { method: 'PUT', headers: { 'if-match': known, 'content-type': 'application/json', save: `${PAGE}-${++count}`, ...(under ? { after: under } : {}), ...(closing ? { closing: 'yes' } : {}) }, body, keepalive: !!closing })
 async function save() {
   clearTimeout(timer); timer = 0; if (saving) await saving; const d = data(), body = JSON.stringify(d); if (body === JSON.stringify(base)) return say('Everything is saved')
   saving = (async () => {
@@ -72,8 +72,8 @@ async function save() {
 let touched = 0; for (const k of ['pointerdown', 'keydown', 'wheel']) addEventListener(k, () => { touched = performance.now() }, { capture: true, passive: true })
 const again = () => { try { sessionStorage.at = P.t } catch { /* it starts at 0 */ } location.reload() }
 const unsaved = () => { const body = JSON.stringify(data()); return body === JSON.stringify(base) ? null : new Blob([body]) }
-/** The page goes away: what isn't written yet is sent at once, over a save under way too. The browser finishes sending it, if it is small enough and the desk is there; otherwise it asks first. */
-addEventListener('pagehide', () => { const body = unsaved(); if (body && body.size < LIMIT) { clearTimeout(timer); timer = 0; send(body, { keepalive: true }).catch(() => {}) } })
+/** The page goes away: what isn't written yet is sent at once, over a save under way too, and desk.py puts it together with what anybody else wrote. The browser finishes sending it, if it is small enough and the desk is there; otherwise it asks first. */
+addEventListener('pagehide', () => { const body = unsaved(); if (body && body.size < LIMIT) { clearTimeout(timer); timer = 0; send(body, true).catch(() => {}) } })
 addEventListener('beforeunload', (e) => { const body = unsaved(); if (body && (failed || body.size >= LIMIT)) e.preventDefault() })
 setInterval(async () => {
   if (document.hidden || saving || timer || ui.drag) return

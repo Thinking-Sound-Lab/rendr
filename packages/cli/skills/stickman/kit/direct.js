@@ -148,7 +148,7 @@ export function directed({ shots, end, words, set, people, moves = {}, moods = {
   const F = film({ timing: { fps: FPS, frames: Math.round(last * FPS), scenes: list.map(({ id, start, end: e }) => ({ id, start, end: e })) }, words, scenes, size, ...rest })
   /** Everything the director's desk needs. */
   F.direct = {
-    state, list, people, names, moves: all, own: Object.keys(moves), moods: light, lights: Object.keys(moods), room, faces: FACES, guests: GUESTS, words, end: last, seen, keys, now, place, dir, side, flight, pace, along, when, motions: Object.keys(MOTIONS), mood: (S) => over(S).mood || (typeof S.mood === 'string' ? S.mood : ''),
+    state, list, people, names, moves: all, own: Object.keys(moves), moods: light, lights: [...new Set([...Object.keys(moods), ...Object.keys(MOODS)])], room, faces: FACES, guests: GUESTS, words, end: last, seen, keys, now, place, dir, side, flight, pace, along, when, motions: Object.keys(MOTIONS), mood: (S) => over(S).mood || (typeof S.mood === 'string' ? S.mood : ''),
     /** After a change: the cuts move at once, everything else is read while it is drawn. */
     refresh() { time(); list.slice(1).forEach((S, i) => { F.journey.trips[i].at = S.start; F.journey.trips[i].melt = melt(S); F.journey.at[i + 1] = S.start }) },
   }

@@ -135,7 +135,7 @@ class Session:
                 if what == 'log': print('[film]', body, file=sys.stderr)
                 elif what == 'about':
                     g = self.about['graphics']; print('drawn by', g, file=sys.stderr)
-                    if any(k in g.lower() for k in ('swiftshader', 'llvmpipe', 'software')): print('WARN the browser has no graphics card here: this takes many times longer. Draw drafts, or use another computer.', file=sys.stderr)
+                    if any(k in g.lower() for k in ('swiftshader', 'llvmpipe', 'software', 'basic render')): print('WARN the browser has no graphics card here: this takes many times longer. Draw drafts, or use another computer.', file=sys.stderr)
                 elif what in ('picture', 'speeds'): result = body
                 if on_event: on_event(what, body)
         finally:
@@ -208,8 +208,8 @@ def speeds(a):
 
 
 def directed(f):
-    """What changes the pictures in what the desk wrote: not the comments, and not which shots are right as they are."""
-    try: return json.dumps({i: q for i, s in json.loads(f.read_bytes())['shots'].items() if (q := {k: v for k, v in s.items() if k != 'ok'})}, sort_keys=True).encode()
+    """What changes the pictures in what the desk wrote: not the comments, and not which shots are right as they are. Empty if nothing does."""
+    try: changed = {i: q for i, s in json.loads(f.read_bytes())['shots'].items() if (q := {k: v for k, v in s.items() if k != 'ok'})}; return json.dumps(changed, sort_keys=True).encode() if changed else b''
     except (ValueError, KeyError, AttributeError): return f.read_bytes()
 
 
@@ -218,7 +218,9 @@ def fingerprint(folder, options, served=()):
     h = hashlib.sha256(json.dumps(options, sort_keys=True).encode())
     for root in (SKILL / 'kit', folder):
         for f in sorted(root.rglob('*')):
-            if f.is_file() and f.suffix in ('.js', '.json', '.mjs') and 'build' not in f.relative_to(root).parts and 'node_modules' not in f.parts: h.update(str(f.relative_to(root)).encode()); h.update(directed(f) if f.name == 'direction.json' else f.read_bytes())
+            if f.is_file() and f.suffix in ('.js', '.json', '.mjs') and 'build' not in f.relative_to(root).parts and 'node_modules' not in f.parts:
+                raw = directed(f) if f.name == 'direction.json' else f.read_bytes()
+                if raw or f.name != 'direction.json': h.update(str(f.relative_to(root)).encode()); h.update(raw)
     for f in sorted(served):
         if f.suffix.lower() not in ('.js', '.json', '.mjs') and f.is_file(): h.update(f.name.encode()); h.update(f.read_bytes())
     return h.hexdigest()

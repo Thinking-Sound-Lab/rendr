@@ -7,7 +7,8 @@ const el = (tag, o = {}, ...inside) => { const e = document.createElement(tag); 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), secs = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`
 
 // ---------------------------------------------------------------- open the film
-const first = await fetch('/direction'); let known = first.headers.get('mark'), base = await first.json(), filmMark = (await (await fetch('/state')).json()).film
+const first = await fetch('/direction'); if (!first.ok) { $('wait').textContent = await first.text(); $('saved').textContent = 'Not open'; throw new Error('no direction') }
+let known = first.headers.get('mark'), base = await first.json(), filmMark = (await (await fetch('/state')).json()).film
 globalThis.STUDIO = { direction: base }; globalThis.FILM_URL = `${location.origin}/film/film.js`
 let film
 try { await document.fonts.load('40px Franklin'); film = await import('/film/film.js'); await wait(20); if (!film.default?.direct) throw new Error('film.js has no shots to direct. It has to end with `export default directed({ ... })`, see references/desk.md of the stickman skill.'); film.default.open(Number(new URLSearchParams(location.search).get('scale')) || 2 / 3) } catch (e) { $('wait').textContent = `The film does not open: ${e.message}`; $('saved').textContent = 'Not open'; throw e }
@@ -17,9 +18,12 @@ const pic = $('picture'), view = el('canvas', { width: round((W * 2) / 3), heigh
 const P = new Player(F, view), ui = { tool: 'move', point: 'all', who: null, near: null, note: null, drag: null, draft: null }
 
 // ---------------------------------------------------------------- changing things
-const data = () => D.state.data, over = (S) => data().shots[S.id] || {}
+/** The user's own direction, which is what is saved. The film shows it too, except while "Hold to compare" is held. */
+let kept = D.state.data, comparing = false
+const data = () => kept, over = (S) => data().shots[S.id] || {}
 let past = [], future = [], began = null, saving = null, timer = 0
-const put = (d) => { D.state.data = d; P.apply() }
+const project = () => { D.state.data = comparing ? { shots: {}, comments: [] } : kept; P.apply() }
+const put = (d) => { kept = d; project() }
 const begin = () => { began ??= data() }
 /** Everything between begin() and commit() is one step back for Undo. */
 const commit = () => { const was = began; began = null; if (was && was !== data()) { past.push(was); if (past.length > 300) past.shift(); future = []; later(); if (was.shots !== data().shots) queue([P.shot]) } show() }
@@ -51,27 +55,33 @@ const say = (s, bad) => { $('saved').textContent = s; $('saved').className = bad
 const later = () => { say('Saving…'); clearTimeout(timer); timer = setTimeout(save, 350) }
 /** Somebody else wrote too: keep both. */
 function take(theirs, mark) { const d = merge(base, data(), theirs), mine = JSON.stringify(d) !== JSON.stringify(theirs); base = theirs; known = mark; past = []; future = []; began &&= d; put(d); if (pressed) owed = 'all'; else { show(); strip() } return mine }
-async function save(leaving) {
-  clearTimeout(timer); timer = 0; if (saving) { await saving; if (leaving) return } const d = data(), body = JSON.stringify(d); if (body === JSON.stringify(base)) return say('Everything is saved')
+/** Every save has a name of its own, and says after which one it comes if that one's answer isn't there yet. */
+const PAGE = Math.random().toString(36).slice(2), LIMIT = 60000; let count = 0, under = null, failed = false
+const send = (body, more) => fetch('/direction', { method: 'PUT', headers: { 'if-match': known, 'content-type': 'application/json', save: `${PAGE}-${++count}`, ...(under ? { after: under } : {}) }, body, ...more })
+async function save() {
+  clearTimeout(timer); timer = 0; if (saving) await saving; const d = data(), body = JSON.stringify(d); if (body === JSON.stringify(base)) return say('Everything is saved')
   saving = (async () => {
     try {
-      const r = await fetch('/direction', { method: 'PUT', headers: { 'if-match': known, 'content-type': 'application/json' }, body, keepalive: leaving === true && body.length < 60000 })
+      const asked = send(body); under = `${PAGE}-${count}`; const r = await asked; under = null
       if (r.status === 409) { if (take(await r.json(), r.headers.get('mark'))) timer = setTimeout(save, 50); return }
-      if (!r.ok) throw new Error(r.status); known = r.headers.get('mark'); base = d; say(data() === d ? 'Everything is saved' : 'Saving…')
-    } catch { say('Not saved: the desk was closed. Open it again; this page keeps your changes and tries on.', true); timer = setTimeout(save, 3000) }
+      if (!r.ok) throw new Error(r.status); failed = false; known = r.headers.get('mark'); base = d; say(data() === d ? 'Everything is saved' : 'Saving…')
+    } catch { under = null; failed = true; say('Not saved: the desk was closed. Open it again; this page keeps your changes and tries on.', true); timer = setTimeout(save, 3000) }
   })(); await saving; saving = null
 }
 /** A new film while nobody is at work here simply appears; otherwise a button offers it. */
 let touched = 0; for (const k of ['pointerdown', 'keydown', 'wheel']) addEventListener(k, () => { touched = performance.now() }, { capture: true, passive: true })
 const again = () => { try { sessionStorage.at = P.t } catch { /* it starts at 0 */ } location.reload() }
-addEventListener('pagehide', () => { if (timer) save(true) })
+const unsaved = () => { const body = JSON.stringify(data()); return body === JSON.stringify(base) ? null : new Blob([body]) }
+/** The page goes away: what isn't written yet is sent at once, over a save under way too. The browser finishes sending it, if it is small enough and the desk is there; otherwise it asks first. */
+addEventListener('pagehide', () => { const body = unsaved(); if (body && body.size < LIMIT) { clearTimeout(timer); timer = 0; send(body, { keepalive: true }).catch(() => {}) } })
+addEventListener('beforeunload', (e) => { const body = unsaved(); if (body && (failed || body.size >= LIMIT)) e.preventDefault() })
 setInterval(async () => {
   if (document.hidden || saving || timer || ui.drag) return
   try { const s = await (await fetch('/state')).json(); if (s.direction !== known && !saving && !timer) { const r = await fetch('/direction'); if (take(await r.json(), r.headers.get('mark'))) later() } if (s.film !== filmMark) { filmMark = s.film; if (performance.now() - touched > 15000 && !P.playing && !ui.draft && !document.querySelector('#notes textarea')?.value) { again(); return } $('news').hidden = false; $('news').replaceChildren('The film itself was changed. Your changes and comments stay.', el('button', { onclick: again }, 'Show the new one')) } } catch { /* the desk is closed; save() says so */ }
 }, 2500)
 const undo = () => { if (!past.length) return; future.push(data()); put(past.pop()); later(); show() }, redo = () => { if (!future.length) return; past.push(data()); put(future.pop()); later(); show() }
 $('undo').onclick = undo; $('redo').onclick = redo
-{ let mine; const back = () => { if (mine) { D.state.data = mine; mine = null; P.apply(); $('before').className = '' } }; $('before').onpointerdown = (e) => { e.target.setPointerCapture(e.pointerId); mine = data(); D.state.data = { shots: {}, comments: [] }; P.apply(); $('before').className = 'on' }; $('before').onpointerup = $('before').onpointercancel = $('before').onlostpointercapture = back }
+{ const back = () => { if (comparing) { comparing = false; project(); $('before').className = '' } }; $('before').onpointerdown = (e) => { e.target.setPointerCapture(e.pointerId); comparing = true; project(); $('before').className = 'on' }; $('before').onpointerup = $('before').onpointercancel = $('before').onlostpointercapture = back }
 
 // ---------------------------------------------------------------- going somewhere
 const pointAt = (S, i) => clamp(D.when(S, keys(S)[i].u), S.start + 0.001, S.end - 0.002)

@@ -95,7 +95,7 @@ export function blend(p, q, u, ch) {
   const o = { ...q }, s = ch.body.shoulder + 0.13, h = (ch.hips ?? 0.16) + 0.03
   for (const k of ['y', 'sq', 'lean', 'crouch', 'hipX']) o[k] = mixNum(p[k], q[k], u)
   o.hipW = mixNum(p.hipW, q.hipW, u, 1); o.head = { ...q.head, turn: mixNum(p.head?.turn, q.head?.turn, u, 0.35) }
-  for (const k of ['dx', 'dy', 'rot', 'hatY']) o.head[k] = mixNum(p.head?.[k], q.head?.[k], u)
+  for (const k of ['dx', 'dy', 'rot', 'hatY', 'down']) o.head[k] = mixNum(p.head?.[k], q.head?.[k], u)
   o.arms = {}; o.legs = {}
   for (const [side, k] of [['L', -1], ['R', 1]]) {
     const a = p.arms?.[side] || {}, b = q.arms?.[side] || {}, f = p.legs?.[side] || {}, g = q.legs?.[side] || {}, rest = [k * s, 0.7], foot = [k * h, 0]

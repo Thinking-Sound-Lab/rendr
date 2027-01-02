@@ -8,7 +8,7 @@
 FOLDER holds the film.js, which ends with `export default directed({ ... })`. Whatever is done at the desk goes into FOLDER/direction.json, which
 film.js reads, so film.py draws exactly what the desk showed. Only this computer can reach it, and it writes no other file (the last twenty
 versions are kept in build/direction/). It needs nothing but Python and a browser."""
-import argparse, hashlib, http.server, json, os, pathlib, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
+import argparse, contextlib, hashlib, http.server, json, os, pathlib, subprocess, sys, threading, time, urllib.parse, urllib.request, webbrowser
 
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 PAGE = SKILL / 'studio'
@@ -21,29 +21,57 @@ def mark(data): return hashlib.sha256(data).hexdigest()[:16]
 
 class Desk:
     def __init__(self, folder):
-        self.folder, self.file, self.lock = folder, folder / 'direction.json', threading.Lock()
+        self.folder, self.file, self.old, self.lock, self.last = folder, folder / 'direction.json', folder / 'build/direction', threading.Lock(), None
 
     def read(self):
-        try: raw = self.file.read_bytes(); json.loads(raw); return raw
-        except (OSError, ValueError): return json.dumps(EMPTY).encode()
+        """What the file says. A file that is there but can't be read is never taken for an empty one: the page would throw away everything in it."""
+        for again in range(20):
+            try: raw = self.file.read_bytes(); json.loads(raw); return raw
+            except FileNotFoundError: return json.dumps(EMPTY).encode()
+            except (OSError, ValueError):  # somebody is writing it at this moment
+                if again == 19: raise
+                time.sleep(.05)
 
-    def write(self, raw, known):
-        """Saves only on top of the version the page has seen, so that nothing anybody else wrote is lost."""
-        with self.lock:
+    @contextlib.contextmanager
+    def alone(self):
+        """One writer at a time: the page through the server, and `desk.py answer`, which is another process. If one dies, the system lets go of its lock."""
+        self.old.mkdir(parents=True, exist_ok=True)
+        with self.lock, open(self.old / 'lock', 'a+b') as f:
+            if os.name == 'nt':
+                import msvcrt
+                f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                try: yield
+                finally: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX); yield
+
+    def write(self, raw, known, save=None, after=None):
+        """Saves only on top of the version the page has seen, so that nothing anybody else wrote is lost.
+        save: the page's own name for this save. after: the one before it, whose answer a page that is being closed can't wait for."""
+        with self.alone():
             now = self.read()
-            if known != mark(now): return 409, now
+            if known != mark(now) and not (after and self.last == (after, mark(now))): return 409, now
             d = json.loads(raw)
             if not isinstance(d.get('shots'), dict) or not isinstance(d.get('comments'), list): return 400, b'not a direction'
-            old = self.folder / 'build/direction'; old.mkdir(parents=True, exist_ok=True); (old / f'{int(time.time() * 1000)}.json').write_bytes(now)
-            for f in sorted(old.glob('*.json'))[:-20]: f.unlink()
-            out = json.dumps(d, indent=1).encode(); part = self.file.with_suffix('.part'); part.write_bytes(out); part.replace(self.file); return 200, out
+            (self.old / f'{int(time.time() * 1000)}.json').write_bytes(now)
+            for f in sorted(self.old.glob('*.json'))[:-20]: f.unlink()
+            out = json.dumps(d, indent=1).encode(); part = self.file.with_suffix('.part'); part.write_bytes(out)
+            for again in range(20):
+                try: part.replace(self.file); break
+                except PermissionError:  # Windows, while somebody reads it
+                    if again == 19: raise
+                    time.sleep(.05)
+            self.last = (save, mark(out)); return 200, out
 
     def film(self):
-        """Changes when the film's own code or the kit does."""
+        """Changes when the page would show another film: with its code, its words, its voice, a picture, or the kit. What the desk itself writes doesn't count."""
         h = hashlib.sha256()
         for root in (self.folder, SKILL / 'kit', PAGE):
-            for f in sorted(root.rglob('*.js')):
-                if 'build' not in f.relative_to(root).parts: h.update(f'{f}{f.stat().st_mtime_ns}'.encode())
+            for top, folders, names in os.walk(root):
+                folders[:] = sorted(f for f in folders if f not in ('build', 'node_modules') and not f.startswith('.'))
+                for f in (pathlib.Path(top, n) for n in sorted(names)):
+                    if f.suffix in TYPES and f != self.file: h.update(f'{f}{f.stat().st_mtime_ns}'.encode())
         return h.hexdigest()[:16]
 
 
@@ -74,8 +102,11 @@ def serve(a):
             if not self.ours(): return self.answer(403)
             path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
             if path == '/': return self.answer(200, (PAGE / 'index.html').read_bytes(), TYPES['.html'])
-            if path == '/direction': raw = desk.read(); return self.answer(200, raw, 'application/json', mark=mark(raw))
-            if path == '/state': return self.answer(200, json.dumps({'direction': mark(desk.read()), 'film': desk.film(), 'folder': str(a.folder)}).encode(), 'application/json')
+            if path in ('/direction', '/state'):
+                try: raw = desk.read()
+                except (OSError, ValueError) as e: return self.answer(500, f'direction.json can\'t be read: {e}'.encode())
+                if path == '/direction': return self.answer(200, raw, 'application/json', mark=mark(raw))
+                return self.answer(200, json.dumps({'direction': mark(raw), 'film': desk.film(), 'folder': str(a.folder)}).encode(), 'application/json')
             for top, root in roots.items():
                 if path.startswith(top):
                     root = root.resolve(); f = (root / path[len(top):]).resolve()
@@ -86,8 +117,10 @@ def serve(a):
             size = int(self.headers.get('content-length') or 0); body = self.rfile.read(size) if size < 4_000_000 else b''
             if not self.ours(): return self.answer(403)
             if self.path != '/direction' or not body: return self.answer(404)
-            try: code, out = desk.write(body, self.headers.get('if-match'))
+            try: json.loads(body)
             except ValueError: return self.answer(400)
+            try: code, out = desk.write(body, self.headers.get('if-match'), self.headers.get('save'), self.headers.get('after'))
+            except (OSError, ValueError) as e: return self.answer(500, f'direction.json can\'t be written: {e}'.encode())
             self.answer(code, out, 'application/json', mark=mark(out))
 
     class Server(http.server.ThreadingHTTPServer): allow_reuse_address = os.name != 'nt'  # there it would let two desks have one port
@@ -103,8 +136,13 @@ def serve(a):
     except KeyboardInterrupt: pass
 
 
+def read(desk):
+    try: raw = desk.read(); return raw, json.loads(raw)
+    except (OSError, ValueError) as e: sys.exit(f"{desk.file} can't be read: {e}. Earlier versions are in {desk.old}")
+
+
 def notes(a):
-    d = json.loads(Desk(a.folder).read()); say = lambda v: json.dumps(v, ensure_ascii=False)
+    d = read(Desk(a.folder))[1]; say = lambda v: json.dumps(v, ensure_ascii=False)
     for id, s in d['shots'].items():
         print(f'\n[{id}]' + ('  RIGHT AS IT IS' if s.get('ok') else '') + ''.join(f'  {k}: {say(s[k])}' for k in ('cut', 'shift', 'mood', 'move') if k in s))
         for k in s.get('cam', []): print(f"  camera at {k['u']:.2f}: looks at {[round(x, 2) for x in k['look']]}, {k['dist']:.1f} away, {k['az']:.0f} right, {k['el']:.0f} up, fov {k['fov']:.0f}, roll {k['roll']:.0f}")
@@ -119,7 +157,7 @@ def notes(a):
 def answer(a):
     desk = Desk(a.folder)
     for _ in range(5):  # the user may be saving at the same moment
-        raw = desk.read(); d = json.loads(raw); c = next((c for c in d['comments'] if c['id'] == a.comment), None)
+        raw, d = read(desk); c = next((c for c in d['comments'] if c['id'] == a.comment), None)
         if not c: sys.exit(f"there is no comment {a.comment}; `desk.py notes` lists them")
         c.update(done=True, reply=a.text); code, _out = desk.write(json.dumps(d).encode(), mark(raw))
         if code == 200: return print(f"{a.comment} is answered")
